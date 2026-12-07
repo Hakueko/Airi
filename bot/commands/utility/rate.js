@@ -4,7 +4,7 @@ const {
 } = require('discord.js');
 const { query } = require('../../db');
 const { card, plural } = require('../../lib/ui');
-const { colors, emoji } = require('../../config');
+const { colors, emoji, feedbackChannelId } = require('../../config');
 
 async function stats() {
   const r = await query('SELECT rating, count(*)::int AS c FROM users WHERE rating IS NOT NULL GROUP BY rating');
@@ -88,13 +88,16 @@ module.exports = {
           [interaction.user.id, note],
         );
         if (!saved.rowCount) return interaction.editReply('You already sent a note. Thank you! 💛');
-        const ch = process.env.FEEDBACK_CHANNEL_ID
-          ? await interaction.client.channels.fetch(process.env.FEEDBACK_CHANNEL_ID).catch(() => null) : null;
+        const chId = process.env.FEEDBACK_CHANNEL_ID || feedbackChannelId;
+        const ch = await interaction.client.channels.fetch(chId).catch((err) => {
+          console.warn('[rate] feedback channel', chId, err.message);
+          return null;
+        });
         await ch?.send({
           embeds: [card(colors.dark).setTitle(`📝 New note · ${saved.rows[0].rating} ★`).setDescription(note)
             .setAuthor({ name: interaction.user.username, iconURL: interaction.user.displayAvatarURL() })
             .setFooter({ text: `User ${interaction.user.id} · ${interaction.guild?.name ?? 'DM'}` }).setTimestamp()],
-        }).catch(() => {});
+        }).catch((err) => console.warn('[rate] could not post note:', err.message));
         return interaction.editReply('📝 Note sent! Thank you for helping the café grow.');
       }
     },

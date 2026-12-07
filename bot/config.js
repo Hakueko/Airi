@@ -29,4 +29,6 @@ module.exports = {
     kittyBlue: '<:kittycatBlue:1235284526318616576>',
   },
   supportGuildId: '1032306365026287666',
+  // Where /rate notes arrive (a channel in the support server). FEEDBACK_CHANNEL_ID in Render overrides it.
+  feedbackChannelId: '1579192910560239656',
 };
