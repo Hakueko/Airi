@@ -59,9 +59,11 @@ async function tell(client, people, s, text) {
   const embed = card(s.phase === 'break' ? colors.truth : colors.dark).setAuthor({ name: 'Study café' })
     .setDescription(`${text}\n\n${emoji.arrow} **Rounds** · ${tracker(s, s.ended)}${link ? `\n${emoji.arrow} ${link}` : ''}`)
     .setFooter({ text: ch?.guild?.name ? `${ch.guild.name} · #${ch.name}` : 'Study café' });
+  const kind = s.ended ? 'done' : s.phase;
+  embed.setImage(`attachment://study_${kind}.png`);
   for (const id of people) {
     const user = await client.users.fetch(id).catch(() => null);
-    await user?.send({ embeds: [embed] }).catch(() => {});
+    await user?.send({ embeds: [embed], files: [file(`study_${kind}.png`)] }).catch(() => {});
   }
 }
 
@@ -145,7 +147,9 @@ module.exports = {
         if (!r.rowCount) return say("🙋 You're already at the table!");
         // Check right away that Airi can DM them, so they don't miss their breaks
         const ok = await interaction.user.send({
-          embeds: [card(colors.dark).setAuthor({ name: 'Study café' }).setDescription(`🙋 **You joined the study session** in <#${s.channel_id}>!\n${emoji.coffee} I'll message you here at every break and round. Good luck!`)],
+          embeds: [card(colors.dark).setAuthor({ name: 'Study café' }).setDescription(`🙋 **You joined the study session** in <#${s.channel_id}>!\n${emoji.coffee} I'll message you here at every break and round. Good luck!`)
+            .setImage(`attachment://study_${s.phase}.png`)],
+          files: [file(`study_${s.phase}.png`)],
         }).then(() => true).catch(() => false);
         if (!ok) await say("📭 I can't send you private messages. Turn on **Direct Messages** for this server (Server menu → Privacy Settings) so I can tell you when breaks start.");
       } else if (action === 'leave') {
