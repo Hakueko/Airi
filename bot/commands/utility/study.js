@@ -3,7 +3,8 @@ const {
 } = require('discord.js');
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
-const { stamp } = require('../../lib/time');
+const { stamp, duration } = require('../../lib/time');
+const { parseDuration } = require('../../lib/duration');
 const scheduler = require('../../lib/scheduler');
 const { colors, emoji } = require('../../config');
 const { file } = require('../../lib/assets');
@@ -26,7 +27,7 @@ function view(s, people, ended = false) {
   const kind = ended ? 'done' : s.phase;
   const who = people.length ? people.map((id) => `<@${id}>`).join(' ') : '*The table is empty…*';
   const status = ended
-    ? `### ✅ All done!\nGreat work, everyone. You studied **${s.rounds * s.focus_min} minutes** together. Time for a real coffee! ☕`
+    ? `### ✅ All done!\nGreat work, everyone. You studied **${duration(s.rounds * s.focus_min * 60e3)}** together. Time for a real coffee! ☕`
     : s.phase === 'focus'
       ? `### 📚 Focus time · round ${s.round} of ${s.rounds}\nPhones down, pages open. Break ${stamp(s.phase_ends_at)}.`
       : `### ☕ Break time\nStretch, sip something warm. Round ${s.round + 1} starts ${stamp(s.phase_ends_at)}.`;
@@ -36,7 +37,7 @@ function view(s, people, ended = false) {
       status,
       '',
       `${emoji.arrow} **Rounds** · ${tracker(s, ended)}`,
-      `${emoji.arrow} **Plan** · \`${s.focus_min} min\` focus · \`${s.break_min} min\` break`,
+      `${emoji.arrow} **Plan** · \`${duration(s.focus_min * 60e3)}\` focus · \`${duration(s.break_min * 60e3)}\` break`,
       `${emoji.coffee} **At the table (${people.length})** · ${who}`,
       ended ? '' : '\n-# Press **Join** and I\'ll message you privately at every break and round.',
     ].join('\n'))
@@ -107,8 +108,8 @@ module.exports = {
     .setName('study')
     .setDescription('Start a group study session with focus and break timers 📖')
     .setDMPermission(false)
-    .addIntegerOption((o) => o.setName('focus').setDescription('Minutes of focus (default 25)').setMinValue(process.env.DEV_GUILD_ID ? 1 : 5).setMaxValue(120))
-    .addIntegerOption((o) => o.setName('break').setDescription('Minutes of break (default 5)').setMinValue(1).setMaxValue(60))
+    .addStringOption((o) => o.setName('focus').setDescription('How long to focus, like 25m or 1h 30m (default 25m)').setMaxLength(20))
+    .addStringOption((o) => o.setName('break').setDescription('How long each break is, like 5m or 15m (default 5m)').setMaxLength(20))
     .addIntegerOption((o) => o.setName('rounds').setDescription('How many rounds (default 4)').setMinValue(1).setMaxValue(12)),
 
   async execute(interaction) {
@@ -118,9 +119,24 @@ module.exports = {
     if (running.rowCount) {
       return interaction.reply({ content: '📖 A study session is already running in this channel. Join that one!', flags: MessageFlags.Ephemeral });
     }
+    // Same time format as /remind: "25m", "1h 30m", "2 hours". Each part up to 12 hours.
+    const MIN = process.env.DEV_GUILD_ID ? 1 : 5;
+    const toMin = (key, fallback) => {
+      const raw = interaction.options.getString(key);
+      if (!raw) return fallback;
+      const ms = parseDuration(raw);
+      return ms ? Math.round(ms / 60e3) : NaN;
+    };
+    const focus = toMin('focus', 25);
+    const brk = toMin('break', 5);
+    const bad = (m, lo) => !Number.isFinite(m) || m < lo || m > 720;
+    if (bad(focus, MIN) || bad(brk, 1)) {
+      return interaction.reply({
+        content: `🤔 I didn't get the time. Try something like **25m**, **1h 30m** or **2 hours**. Focus can be ${MIN} minutes to 12 hours, breaks 1 minute to 12 hours.`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
     await interaction.deferReply();
-    const focus = interaction.options.getInteger('focus') ?? 25;
-    const brk = interaction.options.getInteger('break') ?? 5;
     const rounds = interaction.options.getInteger('rounds') ?? 4;
     const ends = new Date(Date.now() + focus * 60e3);
     const r = await query(
