@@ -106,6 +106,7 @@ module.exports = {
     )),
 
   async execute(interaction) {
+    await interaction.deferReply(); // the database can take a moment; Discord only waits 3 seconds
     const o = interaction.options;
     const options = ['option1', 'option2', 'option3', 'option4'].map((k) => o.getString(k)).filter(Boolean);
     const secs = o.getInteger('duration') ?? 1800;
@@ -118,52 +119,48 @@ module.exports = {
     );
     const poll = r.rows[0];
     const author = { name: interaction.member.displayName, iconURL: interaction.user.displayAvatarURL() };
-    await interaction.reply({
+    const msg = await interaction.editReply({
       embeds: [openEmbed(poll, Array(options.length).fill(0), author)],
       components: buttons(poll),
     });
-    const msg = await interaction.fetchReply();
     await query('UPDATE polls SET message_id = $1 WHERE id = $2', [msg.id, poll.id]);
     if (endsAt) await scheduler.schedule('poll.close', endsAt, { pollId: poll.id });
   },
 
   components: {
     poll: async (interaction, [action, id, choice]) => {
+      // Answer Discord right away (3-second limit), then do the database work.
+      await interaction.deferUpdate();
+      const say = (content) => interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+
       const pollId = Number(id);
       const r = await query('SELECT * FROM polls WHERE id = $1', [pollId]);
       const poll = r.rows[0];
-      if (!poll || poll.closed) {
-        return interaction.reply({ content: '📊 This poll has already ended.', flags: MessageFlags.Ephemeral });
-      }
+      if (!poll || poll.closed) return say('📊 This poll has already ended.');
 
       if (action === 'end') {
         const staff = interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages);
         if (interaction.user.id !== poll.owner_id && !staff) {
-          return interaction.reply({
-            content: '✋ Only the person who started this poll, or staff with **Manage Messages**, can end it.',
-            flags: MessageFlags.Ephemeral,
-          });
+          return say('✋ Only the person who started this poll, or staff with **Manage Messages**, can end it.');
         }
-        await interaction.deferUpdate();
         await closePoll(interaction.client, pollId);
         return;
       }
 
-      // Vote (or move a vote)
+      // Vote, or move an earlier vote to this answer
       const n = Number(choice);
       const saved = await query(
         `INSERT INTO poll_votes (poll_id, user_id, choice) VALUES ($1, $2, $3)
-         ON CONFLICT (poll_id, user_id) DO UPDATE SET choice = $3
-         WHERE poll_votes.choice <> $3
-         RETURNING 1`,
+         ON CONFLICT (poll_id, user_id) DO UPDATE SET choice = EXCLUDED.choice
+         WHERE poll_votes.choice <> EXCLUDED.choice
+         RETURNING choice`,
         [pollId, interaction.user.id, n],
       );
-      if (!saved.rowCount) {
-        return interaction.reply({ content: '🗳️ You already voted for this one!', flags: MessageFlags.Ephemeral });
-      }
+      if (!saved.rowCount) return say('🗳️ You already voted for this one!');
+
       const c = await counts(pollId, poll.options.length);
       const old = interaction.message.embeds[0];
-      await interaction.update({
+      await interaction.editReply({
         embeds: [openEmbed(poll, c, old?.author ? { name: old.author.name, iconURL: old.author.iconURL } : null)],
       });
     },
