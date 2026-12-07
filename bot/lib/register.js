@@ -3,7 +3,8 @@
 // DEV_GUILD_ID empty: every server (the real Airi).
 async function registerCommands(client, commands) {
   const body = commands.map((c) => c.data.toJSON());
-  const devGuilds = (process.env.DEV_GUILD_ID ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const fromEnv = (process.env.DEV_GUILD_ID ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const devGuilds = fromEnv.length ? [...new Set([...fromEnv, ...require('../config').testGuilds])] : [];
   if (devGuilds.length) {
     for (const id of devGuilds) {
       try {
