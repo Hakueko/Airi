@@ -94,6 +94,8 @@ module.exports = {
     .addStringOption((o) => o.setName('option3').setDescription('Answer 3 (optional)').setMaxLength(80))
     .addStringOption((o) => o.setName('option4').setDescription('Answer 4 (optional)').setMaxLength(80))
     .addIntegerOption((o) => o.setName('duration').setDescription('When should it end by itself?').addChoices(
+      // Test-only choice: shown only while DEV_GUILD_ID is set (Airi Dev), never on the real Airi
+      ...(process.env.DEV_GUILD_ID ? [{ name: '20 seconds (test)', value: 20 }] : []),
       { name: '5 minutes', value: 300 },
       { name: '15 minutes', value: 900 },
       { name: '30 minutes', value: 1800 },
