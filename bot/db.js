@@ -7,9 +7,14 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
+// Neon links end in ?sslmode=require. We remove it and turn on full certificate
+// checking ourselves, which is safer and stops pg's SSL warning in the logs.
+const url = new URL(process.env.DATABASE_URL);
+url.searchParams.delete('sslmode');
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  connectionString: url.toString(),
+  ssl: { rejectUnauthorized: true },
   max: 10,
 });
 
