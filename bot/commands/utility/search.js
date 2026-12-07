@@ -7,7 +7,8 @@ const cut = (s, n) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s || '—
 
 async function anime(q) {
   const url = `https://kitsu.io/api/edge/anime?page%5Blimit%5D=5&filter%5Btext%5D=${encodeURIComponent(q)}`;
-  const data = await getJSON(url);
+  // Kitsu speaks JSON:API and refuses requests that don't ask for it
+  const data = await getJSON(url, { headers: { Accept: 'application/vnd.api+json' } });
   const hit = (data.data ?? []).find((a) => a.attributes?.ageRating !== 'R18' && !a.attributes?.nsfw);
   if (!hit) return null;
   const a = hit.attributes;
@@ -38,7 +39,9 @@ async function movie(q) {
       m = d?.message && typeof d.message === 'object' ? d.message : d;
       if (m?.title) break;
       m = null;
-    } catch { /* try the next one */ }
+    } catch (err) {
+      console.warn('[search] imdb', err.message);
+    }
   }
   if (!m) return null;
   const embed = card()
@@ -71,7 +74,10 @@ module.exports = {
     await interaction.deferReply();
     const type = interaction.options.getString('type');
     const q = interaction.options.getString('query');
-    const found = await (type === 'anime' ? anime(q) : movie(q)).catch(() => null);
+    const found = await (type === 'anime' ? anime(q) : movie(q)).catch((err) => {
+      console.warn(`[search] ${type} "${q}":`, err.message);
+      return null;
+    });
     if (!found) {
       return interaction.editReply(`${emoji.coffee} I couldn't find **${q}**. Check the spelling or try another title!`);
     }
