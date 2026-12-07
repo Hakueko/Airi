@@ -127,6 +127,11 @@ module.exports = {
       if (action === 'join') {
         const r = await query('INSERT INTO study_members (session_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1', [s.id, interaction.user.id]);
         if (!r.rowCount) return say("🙋 You're already at the table!");
+        // Check right away that Airi can DM them, so they don't miss their breaks
+        const ok = await interaction.user.send({
+          embeds: [card().setTitle('📖 Study café').setDescription(`🙋 You joined the study session in <#${s.channel_id}>! I'll message you here at every break and round.`)],
+        }).then(() => true).catch(() => false);
+        if (!ok) await say("📭 I can't send you private messages. Turn on **Direct Messages** for this server (Server menu → Privacy Settings) so I can tell you when breaks start.");
       } else if (action === 'leave') {
         await query('DELETE FROM study_members WHERE session_id = $1 AND user_id = $2', [s.id, interaction.user.id]);
       } else if (action === 'stop') {
