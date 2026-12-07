@@ -18,8 +18,21 @@ const client = new Client({ intents, partials: [Partials.Channel] });
 const { commands, components } = loadCommands();
 client.commands = commands;
 
-// Each command file can add its own listeners (AFK, birthdays, jobs...)
-for (const cmd of commands.values()) cmd.setup?.(client);
+// Remember which servers people are in (for birthdays and server lists).
+// Written once per person per server per start, so it stays cheap.
+const seen = new Set();
+function touch(guildId, userId) {
+  const k = `${guildId}:${userId}`;
+  if (!guildId || seen.has(k)) return;
+  seen.add(k);
+  db.query(
+    'INSERT INTO members (guild_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+    [guildId, userId],
+  ).catch(() => seen.delete(k));
+}
+client.on(Events.MessageCreate, (m) => {
+  if (!m.author.bot && m.inGuild()) touch(m.guildId, m.author.id);
+});
 
 client.once(Events.ClientReady, async (c) => {
   const commit = (process.env.RENDER_GIT_COMMIT ?? 'local').slice(0, 7);
@@ -43,6 +56,7 @@ async function safeReply(interaction, content) {
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.inGuild()) touch(interaction.guildId, interaction.user.id);
   try {
     if (interaction.isChatInputCommand()) {
       const cmd = commands.get(interaction.commandName);
@@ -64,6 +78,8 @@ process.on('unhandledRejection', (err) => console.error('[unhandled]', err));
 
 (async () => {
   await db.migrate();
+  // Each command file can add its own listeners and timed jobs (after the tables exist)
+  for (const cmd of commands.values()) await cmd.setup?.(client);
   await client.login(token);
 })();
 

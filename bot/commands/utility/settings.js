@@ -1,0 +1,170 @@
+const {
+  SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
+  ChannelSelectMenuBuilder, ChannelType, PermissionFlagsBits, MessageFlags, ModalBuilder,
+  TextInputBuilder, TextInputStyle, Events,
+} = require('discord.js');
+const { getSettings, setSettings, query } = require('../../db');
+const { card } = require('../../lib/ui');
+const { colors } = require('../../config');
+const { DEFAULT_WELCOME, welcomeCard } = require('../../lib/welcome');
+
+const P = PermissionFlagsBits;
+const SECTIONS = {
+  suggestions: {
+    label: 'Suggestions', emoji: '💡', key: 'suggestCh',
+    about: 'Members share ideas with **/suggest**. Airi posts them here with 👍 and 👎 so everyone can vote.',
+    needs: [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AddReactions],
+    needsText: '**Send Messages**, **Embed Links** and **Add Reactions**',
+  },
+  welcome: {
+    label: 'Welcome cards', emoji: '👋', key: 'welcomeCh',
+    about: 'Airi greets every new member with a cozy card. Use `{user}`, `{server}` and `{count}` in your message.',
+    needs: [P.ViewChannel, P.SendMessages, P.EmbedLinks],
+    needsText: '**Send Messages** and **Embed Links**',
+  },
+  birthdays: {
+    label: 'Birthdays', emoji: '🎂', key: 'birthdayCh',
+    about: 'At midnight (UTC) Airi posts a birthday card for every member whose birthday is today. Members save theirs with **/birthday set**.',
+    needs: [P.ViewChannel, P.SendMessages, P.EmbedLinks],
+    needsText: '**Send Messages** and **Embed Links**',
+  },
+};
+
+const status = (ch) => (ch ? `🟢 On in <#${ch}>` : '🔴 Off');
+
+function home(guild, s) {
+  const embed = card(colors.dark)
+    .setAuthor({ name: guild.name, iconURL: guild.iconURL() ?? undefined })
+    .setTitle("⚙️ Airi's settings")
+    .setDescription([
+      ...Object.values(SECTIONS).flatMap((x) => [`**${x.emoji} ${x.label}**`, status(s[x.key]), '']),
+      '**✨ Always on**',
+      '📊 Polls · 💤 AFK · ⭐ Ratings',
+      '',
+      '-# Pick a feature below to change it.',
+    ].join('\n'))
+    .setFooter({ text: 'Only staff with Manage Server can see this' });
+  const menu = new StringSelectMenuBuilder().setCustomId('settings:open').setPlaceholder('Choose a feature to set up…')
+    .addOptions(Object.entries(SECTIONS).map(([id, x]) => ({ label: x.label, value: id, emoji: x.emoji })));
+  return { content: '', embeds: [embed], components: [new ActionRowBuilder().addComponents(menu)] };
+}
+
+function section(guild, s, id, note = '') {
+  const x = SECTIONS[id];
+  const lines = [x.about, '', `**Status:** ${status(s[x.key])}`];
+  if (id === 'welcome') {
+    lines.push('', '**Message**', `> ${(s.welcomeMsg || DEFAULT_WELCOME).slice(0, 300)}`);
+    if (s.welcomeImg) lines.push('', '**Banner:** set ✅');
+  }
+  if (note) lines.push('', note);
+  const embed = card(colors.dark).setTitle(`${x.emoji} ${x.label}`).setDescription(lines.join('\n'));
+  const pick = new ChannelSelectMenuBuilder().setCustomId(`settings:channel:${id}`)
+    .setPlaceholder('Pick the channel…').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement);
+  const buttons = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('settings:home').setLabel('Back').setEmoji('⬅️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`settings:off:${id}`).setLabel('Turn off').setEmoji('🔴').setStyle(ButtonStyle.Danger)
+      .setDisabled(!s[x.key]),
+  );
+  if (id === 'welcome') {
+    buttons.addComponents(
+      new ButtonBuilder().setCustomId('settings:wedit').setLabel('Edit message').setEmoji('✏️').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('settings:wpreview').setLabel('Preview').setEmoji('👀').setStyle(ButtonStyle.Secondary),
+    );
+  }
+  return { content: '', embeds: [embed], components: [new ActionRowBuilder().addComponents(pick), buttons] };
+}
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName('settings')
+    .setDescription('Set up Airi for this server ⚙️')
+    .setDMPermission(false)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+
+  async execute(interaction) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.editReply(home(interaction.guild, await getSettings(interaction.guildId)));
+  },
+
+  components: {
+    settings: async (interaction, [action, id]) => {
+      if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+        return interaction.reply({ content: '✋ You need **Manage Server** for this.', flags: MessageFlags.Ephemeral });
+      }
+      const g = interaction.guild;
+
+      if (action === 'wedit') {
+        const s = await getSettings(g.id);
+        const msg = new TextInputBuilder().setCustomId('msg').setLabel('Welcome message ({user} {server} {count})')
+          .setStyle(TextInputStyle.Paragraph).setMaxLength(1000).setRequired(false).setValue(s.welcomeMsg || DEFAULT_WELCOME);
+        const img = new TextInputBuilder().setCustomId('img').setLabel('Banner image link (optional)')
+          .setStyle(TextInputStyle.Short).setMaxLength(500).setRequired(false).setPlaceholder('https://...');
+        if (s.welcomeImg) img.setValue(s.welcomeImg);
+        return interaction.showModal(new ModalBuilder().setCustomId('settings:wsave').setTitle('Welcome card').addComponents(
+          new ActionRowBuilder().addComponents(msg), new ActionRowBuilder().addComponents(img)));
+      }
+
+      await interaction.deferUpdate();
+      let s = await getSettings(g.id);
+
+      if (action === 'home') return interaction.editReply(home(g, s));
+      if (action === 'open') return interaction.editReply(section(g, s, interaction.values[0]));
+
+      if (action === 'channel') {
+        const ch = interaction.channels.first();
+        const x = SECTIONS[id];
+        if (!ch.permissionsFor(g.members.me)?.has(x.needs)) {
+          return interaction.editReply(section(g, s, id, `⚠️ I can't work in ${ch} yet. Please give me ${x.needsText} there, then pick it again.`));
+        }
+        await setSettings(g.id, { [x.key]: ch.id });
+        s = await getSettings(g.id);
+        let note = `✅ ${x.label} will be posted in ${ch}.`;
+        if (id === 'welcome' && process.env.MEMBERS_INTENT !== 'true') {
+          note += '\n⏳ Welcome cards start once the **Server Members** intent is turned on for Airi.';
+        }
+        return interaction.editReply(section(g, s, id, note));
+      }
+
+      if (action === 'off') {
+        await setSettings(g.id, { [SECTIONS[id].key]: null });
+        return interaction.editReply(section(g, await getSettings(g.id), id, `🔴 ${SECTIONS[id].label} turned off.`));
+      }
+
+      if (action === 'wsave') {
+        const msg = interaction.fields.getTextInputValue('msg').trim();
+        const img = interaction.fields.getTextInputValue('img').trim();
+        const patch = { welcomeMsg: msg || null };
+        let note = '✅ Welcome message saved.';
+        if (!img) patch.welcomeImg = null;
+        else if (/^https:\/\/\S+$/i.test(img)) patch.welcomeImg = img;
+        else note += '\n⚠️ The banner must be a link starting with https://, so I kept the old one.';
+        await setSettings(g.id, patch);
+        return interaction.editReply(section(g, await getSettings(g.id), 'welcome', note));
+      }
+
+      if (action === 'wpreview') {
+        const member = await g.members.fetch(interaction.user.id);
+        return interaction.followUp({ ...welcomeCard(member, s), flags: MessageFlags.Ephemeral });
+      }
+    },
+  },
+
+  setup(client) {
+    // Welcome cards (needs the Server Members intent)
+    client.on(Events.GuildMemberAdd, async (member) => {
+      try {
+        const s = await getSettings(member.guild.id);
+        if (!s.welcomeCh || member.user.bot) return;
+        const ch = await member.guild.channels.fetch(s.welcomeCh).catch(() => null);
+        await ch?.send(welcomeCard(member, s));
+      } catch (err) {
+        console.error('[welcome]', err.message);
+      }
+    });
+    // Forget a server's settings when Airi is removed from it
+    client.on(Events.GuildDelete, (guild) => {
+      if (guild.available === false) return; // a Discord outage, not a real removal
+      query('DELETE FROM guilds WHERE guild_id = $1', [guild.id]).catch(() => {});
+    });
+  },
+};
