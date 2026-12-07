@@ -16,5 +16,11 @@ module.exports = {
     coins: '<:coinss:1234785457968250910>',
     coffee: '<:coffeee:1133056748022927441>',
     star: '<:Star:1229485498565918852>',
+    ping: '<:Anya_Tired:1114588031568056481>',
+    response: '<:card:1114889702324056095>',
+    node: '<:Molang_coffee:1110654948431110287>',
+    state: '<:moderator_orange:1114889364992966686>',
+    online: '<:status:1130147786118139995>',
+    version: '<:antilinkcode:1135560963513385072>',
   },
 };

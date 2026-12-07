@@ -4,21 +4,25 @@ const {
 const { card } = require('../../lib/ui');
 const { colors, emoji, version, news, supportUrl } = require('../../config');
 
-function aboutCard(client) {
-  const up = Math.floor((Date.now() - client.uptime) / 1000);
+function aboutCard(interaction) {
+  const { client } = interaction;
+  const response = Math.max(0, Date.now() - interaction.createdTimestamp);
+  const shard = interaction.guild?.shardId ?? 0;
   return card(colors.dark)
     .setTitle('About Airi')
+    .setThumbnail(client.user.displayAvatarURL({ size: 256 }))
     .setDescription([
       '## ☕ Airi, your cozy café bot',
       'Run a coffee shop with your server, adopt a pet, play games and hang out together.',
       '',
       `**Status** · updated <t:${Math.floor(Date.now() / 1000)}:T>`,
-      `${emoji.arrow} **Ping:** \`${Math.round(client.ws.ping)} ms\``,
-      `${emoji.arrow} **Online since:** <t:${up}:R>`,
-      `${emoji.arrow} **Servers:** \`${client.guilds.cache.size}\``,
+      `${emoji.ping} **Ping:** \`${Math.max(0, Math.round(client.ws.ping))} ms\``,
+      `${emoji.response} **Response:** \`${response} ms\``,
+      `${emoji.node} **Node:** \`Frankfurt\` · **Shard:** \`${shard}\``,
+      `${emoji.state} **State:** ${emoji.online} Online and brewing`,
       '',
       '**Bot**',
-      `${emoji.arrow} **Version:** \`${version}\``,
+      `${emoji.version} **Version:** \`${version}\` · **Servers:** \`${client.guilds.cache.size}\``,
       '',
       "**What's new**",
       `> ${news}`,
@@ -29,13 +33,13 @@ function aboutCard(client) {
 function buttons(client) {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('about:refresh').setLabel('Refresh').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setLabel('Invite').setStyle(ButtonStyle.Link)
+    new ButtonBuilder().setLabel('Invite Airi').setEmoji('💌').setStyle(ButtonStyle.Link)
       .setURL(`https://discord.com/oauth2/authorize?client_id=${client.user.id}&scope=bot+applications.commands`),
-    new ButtonBuilder().setLabel('Vote').setStyle(ButtonStyle.Link)
+    new ButtonBuilder().setLabel('Vote').setEmoji('⭐').setStyle(ButtonStyle.Link)
       .setURL(`https://top.gg/bot/${client.user.id}/vote`),
   );
   if (supportUrl) {
-    row.addComponents(new ButtonBuilder().setLabel('Support').setStyle(ButtonStyle.Link).setURL(supportUrl));
+    row.addComponents(new ButtonBuilder().setLabel('Support').setEmoji('🛟').setStyle(ButtonStyle.Link).setURL(supportUrl));
   }
   return [row];
 }
@@ -43,11 +47,11 @@ function buttons(client) {
 module.exports = {
   data: new SlashCommandBuilder().setName('about').setDescription('Meet Airi: status, version and useful links ☕'),
   async execute(interaction) {
-    await interaction.reply({ embeds: [aboutCard(interaction.client)], components: buttons(interaction.client) });
+    await interaction.reply({ embeds: [aboutCard(interaction)], components: buttons(interaction.client) });
   },
   components: {
     about: async (interaction) => {
-      await interaction.update({ embeds: [aboutCard(interaction.client)], components: buttons(interaction.client) });
+      await interaction.update({ embeds: [aboutCard(interaction)], components: buttons(interaction.client) });
     },
   },
 };
