@@ -10,12 +10,13 @@ if (!token) {
   process.exit(1);
 }
 
-const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages];
+const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions];
 // Privileged: only after Discord approves it for the real Airi.
 if (process.env.MEMBERS_INTENT === 'true') intents.push(GatewayIntentBits.GuildMembers);
 
-const client = new Client({ intents, partials: [Partials.Channel] });
-const { commands, components } = loadCommands();
+// Partials let Airi see reactions on old messages it hasn't cached (Café favorites)
+const client = new Client({ intents, partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.User] });
+const { commands, components, modules } = loadCommands();
 client.commands = commands;
 
 // Remember which servers people are in (for birthdays and server lists).
@@ -79,7 +80,7 @@ process.on('unhandledRejection', (err) => console.error('[unhandled]', err));
 (async () => {
   await db.migrate();
   // Each command file can add its own listeners and timed jobs (after the tables exist)
-  for (const cmd of commands.values()) await cmd.setup?.(client);
+  for (const mod of modules) await mod.setup?.(client);
   await client.login(token);
 })();
 

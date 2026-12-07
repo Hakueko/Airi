@@ -22,6 +22,12 @@ const SECTIONS = {
     needs: [P.ViewChannel, P.SendMessages, P.EmbedLinks],
     needsText: '**Send Messages** and **Embed Links**',
   },
+  favorites: {
+    label: 'Café favorites', emoji: '⭐', key: 'favoritesCh',
+    about: 'When a message gets enough ⭐ reactions, Airi reposts it here so the best moments are never lost.',
+    needs: [P.ViewChannel, P.SendMessages, P.EmbedLinks],
+    needsText: '**Send Messages** and **Embed Links**',
+  },
   birthdays: {
     label: 'Birthdays', emoji: '🎂', key: 'birthdayCh',
     about: 'At midnight (UTC) Airi posts a birthday card for every member whose birthday is today. Members save theirs with **/birthday set**.',
@@ -39,7 +45,7 @@ function home(guild, s) {
     .setDescription([
       ...Object.values(SECTIONS).flatMap((x) => [`**${x.emoji} ${x.label}**`, status(s[x.key]), '']),
       '**✨ Always on**',
-      '📊 Polls · 💤 AFK · ⭐ Ratings',
+      '📊 Polls · 💤 AFK · ⏰ Reminders · 📖 Study café',
       '',
       '-# Pick a feature below to change it.',
     ].join('\n'))
@@ -55,6 +61,7 @@ function section(guild, s, id, note = '') {
   if (id === 'birthdays' && !s.birthdayCh && s._bdayCount) {
     lines.push('', `🎂 **${s._bdayCount}** members already saved their birthday here. Pick a channel to celebrate them!`);
   }
+  if (id === 'favorites') lines.push(`**Stars needed:** ⭐ ${Number(s.favoritesMin) || 3}`);
   if (id === 'welcome') {
     lines.push('', '**Message**', `> ${(s.welcomeMsg || DEFAULT_WELCOME).slice(0, 300)}`);
     if (s.welcomeImg) lines.push('', '**Banner:** set ✅');
@@ -74,7 +81,17 @@ function section(guild, s, id, note = '') {
       new ButtonBuilder().setCustomId('settings:wpreview').setLabel('Preview').setEmoji('👀').setStyle(ButtonStyle.Secondary),
     );
   }
-  return { content: '', embeds: [embed], components: [new ActionRowBuilder().addComponents(pick), buttons] };
+  const rows = [new ActionRowBuilder().addComponents(pick)];
+  if (id === 'favorites') {
+    const cur = Number(s.favoritesMin) || 3;
+    rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('settings:stars')
+      .setPlaceholder(`Stars needed: ${cur}`)
+      .addOptions([1, 2, 3, 4, 5, 6, 7, 8, 10, 15].map((n) => ({
+        label: `${n} star${n === 1 ? '' : 's'}`, value: String(n), emoji: '⭐', default: n === cur,
+      })))));
+  }
+  rows.push(buttons);
+  return { content: '', embeds: [embed], components: rows };
 }
 
 module.exports = {
@@ -135,6 +152,11 @@ module.exports = {
           note += '\n⏳ Welcome cards start once the **Server Members** intent is turned on for Airi.';
         }
         return interaction.editReply(section(g, s, id, note));
+      }
+
+      if (action === 'stars') {
+        await setSettings(g.id, { favoritesMin: Number(interaction.values[0]) });
+        return interaction.editReply(section(g, await getSettings(g.id), 'favorites', `✅ Messages now need **${interaction.values[0]}** ⭐ to become a favorite.`));
       }
 
       if (action === 'off') {
