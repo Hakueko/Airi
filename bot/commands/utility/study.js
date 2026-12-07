@@ -106,11 +106,11 @@ async function next(client, { id, round, phase }) {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('study')
-    .setDescription('Start a group study session with focus and break timers 📖')
+    .setDescription('Study together: focus and break timers, with private alerts for everyone who joins 📖')
     .setDMPermission(false)
-    .addStringOption((o) => o.setName('focus').setDescription('How long to focus, like 25m or 1h 30m (default 25m)').setMaxLength(20))
-    .addStringOption((o) => o.setName('break').setDescription('How long each break is, like 5m or 15m (default 5m)').setMaxLength(20))
-    .addIntegerOption((o) => o.setName('rounds').setDescription('How many rounds (default 4)').setMinValue(1).setMaxValue(12)),
+    .addStringOption((o) => o.setName('focus').setDescription('Focus time per round, like 25m or 1h 30m (default 25m, max 12h)').setMaxLength(20))
+    .addStringOption((o) => o.setName('break').setDescription('Break between rounds, like 5m or 15m (default 5m, max 12h)').setMaxLength(20))
+    .addIntegerOption((o) => o.setName('rounds').setDescription('How many focus rounds (default 4, max 12)').setMinValue(1).setMaxValue(12)),
 
   async execute(interaction) {
     const running = await query(
