@@ -52,6 +52,9 @@ function home(guild, s) {
 function section(guild, s, id, note = '') {
   const x = SECTIONS[id];
   const lines = [x.about, '', `**Status:** ${status(s[x.key])}`];
+  if (id === 'birthdays' && !s.birthdayCh && s._bdayCount) {
+    lines.push('', `🎂 **${s._bdayCount}** members already saved their birthday here. Pick a channel to celebrate them!`);
+  }
   if (id === 'welcome') {
     lines.push('', '**Message**', `> ${(s.welcomeMsg || DEFAULT_WELCOME).slice(0, 300)}`);
     if (s.welcomeImg) lines.push('', '**Banner:** set ✅');
@@ -108,7 +111,16 @@ module.exports = {
       let s = await getSettings(g.id);
 
       if (action === 'home') return interaction.editReply(home(g, s));
-      if (action === 'open') return interaction.editReply(section(g, s, interaction.values[0]));
+      if (action === 'open') {
+        const id2 = interaction.values[0];
+        if (id2 === 'birthdays') {
+          const c = await query(
+            `SELECT count(*)::int AS n FROM members m JOIN users u ON u.user_id = m.user_id
+             WHERE m.guild_id = $1 AND u.birthday_month IS NOT NULL`, [g.id]);
+          s._bdayCount = c.rows[0].n;
+        }
+        return interaction.editReply(section(g, s, id2));
+      }
 
       if (action === 'channel') {
         const ch = interaction.channels.first();

@@ -2,7 +2,7 @@ const {
   SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder,
 } = require('discord.js');
 const { file } = require('../../lib/assets');
-const { query, getSettings } = require('../../db');
+const { query, getSettings, setSettings } = require('../../db');
 const { card } = require('../../lib/ui');
 const { colors } = require('../../config');
 const scheduler = require('../../lib/scheduler');
@@ -75,6 +75,7 @@ async function celebrate(client) {
      WHERE (u.birthday_month = $1 AND u.birthday_day = $2) OR ($3 AND u.birthday_month = 2 AND u.birthday_day = 29)`,
     [m, d, extra],
   );
+  const celebrated = new Set();
   for (const row of r.rows) {
     try {
       const guild = client.guilds.cache.get(row.guild_id);
@@ -83,11 +84,61 @@ async function celebrate(client) {
       if (!member) continue; // they left the server
       const s = await getSettings(guild.id);
       const ch = await guild.channels.fetch(s.birthdayCh).catch(() => null);
-      await ch?.send(birthdayMessage(member));
+      const sent = await ch?.send(birthdayMessage(member)).catch(() => null);
+      if (sent) celebrated.add(member.id);
     } catch (err) {
       console.error('[birthday]', row.guild_id, err.message);
     }
   }
+
+  // Nobody posted a card for them? Airi sends a private one, once a year.
+  const year = now.getUTCFullYear();
+  const lonely = await query(
+    `SELECT user_id FROM users
+     WHERE ((birthday_month = $1 AND birthday_day = $2) OR ($3 AND birthday_month = 2 AND birthday_day = 29))
+       AND (bday_dm_year IS NULL OR bday_dm_year <> $4)`,
+    [m, d, extra, year],
+  );
+  for (const { user_id: id } of lonely.rows) {
+    if (celebrated.has(id)) continue;
+    await query('UPDATE users SET bday_dm_year = $2 WHERE user_id = $1', [id, year]);
+    try {
+      const user = await client.users.fetch(id);
+      await user.send(birthdayDM(user));
+    } catch {
+      // DMs closed: nothing we can do, and that's fine
+    }
+    await new Promise((res) => setTimeout(res, 1000)); // be gentle with Discord
+  }
+}
+
+function birthdayDM(user) {
+  const embed = card(colors.gold)
+    .setTitle(`🎂 Happy birthday, ${user.globalName ?? user.username}!`)
+    .setDescription(`${LINES[Math.floor(Math.random() * LINES.length)]}\n\nI couldn't wait to tell you in person, so here's a little card just for you. Have the coziest day! 💛`)
+    .setThumbnail(user.displayAvatarURL({ size: 256 }))
+    .setImage('attachment://birthday.png')
+    .setFooter({ text: 'With love, Airi ☕ · /birthday remove to stop these' });
+  return { embeds: [embed], files: [file('birthday.png')] };
+}
+
+// Tells the server owner once that members are saving birthdays (DM, quietly skipped if closed)
+async function nudgeOwner(guild) {
+  const owner = await guild.fetchOwner();
+  await owner.send({
+    embeds: [card(colors.gold)
+      .setAuthor({ name: guild.name, iconURL: guild.iconURL() ?? undefined })
+      .setTitle('🎂 Your members are saving their birthdays!')
+      .setDescription([
+        `Someone in **${guild.name}** just told me their birthday, but the server doesn't have a birthday channel yet.`,
+        '',
+        'Pick one in **/settings → Birthdays** and I\'ll post a cozy card for everyone on their big day, with a button for the whole server to send wishes. 🎉',
+        '',
+        '-# I\'ll only tell you this once. Until then, members get a private card from me instead.',
+      ].join('\n'))
+      .setThumbnail('attachment://cake.png')],
+    files: [file('cake.png')],
+  });
 }
 
 async function daily(client) {
@@ -131,7 +182,13 @@ module.exports = {
       let extra = '';
       if (interaction.inGuild()) {
         const s = await getSettings(interaction.guildId);
-        if (!s.birthdayCh) extra = '\n-# This server hasn\'t picked a birthday channel yet. An admin can do it in **/settings**.';
+        if (!s.birthdayCh) {
+          extra = '\n-# This server hasn\'t picked a birthday channel yet, so I\'ll send you a private card on the day instead.';
+          if (!s.bdayNudged) {
+            await setSettings(interaction.guildId, { bdayNudged: true });
+            nudgeOwner(interaction.guild).catch(() => {});
+          }
+        }
       }
       return interaction.editReply(`🎂 Saved! Your birthday is **${nice(m, d)}**. I'll celebrate with you on the day.${extra}`);
     }
