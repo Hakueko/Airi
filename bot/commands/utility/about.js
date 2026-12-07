@@ -27,7 +27,7 @@ function aboutCard(interaction) {
       "**What's new**",
       `> ${news}`,
     ].join('\n'))
-    .setFooter({ text: 'Thanks for hanging out at the café!' });
+    .setFooter({ text: `Thanks for hanging out at the café! · build ${(process.env.RENDER_GIT_COMMIT ?? 'local').slice(0, 7)}` });
 }
 
 function buttons(client) {

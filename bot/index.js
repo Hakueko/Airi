@@ -22,7 +22,8 @@ client.commands = commands;
 for (const cmd of commands.values()) cmd.setup?.(client);
 
 client.once(Events.ClientReady, async (c) => {
-  console.log(`☕ ${c.user.tag} is open in ${c.guilds.cache.size} servers`);
+  const commit = (process.env.RENDER_GIT_COMMIT ?? 'local').slice(0, 7);
+  console.log(`☕ ${c.user.tag} is open in ${c.guilds.cache.size} servers · code ${commit}`);
   try {
     await registerCommands(c, [...commands.values()]);
   } catch (err) {
