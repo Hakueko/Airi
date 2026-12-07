@@ -1,12 +1,18 @@
 // Sends the slash command list to Discord on every start.
-// With DEV_GUILD_ID set: only the test server, updates instantly.
-// Without it: every server (can take a few minutes to show up).
+// DEV_GUILD_ID set (one ID, or several separated by commas): only those test servers, updates instantly.
+// DEV_GUILD_ID empty: every server (the real Airi).
 async function registerCommands(client, commands) {
   const body = commands.map((c) => c.data.toJSON());
-  const devGuild = process.env.DEV_GUILD_ID;
-  if (devGuild) {
-    await client.application.commands.set(body, devGuild);
-    console.log(`[commands] ${body.length} registered in test server ${devGuild}`);
+  const devGuilds = (process.env.DEV_GUILD_ID ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (devGuilds.length) {
+    for (const id of devGuilds) {
+      try {
+        await client.application.commands.set(body, id);
+        console.log(`[commands] ${body.length} registered in test server ${id}`);
+      } catch (err) {
+        console.error(`[commands] test server ${id}: ${err.message} (is Airi Dev in that server?)`);
+      }
+    }
   } else {
     await client.application.commands.set(body);
     console.log(`[commands] ${body.length} registered globally`);
