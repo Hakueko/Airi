@@ -26,7 +26,7 @@ function view(s, people, ended = false) {
       `**Plan:** ${s.focus_min} min focus · ${s.break_min} min break · ${s.rounds} rounds`,
       `**At the table (${people.length}):** ${who}`,
       '',
-      ended ? '' : '-# Press **Join** to get a ping at every focus and break.',
+      ended ? '' : '-# Press **Join** and I\'ll send you a private message at every break and round.',
     ].join('\n'));
   const components = ended ? [] : [new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`study:join:${s.id}`).setLabel('Join').setEmoji('🙋').setStyle(ButtonStyle.Success),
@@ -34,6 +34,19 @@ function view(s, people, ended = false) {
     new ButtonBuilder().setCustomId(`study:stop:${s.id}`).setLabel('End session').setEmoji('🛑').setStyle(ButtonStyle.Danger),
   )];
   return { embeds: [embed], components, allowedMentions: { parse: [] } };
+}
+
+// Sends each person at the table a private message (DM). Closed DMs are skipped quietly.
+async function tell(client, people, s, text) {
+  const ch = await client.channels.fetch(s.channel_id).catch(() => null);
+  const link = s.message_id && ch ? `https://discord.com/channels/${s.guild_id}/${s.channel_id}/${s.message_id}` : null;
+  const embed = card(s.phase === 'break' ? colors.truth : colors.main).setTitle('📖 Study café')
+    .setDescription(`${text}${link ? `\n\n-# ${link}` : ''}`)
+    .setFooter({ text: ch?.guild?.name ? `${ch.guild.name} · #${ch.name}` : 'Study café' });
+  for (const id of people) {
+    const user = await client.users.fetch(id).catch(() => null);
+    await user?.send({ embeds: [embed] }).catch(() => {});
+  }
 }
 
 async function refresh(client, s, ended = false) {
@@ -48,12 +61,11 @@ async function next(client, { id, round, phase }) {
   const cur = (await query('SELECT * FROM study_sessions WHERE id = $1', [id])).rows[0];
   if (!cur || cur.ended || cur.round !== round || cur.phase !== phase) return; // stopped or already moved
   const people = await members(id);
-  const ping = people.map((u) => `<@${u}>`).join(' ');
 
   if (phase === 'focus' && round >= cur.rounds) {
     const r = await query('UPDATE study_sessions SET ended = true WHERE id = $1 RETURNING *', [id]);
-    const ch = await refresh(client, r.rows[0], true);
-    await ch?.send({ content: `🎉 ${ping} All ${cur.rounds} rounds done! You did amazing. Time for a real coffee ☕`, allowedMentions: { users: people } }).catch(() => {});
+    await refresh(client, r.rows[0], true);
+    await tell(client, people, r.rows[0], `🎉 All **${cur.rounds}** rounds done! You did amazing. Time for a real coffee ☕`);
     return;
   }
   const toBreak = phase === 'focus';
@@ -64,11 +76,11 @@ async function next(client, { id, round, phase }) {
     [id, toBreak ? 'break' : 'focus', toBreak ? round : round + 1, ends],
   );
   const s = r.rows[0];
-  const ch = await refresh(client, s);
+  await refresh(client, s);
   const text = toBreak
-    ? `☕ ${ping} Break time! Stretch, sip something warm. Back to focus ${stamp(ends)}.`
-    : `📚 ${ping} Break's over! Round **${s.round}/${s.rounds}** starts now. You've got this.`;
-  await ch?.send({ content: text, allowedMentions: { users: people } }).catch(() => {});
+    ? `☕ **Break time!** Stretch, sip something warm. Back to focus ${stamp(ends)}.`
+    : `📚 **Break's over!** Round **${s.round}/${s.rounds}** starts now. You've got this. Ends ${stamp(ends)}.`;
+  await tell(client, people, s, text);
   await scheduler.schedule('study.next', ends, { id, round: s.round, phase: s.phase });
 }
 
