@@ -5,43 +5,59 @@ const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
 const scheduler = require('../../lib/scheduler');
-const { colors } = require('../../config');
+const { colors, emoji } = require('../../config');
+const { file } = require('../../lib/assets');
 
 async function members(id) {
   return (await query('SELECT user_id FROM study_members WHERE session_id = $1', [id])).rows.map((r) => r.user_id);
 }
 
+// ☕ ☕ 📖 ▫️  — one symbol per round
+function tracker(s, ended) {
+  return Array.from({ length: s.rounds }, (_, i) => {
+    const r = i + 1;
+    if (ended || r < s.round || (r === s.round && s.phase === 'break')) return '☕';
+    if (r === s.round) return '📖';
+    return '▫️';
+  }).join(' ');
+}
+
 function view(s, people, ended = false) {
-  const who = people.length ? people.map((id) => `<@${id}>`).join(' ') : '*Nobody yet*';
-  const phase = ended
-    ? '✅ **Session finished!** Great work, everyone. ☕'
+  const kind = ended ? 'done' : s.phase;
+  const who = people.length ? people.map((id) => `<@${id}>`).join(' ') : '*The table is empty…*';
+  const status = ended
+    ? `### ✅ All done!\nGreat work, everyone. You studied **${s.rounds * s.focus_min} minutes** together. Time for a real coffee! ☕`
     : s.phase === 'focus'
-      ? `📚 **Focus time** · round **${s.round}/${s.rounds}**\nEnds ${stamp(s.phase_ends_at)}`
-      : `☕ **Break** · next round **${s.round + 1}/${s.rounds}**\nEnds ${stamp(s.phase_ends_at)}`;
-  const embed = card(ended ? colors.dark : s.phase === 'focus' ? colors.main : colors.truth)
-    .setTitle('📖 Study café')
+      ? `### 📚 Focus time · round ${s.round} of ${s.rounds}\nPhones down, pages open. Break ${stamp(s.phase_ends_at)}.`
+      : `### ☕ Break time\nStretch, sip something warm. Round ${s.round + 1} starts ${stamp(s.phase_ends_at)}.`;
+  const embed = card(ended ? colors.gold : s.phase === 'focus' ? colors.dark : colors.truth)
+    .setAuthor({ name: 'Study café' })
     .setDescription([
-      phase,
+      status,
       '',
-      `**Plan:** ${s.focus_min} min focus · ${s.break_min} min break · ${s.rounds} rounds`,
-      `**At the table (${people.length}):** ${who}`,
-      '',
-      ended ? '' : '-# Press **Join** and I\'ll send you a private message at every break and round.',
-    ].join('\n'));
+      `${emoji.arrow} **Rounds** · ${tracker(s, ended)}`,
+      `${emoji.arrow} **Plan** · \`${s.focus_min} min\` focus · \`${s.break_min} min\` break`,
+      `${emoji.coffee} **At the table (${people.length})** · ${who}`,
+      ended ? '' : '\n-# Press **Join** and I\'ll message you privately at every break and round.',
+    ].join('\n'))
+    .setImage(`attachment://study_${kind}.png`)
+    .setFooter({ text: ended ? 'See you at the next session ☕' : `Hosted by the café · ${s.rounds} rounds` });
   const components = ended ? [] : [new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`study:join:${s.id}`).setLabel('Join').setEmoji('🙋').setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId(`study:leave:${s.id}`).setLabel('Leave').setEmoji('👋').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`study:stop:${s.id}`).setLabel('End session').setEmoji('🛑').setStyle(ButtonStyle.Danger),
   )];
-  return { embeds: [embed], components, allowedMentions: { parse: [] } };
+  return {
+    embeds: [embed], components, files: [file(`study_${kind}.png`)], attachments: [], allowedMentions: { parse: [] },
+  };
 }
 
 // Sends each person at the table a private message (DM). Closed DMs are skipped quietly.
 async function tell(client, people, s, text) {
   const ch = await client.channels.fetch(s.channel_id).catch(() => null);
   const link = s.message_id && ch ? `https://discord.com/channels/${s.guild_id}/${s.channel_id}/${s.message_id}` : null;
-  const embed = card(s.phase === 'break' ? colors.truth : colors.main).setTitle('📖 Study café')
-    .setDescription(`${text}${link ? `\n\n-# ${link}` : ''}`)
+  const embed = card(s.phase === 'break' ? colors.truth : colors.dark).setAuthor({ name: 'Study café' })
+    .setDescription(`${text}\n\n${emoji.arrow} **Rounds** · ${tracker(s, s.ended)}${link ? `\n${emoji.arrow} ${link}` : ''}`)
     .setFooter({ text: ch?.guild?.name ? `${ch.guild.name} · #${ch.name}` : 'Study café' });
   for (const id of people) {
     const user = await client.users.fetch(id).catch(() => null);
@@ -129,7 +145,7 @@ module.exports = {
         if (!r.rowCount) return say("🙋 You're already at the table!");
         // Check right away that Airi can DM them, so they don't miss their breaks
         const ok = await interaction.user.send({
-          embeds: [card().setTitle('📖 Study café').setDescription(`🙋 You joined the study session in <#${s.channel_id}>! I'll message you here at every break and round.`)],
+          embeds: [card(colors.dark).setAuthor({ name: 'Study café' }).setDescription(`🙋 **You joined the study session** in <#${s.channel_id}>!\n${emoji.coffee} I'll message you here at every break and round. Good luck!`)],
         }).then(() => true).catch(() => false);
         if (!ok) await say("📭 I can't send you private messages. Turn on **Direct Messages** for this server (Server menu → Privacy Settings) so I can tell you when breaks start.");
       } else if (action === 'leave') {
