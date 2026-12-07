@@ -1,4 +1,7 @@
-const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const {
+  SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder,
+} = require('discord.js');
+const { file } = require('../../lib/assets');
 const { query, getSettings } = require('../../db');
 const { card } = require('../../lib/ui');
 const { colors } = require('../../config');
@@ -13,6 +16,48 @@ function nextRun(from = new Date()) {
   const t = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate(), 0, 5));
   if (t <= from) t.setUTCDate(t.getUTCDate() + 1);
   return t;
+}
+
+const LINES = [
+  'Airi sets a little cake with three candles on the counter, just for you. The whole café is celebrating today! 🕯️',
+  'The café smells like vanilla and frosting today, and it\'s all for you. Pull up a chair, the first slice is yours! 🍰',
+  'Airi hangs the bunting, lights the candles and saves you the coziest seat by the window. Happy birthday! 🎈',
+  'Today your coffee comes with sprinkles, a candle and a very off-key birthday song from Airi. 🎶',
+  'Balloons, confetti and a cake taller than the espresso machine: the café is ready to party! 🎉',
+];
+
+function wishRow(userId, count = 0) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`bday:wish:${userId}`).setLabel(count ? `Wish happy birthday · ${count}` : 'Wish happy birthday')
+      .setEmoji('🎉').setStyle(ButtonStyle.Primary),
+  );
+}
+
+function birthdayMessage(member) {
+  const embed = card(colors.gold)
+    .setAuthor({ name: `${member.displayName}'s birthday`, iconURL: member.displayAvatarURL() })
+    .setTitle(`🎂 Happy birthday, ${member.displayName}!`)
+    .setDescription(`${LINES[Math.floor(Math.random() * LINES.length)]}\n\n-# Press the button to send your wishes!`)
+    .setThumbnail(member.displayAvatarURL({ size: 256 }))
+    .setImage('attachment://birthday.png')
+    .setFooter({ text: 'Make a wish ✨' })
+    .setTimestamp();
+  return {
+    content: `🎉 It's <@${member.id}>'s birthday today!`,
+    embeds: [embed],
+    files: [file('birthday.png')],
+    components: [wishRow(member.id)],
+    allowedMentions: { users: [member.id] },
+  };
+}
+
+// Next birthday as a date (00:00 UTC), for countdowns
+function nextBirthday(m, d, now = new Date()) {
+  const y = now.getUTCFullYear();
+  const today = Date.UTC(y, now.getUTCMonth(), now.getUTCDate());
+  let t = Date.UTC(y, m - 1, d);
+  if (t < today) t = Date.UTC(y + 1, m - 1, d);
+  return new Date(t);
 }
 
 const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
@@ -38,14 +83,7 @@ async function celebrate(client) {
       if (!member) continue; // they left the server
       const s = await getSettings(guild.id);
       const ch = await guild.channels.fetch(s.birthdayCh).catch(() => null);
-      await ch?.send({
-        content: `🎉 <@${member.id}>`,
-        embeds: [card(colors.gold).setTitle(`🎂 Happy birthday, ${member.displayName}!`)
-          .setDescription('Airi sets a little cake with a candle on the counter, just for you. The whole café is celebrating today! 🕯️')
-          .setThumbnail(member.displayAvatarURL({ size: 256 }))
-          .setFooter({ text: 'Make a wish ✨' })],
-        allowedMentions: { users: [member.id] },
-      });
+      await ch?.send(birthdayMessage(member));
     } catch (err) {
       console.error('[birthday]', row.guild_id, err.message);
     }
@@ -120,20 +158,58 @@ module.exports = {
       const now = new Date();
       const today = (now.getUTCMonth() + 1) * 100 + now.getUTCDate();
       const r = await query(
-        `SELECT u.user_id, u.birthday_month m, u.birthday_day d FROM members mb
+        `SELECT u.user_id, u.birthday_month m, u.birthday_day d, count(*) OVER () AS total FROM members mb
          JOIN users u ON u.user_id = mb.user_id
          WHERE mb.guild_id = $1 AND u.birthday_month IS NOT NULL
          ORDER BY ((u.birthday_month * 100 + u.birthday_day) < $2), u.birthday_month, u.birthday_day
          LIMIT 10`,
         [interaction.guildId, today],
       );
-      const lines = r.rows.map((x) => `${(x.m * 100 + x.d) === today ? '🎉' : '🎂'} **${nice(x.m, x.d)}** · <@${x.user_id}>`);
-      return interaction.editReply({
-        embeds: [card(colors.gold).setTitle('🎂 Upcoming birthdays')
-          .setDescription(lines.length ? lines.join('\n') : 'Nobody here has shared their birthday yet. Be the first with **/birthday set**!')],
-        allowedMentions: { parse: [] },
-      });
+      const embed = card(colors.gold).setTitle('🎂 Upcoming birthdays').setThumbnail('attachment://cake.png');
+      if (!r.rowCount) {
+        embed.setDescription('Nobody here has shared their birthday yet.\nBe the first with **/birthday set** and get a cake on the day! 🍰');
+      } else {
+        const lines = r.rows.map((x, i) => {
+          const isToday = x.m * 100 + x.d === today;
+          const when = isToday ? '**today!** 🎉' : `<t:${Math.floor(nextBirthday(x.m, x.d, now) / 1000)}:R>`;
+          const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '🎈';
+          return `${medal} **${nice(x.m, x.d)}** · <@${x.user_id}>\n-# ${when}`;
+        });
+        embed.setDescription(`The café is already planning the cakes!\n\n${lines.join('\n')}`)
+          .setFooter({ text: `${r.rows[0].total} birthday${r.rows[0].total === '1' ? '' : 's'} saved here · add yours with /birthday set` });
+      }
+      return interaction.editReply({ embeds: [embed], files: [file('cake.png')], allowedMentions: { parse: [] } });
     }
+  },
+
+  components: {
+    bday: async (interaction, [action, userId]) => {
+      if (action !== 'wish') return;
+      if (interaction.user.id === userId) {
+        return interaction.reply({ content: "🥳 You can't wish yourself, but happy birthday from Airi! 🎂", flags: MessageFlags.Ephemeral });
+      }
+      await interaction.deferUpdate();
+      const saved = await query(
+        'INSERT INTO birthday_wishes (message_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1',
+        [interaction.message.id, interaction.user.id],
+      );
+      if (!saved.rowCount) {
+        return interaction.followUp({ content: '🎉 You already sent your wishes. So sweet!', flags: MessageFlags.Ephemeral });
+      }
+      const r = await query(
+        'SELECT user_id FROM birthday_wishes WHERE message_id = $1 ORDER BY wished_at',
+        [interaction.message.id],
+      );
+      const ids = r.rows.map((x) => x.user_id);
+      const names = ids.slice(-3).map((id) => `<@${id}>`).join(', ');
+      const more = ids.length > 3 ? ` and **${ids.length - 3}** more` : '';
+      const embed = EmbedBuilder.from(interaction.message.embeds[0]).setFields({
+        name: `💌 ${ids.length} ${ids.length === 1 ? 'wish' : 'wishes'}`,
+        value: `${names}${more} wished you a happy birthday!`,
+      });
+      await interaction.editReply({ embeds: [embed], components: [wishRow(userId, ids.length)], allowedMentions: { parse: [] } });
+      await interaction.followUp({ content: '🎉 Your wishes were added to the card!', flags: MessageFlags.Ephemeral });
+    },
   },
 
   async setup() {
