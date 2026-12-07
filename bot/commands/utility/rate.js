@@ -15,9 +15,18 @@ async function stats() {
   return { c, total, avg };
 }
 
-async function rateCard() {
+// The card belongs to whoever ran /rate: it shows their rating and greys out
+// the stars once they have rated (like the Bot Designer version).
+async function myRating(userId) {
+  return (await query('SELECT rating, rating_note FROM users WHERE user_id = $1', [userId])).rows[0] ?? {};
+}
+
+async function rateCard(owner) {
   const { c, total, avg } = await stats();
-  const top = 'How was your time at the café? Pick from **1** to **5** stars.\n*Everyone can rate once, so take your time.*';
+  const mine = owner.rating;
+  const top = mine
+    ? `You rated Airi **${mine} ★**. Thank you for helping the café grow! 💛`
+    : 'How was your time at the café? Pick from **1** to **5** stars.\n*You can rate once, so take your time.*';
   const lines = [top, ''];
   if (!total) {
     lines.push('**What people think**', 'No ratings yet. Be the first!');
@@ -29,12 +38,14 @@ async function rateCard() {
     .setFooter({ text: 'Every rating is read with a warm cup of coffee' });
 }
 
-const starButtons = () => [
+const noteButton = (disabled = false) => new ButtonBuilder()
+  .setCustomId('rate:note').setLabel('Leave a note').setEmoji('📝').setStyle(ButtonStyle.Secondary).setDisabled(disabled);
+
+const starButtons = (owner) => [
   new ActionRowBuilder().addComponents([1, 2, 3, 4, 5].map((n) => new ButtonBuilder()
-    .setCustomId(`rate:give:${n}`).setLabel(String(n)).setEmoji(emoji.star).setStyle(ButtonStyle.Secondary))),
-  new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('rate:note').setLabel('Leave a note').setEmoji('📝').setStyle(ButtonStyle.Secondary),
-  ),
+    .setCustomId(`rate:give:${n}`).setLabel(String(n)).setEmoji(emoji.star).setStyle(ButtonStyle.Secondary)
+    .setDisabled(Boolean(owner.rating)))),
+  new ActionRowBuilder().addComponents(noteButton(Boolean(owner.rating_note))),
 ];
 
 module.exports = {
@@ -42,7 +53,8 @@ module.exports = {
 
   async execute(interaction) {
     await interaction.deferReply();
-    await interaction.editReply({ embeds: [await rateCard()], components: starButtons() });
+    const owner = await myRating(interaction.user.id);
+    await interaction.editReply({ embeds: [await rateCard(owner)], components: starButtons(owner) });
   },
 
   components: {
@@ -59,13 +71,13 @@ module.exports = {
           const mine = (await query('SELECT rating FROM users WHERE user_id = $1', [interaction.user.id])).rows[0]?.rating;
           return interaction.followUp({ content: `You already rated Airi **${mine} ★**. Thank you! 💛`, flags: MessageFlags.Ephemeral });
         }
-        // Refresh the public card with the new numbers, then thank them privately
-        await interaction.editReply({ embeds: [await rateCard()] }).catch(() => {});
+        // Refresh the card with the new numbers (and grey it out if it's the clicker's own card)
+        const ownerId = interaction.message.interactionMetadata?.user?.id ?? interaction.user.id;
+        const owner = await myRating(ownerId);
+        await interaction.editReply({ embeds: [await rateCard(owner)], components: starButtons(owner) }).catch(() => {});
         return interaction.followUp({
           content: `☕ Thank you! You gave Airi **${n} ★**.\nWant to tell me more? A short note helps me make the café better.`,
-          components: [new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId('rate:note').setLabel('Leave a note').setEmoji('📝').setStyle(ButtonStyle.Secondary),
-          )],
+          components: [new ActionRowBuilder().addComponents(noteButton())],
           flags: MessageFlags.Ephemeral,
         });
       }
