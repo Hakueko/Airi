@@ -2,7 +2,7 @@
 module.exports = {
   version: 'v0.2',
   news: 'Airi moved to a brand-new engine: real timers, faster replies and more to come!',
-  supportUrl: '', // put your support server invite here
+  supportUrl: 'https://discord.gg/rcY7UmDMjG',
   colors: {
     main: 0xc7b299,
     dark: 0xa78a73,
