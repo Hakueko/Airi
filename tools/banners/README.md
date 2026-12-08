@@ -12,3 +12,6 @@ Output goes to `bot/assets`. `recipes.py` has the drinks and sweets, `lib.py` th
 
 ## Seasons
 Item banners come in four windows. Winter (snowy night) is `bot/assets/items/`, the others are `items/spring|summer|autumn/`. The bot picks by month (`lib/cafe.js` → `itemBanner`). Run `python3 gen_all.py spring summer autumn` to redraw them.
+
+## Pets
+`pets.py` draws the 9 café pets. `python3 -c "import pets; pets.gen_cards(\"../../bot/assets/pets/cards\")"` makes the /pet card backgrounds (one per pet per season); `pets.emoji_png` makes the 128px emoji in `bot/assets/pets/emoji`.

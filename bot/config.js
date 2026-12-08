@@ -23,10 +23,11 @@ module.exports = {
     online: '<:status:1130147786118139995>',
     version: '<:antilinkcode:1135560963513385072>',
     mail: '<:mail:1235254118872776785>',
-    westieBrown: '<:westiebrown:1235284532572323961>',
-    westieWhite: '<:westiewhite:1235284528281681981>',
-    kittyOrange: '<:kittycatOrange:1235284524280188968>',
-    kittyBlue: '<:kittycatBlue:1235284526318616576>',
+    // Café pets: plain emoji until the custom pixel ones are uploaded (bot/assets/pets/emoji)
+    pets: {
+      gingercat: '🐱', blackcat: '🐈‍⬛', corgi: '🐶', shiba: '🐕', bunny: '🐰',
+      hamster: '🐹', redpanda: '🦊', hedgehog: '🦔', duckling: '🐥',
+    },
   },
   supportGuildId: '1032306365026287666',
   // Besides the bot owner, these people can use the /dev test tools (Airi Dev only)

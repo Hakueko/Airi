@@ -1,13 +1,19 @@
 const { query } = require('../db');
 const { emoji } = require('../config');
 
-// The four café pets. Pets only eat sweets (no coffee for pets!)
+// The café pets (drawn in tools/banners/pets.py). Pets only eat sweets (no coffee for pets!)
 const PETS = {
-  brownwestie: { name: 'Brown Westie', emoji: emoji.westieBrown, fav: 'ChocolateBrownie', kind: 'pup' },
-  whitewestie: { name: 'White Westie', emoji: emoji.westieWhite, fav: 'Scones', kind: 'pup' },
-  orangekitty: { name: 'Orange Kitty', emoji: emoji.kittyOrange, fav: 'CinnamonRolls', kind: 'kitty' },
-  bluekitty: { name: 'Blue Kitty', emoji: emoji.kittyBlue, fav: 'BlueberryMuffins', kind: 'kitty' },
+  gingercat: { name: 'Ginger Cat', fav: 'CinnamonRolls', kind: 'kitty' },
+  blackcat: { name: 'Midnight Cat', fav: 'ChocolateBrownie', kind: 'kitty' },
+  corgi: { name: 'Corgi', fav: 'CheeseDanish', kind: 'pup' },
+  shiba: { name: 'Shiba', fav: 'AlmondCroissant', kind: 'pup' },
+  bunny: { name: 'Bunny', fav: 'AppleTurnovers', kind: 'bunny' },
+  hamster: { name: 'Hamster', fav: 'ChocolateChipCookies', kind: 'hamster' },
+  redpanda: { name: 'Red Panda', fav: 'BlueberryMuffins', kind: 'red panda' },
+  hedgehog: { name: 'Hedgehog', fav: 'LemonPoppyseedLoaf', kind: 'hedgehog' },
+  duckling: { name: 'Duckling', fav: 'Scones', kind: 'duckling' },
 };
+for (const [id, p] of Object.entries(PETS)) p.emoji = emoji.pets[id];
 
 const CARE = {
   start: 70, perHour: 1, feedCooldownMin: 60,

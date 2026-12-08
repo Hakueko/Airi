@@ -2,34 +2,51 @@ const {
   SlashCommandBuilder, MessageFlags, ActionRowBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
 } = require('discord.js');
 const { query } = require('../../db');
-const { card, bar } = require('../../lib/ui');
+const { card, bar, plural } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
 const { colors, emoji } = require('../../config');
 const { ITEM, getCafe, closedText } = require('../../lib/cafe');
 const { PETS, CARE, happinessNow, mood, getPet } = require('../../lib/pets');
 const badges = require('../../lib/badges');
+const { petCard: petCardImage } = require('../../lib/petcard');
 
 const NAME_OK = /^[\p{L}\p{N} '._-]{1,20}$/u;
 
-function petCard(p, owner) {
+// The pet's card: a picture with the stats on the chalkboard, plus the live bits (next meal) as text
+async function petView(p, owner) {
   const t = PETS[p.type];
   const h = happinessNow(p);
   const m = mood(h);
   const need = p.level * CARE.xpPerLevel;
   const next = p.fed_at ? new Date(p.fed_at).getTime() + CARE.feedCooldownMin * 60e3 : 0;
-  return card(colors.pet)
-    .setAuthor({ name: `${owner.displayName ?? owner.username}'s pet`, iconURL: owner.displayAvatarURL?.() })
-    .setTitle(`${p.name} · ${t.name}`)
-    .setDescription([
-      `${t.emoji} **Level ${p.level}** · ${m.emoji} ${m.label}`,
-      '',
-      `${emoji.arrow} **Happiness** ${bar(h, 100)} \`${h}%\``,
-      `${emoji.arrow} **XP** ${bar(p.xp, need)} \`${p.xp}/${need}\``,
-      `${emoji.arrow} **Favourite** · ${ITEM[t.fav].emoji} ${ITEM[t.fav].name}`,
-      `${emoji.arrow} **Next meal** · ${next > Date.now() ? stamp(next) : 'hungry now! Use **/pet feed**'}`,
-      '',
-      `-# ${p.meals} meals · ${p.mischief} bits of mischief · adopted ${stamp(p.adopted_at, 'D')}`,
-    ].join('\n'));
+  const ownerName = owner.displayName ?? owner.username;
+  const meal = next > Date.now() ? `Next meal ${stamp(next)}` : '**Hungry now!** Use **/pet feed**';
+  const footer = `${plural(p.meals, 'meal')} · ${p.mischief} bits of mischief · adopted`;
+  const pic = await petCardImage({
+    type: p.type, name: p.name, owner: ownerName, species: t.name, level: p.level,
+    happiness: h, mood: m.label, xp: p.xp, need, fav: ITEM[t.fav].name,
+  });
+  const e = card(colors.pet).setTimestamp(new Date(p.adopted_at));
+  if (pic) {
+    return {
+      embeds: [e.setDescription(`${t.emoji} ${m.emoji} ${meal}`).setImage('attachment://pet.png').setFooter({ text: footer })],
+      files: [pic],
+    };
+  }
+  return {
+    embeds: [e.setAuthor({ name: `${ownerName}'s pet`, iconURL: owner.displayAvatarURL?.() })
+      .setTitle(`${p.name} · ${t.name}`)
+      .setDescription([
+        `${t.emoji} **Level ${p.level}** · ${m.emoji} ${m.label}`,
+        '',
+        `${emoji.arrow} **Happiness** ${bar(h, 100)} \`${h}%\``,
+        `${emoji.arrow} **XP** ${bar(p.xp, need)} \`${p.xp}/${need}\``,
+        `${emoji.arrow} **Favourite** · ${ITEM[t.fav].emoji} ${ITEM[t.fav].name}`,
+        `${emoji.arrow} ${meal}`,
+      ].join('\n'))
+      .setFooter({ text: footer })],
+    files: [],
+  };
 }
 
 module.exports = {
@@ -59,8 +76,9 @@ module.exports = {
           flags: MessageFlags.Ephemeral,
         });
       }
+      await interaction.deferReply();
       const member = await interaction.guild.members.fetch(user.id).catch(() => null);
-      return interaction.reply({ embeds: [petCard(p, member ?? user)] });
+      return interaction.editReply(await petView(p, member ?? user));
     }
 
     if (sub === 'adopt') {
@@ -134,7 +152,7 @@ module.exports = {
         );
         if (!r.rowCount) return interaction.reply({ content: '🐾 You already have a pet here.', flags: MessageFlags.Ephemeral });
         await interaction.update({ content: '🎉 Welcome home!', components: [] }).catch(() => {});
-        await interaction.followUp({ embeds: [petCard(r.rows[0], interaction.member)], flags: MessageFlags.Ephemeral });
+        await interaction.followUp({ ...(await petView(r.rows[0], interaction.member)), flags: MessageFlags.Ephemeral });
         await interaction.channel?.send({
           content: `-# 🐾 **${interaction.member.displayName}** adopted **${name}** the ${PETS[type].emoji} ${PETS[type].name}! Say hi!`,
           allowedMentions: { parse: [] },
@@ -168,7 +186,7 @@ module.exports = {
           content: `-# 🐾 **${p.name}** munched ${it.emoji} ${it.name}${fav ? ' (favourite! ✨)' : ''}${up ? ` and grew to **level ${level}**! 🎉` : ''}`,
           allowedMentions: { parse: [] },
         }).catch(() => {});
-        return interaction.editReply({ content: '', embeds: [petCard(r.rows[0], interaction.member)], components: [] });
+        return interaction.editReply({ content: '', ...(await petView(r.rows[0], interaction.member)), components: [] });
       }
     },
   },
