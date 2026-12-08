@@ -14,6 +14,7 @@ if (!process.env.DEV_GUILD_ID) {
       .addSubcommand((s) => s.setName('credits').setDescription('Give yourself café credits in this server')
         .addIntegerOption((o) => o.setName('amount').setDescription('How many (can be negative)').setRequired(true)))
       .addSubcommand((s) => s.setName('reset-daily').setDescription('Make /daily ready again (keeps your streak)'))
+      .addSubcommand((s) => s.setName('mischief').setDescription('A pet visits your newest tray item right now'))
       .addSubcommand((s) => s.setName('sync').setDescription('Send the commands again to every server Airi Dev is in'))
       .addSubcommand((s) => s.setName('reset-birthday-tests').setDescription('Allow the birthday DM and the owner nudge to happen again')),
     async execute(interaction) {
@@ -39,6 +40,14 @@ if (!process.env.DEV_GUILD_ID) {
       if (interaction.options.getSubcommand() === 'reset-daily') {
         await query("UPDATE wallets SET daily_last = now() - interval '25 hours' WHERE guild_id = $1 AND user_id = $2", [interaction.guildId, interaction.user.id]);
         return interaction.reply({ content: '💰 /daily is ready again, and your streak continues.', flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'mischief') {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const t = (await query('SELECT id FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now() ORDER BY created_at DESC LIMIT 1', [interaction.guildId, interaction.user.id])).rows[0];
+        if (!t) return interaction.editReply('🍽️ Your tray is empty. Order something first!');
+        await query('UPDATE wallets SET last_mishap = NULL WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id]);
+        await require('../cafe/mischief').strike(interaction.client, { trayId: t.id });
+        return interaction.editReply('🐾 Done! Check the café channel (and DMs, if it was someone else\'s pet).');
       }
       if (interaction.options.getSubcommand() === 'sync') {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });

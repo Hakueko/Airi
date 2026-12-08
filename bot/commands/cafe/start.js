@@ -25,6 +25,7 @@ async function panel(guild, cafe, note = '') {
       `${emoji.arrow} **Barista role:** ${cafe.barista_role ? `<@&${cafe.barista_role}>` : '*none (optional)*'}`,
       `${emoji.coins} **Welcome gift:** \`${cafe.welcome_gift}\` credits`,
       `${emoji.coffee} **Guests welcomed:** \`${guests}\``,
+      `🐾 **Pet mischief:** ${cafe.mischief === false ? 'off' : 'on'} · pets sometimes spill drinks or steal sweets`,
       note ? `\n${note}` : '',
     ].join('\n'))
     .setFooter({ text: 'Only staff with Manage Server can see this' });
@@ -36,6 +37,7 @@ async function panel(guild, cafe, note = '') {
       .setPlaceholder('Barista role (optional)…').setMinValues(0).setMaxValues(1)),
     new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('start:details').setLabel('Café details').setEmoji('✏️').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('start:mischief').setLabel(cafe.mischief === false ? 'Turn mischief on' : 'Turn mischief off').setEmoji('🐾').setStyle(ButtonStyle.Secondary),
       cafe.is_open
         ? new ButtonBuilder().setCustomId('start:close').setLabel('Close the café').setEmoji('🔴').setStyle(ButtonStyle.Danger)
         : new ButtonBuilder().setCustomId('start:open').setLabel('Open the café').setEmoji('🎉').setStyle(ButtonStyle.Success).setDisabled(!ready),
@@ -151,6 +153,11 @@ module.exports = {
         cafe = await saveCafe(g.id, { is_open: true, opened_at: cafe.opened_at ?? new Date() });
         await ch.send(grandOpening(cafe));
         return interaction.editReply(await panel(g, cafe, `🎉 **${cafe.name}** is open! The Grand Opening was posted in ${ch}.`));
+      }
+
+      if (action === 'mischief') {
+        cafe = await saveCafe(g.id, { mischief: cafe.mischief === false });
+        return interaction.editReply(await panel(g, cafe, cafe.mischief ? '🐾 Pet mischief is on. Keep an eye on your trays!' : '🐾 Pet mischief is off. The pets are on their best behaviour.'));
       }
 
       if (action === 'close') {

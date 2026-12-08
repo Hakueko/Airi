@@ -65,10 +65,12 @@ async function serve(client, orderId, quality, baristaId = null) {
   if (!o) return null;
   const it = ITEM[o.item];
   const expires = new Date(Date.now() + FRESH_HOURS[it.type] * 3600e3);
-  await query(
-    'INSERT INTO tray (guild_id, user_id, item, perfect, made_by, expires_at) VALUES ($1, $2, $3, $4, $5, $6)',
+  const trayRow = (await query(
+    'INSERT INTO tray (guild_id, user_id, item, perfect, made_by, expires_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
     [o.guild_id, o.user_id, o.item, quality === 'perfect', baristaId ?? 'airi', expires],
-  );
+  )).rows[0];
+  // Maybe a pet will pay this tray a visit later 🐾
+  require('./mischief').maybePlan(trayRow).catch((e) => console.error('[mischief]', e.message));
 
   let wage = 0;
   if (baristaId) {
