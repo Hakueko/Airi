@@ -19,8 +19,9 @@ if (!process.env.DEV_GUILD_ID) {
     async execute(interaction) {
       const app = await interaction.client.application.fetch();
       const ownerId = app.owner?.ownerId ?? app.owner?.id;
-      if (interaction.user.id !== ownerId) {
-        return interaction.reply({ content: '🛠️ Only the bot owner can use test tools.', flags: MessageFlags.Ephemeral });
+      const { devUsers = [] } = require('../../config');
+      if (interaction.user.id !== ownerId && !devUsers.includes(interaction.user.id)) {
+        return interaction.reply({ content: '🛠️ Only the bot owner and testers can use test tools.', flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'reset-rating') {
         await query('UPDATE users SET rating = NULL, rating_note = NULL WHERE user_id = $1', [interaction.user.id]);

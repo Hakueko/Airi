@@ -29,6 +29,8 @@ module.exports = {
     kittyBlue: '<:kittycatBlue:1235284526318616576>',
   },
   supportGuildId: '1032306365026287666',
+  // Besides the bot owner, these people can use the /dev test tools (Airi Dev only)
+  devUsers: ['1579949700725866597'],
   // Where /rate notes arrive (a channel in the support server). FEEDBACK_CHANNEL_ID in Render overrides it.
   feedbackChannelId: '1579192910560239656',
 };
