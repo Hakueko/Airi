@@ -292,14 +292,14 @@ if __name__ == '__main__':
 
 
 # ---- the /pet card background: the pet on a cushion by the window, a big empty chalkboard for the bot ----
-def card_bg(kind, sky='night', seed=5):
+def board_scene(sky='night', seed=5, beans=True):
+    """The room with a big empty chalkboard on the right (the bot writes on it). Returns (image, draw)."""
     import random
-    from lib import room, props, light, pixel, TOP
+    from lib import room, props
     rnd = random.Random(seed)
     im = room(rnd, sky)
-    props(im, rnd, candle=False, cookie=False, beans=True, pot=False)
+    props(im, rnd, candle=False, cookie=False, beans=beans, pot=False)
     d = ImageDraw.Draw(im)
-    # big chalkboard over the shelf (the bot writes on it)
     d.rounded_rectangle([1040, 92, 1960, 586], radius=22, fill=(104, 70, 46, 255))
     d.rounded_rectangle([1040, 92, 1960, 110], radius=10, fill=(140, 98, 66, 255))
     d.rounded_rectangle([1066, 118, 1934, 560], radius=12, fill=(44, 52, 47, 255))
@@ -309,11 +309,29 @@ def card_bg(kind, sky='night', seed=5):
     d.rectangle([1120, 586, 1880, 600], fill=(120, 82, 56, 255))            # chalk ledge
     d.rounded_rectangle([1700, 570, 1760, 586], radius=6, fill=(240, 236, 226, 255))
     d.rounded_rectangle([1780, 572, 1830, 586], radius=6, fill=(240, 170, 180, 255))
-    # cushion on the counter
-    cx = 560
+    return im
+
+
+def finish_board(im, sky):
+    from lib import light, pixel
+    glows = [(560, 330, 520, (255, 180, 100), 60)]
+    if sky != 'night': glows.append((470, 300, 500, (255, 240, 210), 40))
+    return pixel(light(im, glows))
+
+
+def shadow(im, box, blur=12):
+    from lib import TOP
     sh = Image.new('RGBA', im.size, (0, 0, 0, 0))
-    ImageDraw.Draw(sh).ellipse([cx - 250, TOP - 30, cx + 250, TOP + 30], fill=(30, 18, 10, 150))
-    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(12))); d = ImageDraw.Draw(im)
+    ImageDraw.Draw(sh).ellipse(box, fill=(30, 18, 10, 150))
+    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(blur)))
+
+
+# ---- the /pet card background: the pet on a cushion by the window ----
+def card_bg(kind, sky='night', seed=5):
+    from lib import TOP
+    im = board_scene(sky, seed, beans=True)
+    cx = 560
+    shadow(im, [cx - 250, TOP - 30, cx + 250, TOP + 30]); d = ImageDraw.Draw(im)
     d.ellipse([cx - 240, TOP - 90, cx + 240, TOP + 10], fill=(150, 64, 60, 255))
     d.ellipse([cx - 230, TOP - 96, cx + 230, TOP - 14], fill=(190, 88, 80, 255))
     d.ellipse([cx - 160, TOP - 90, cx + 100, TOP - 50], fill=(214, 116, 104, 255))
@@ -322,9 +340,7 @@ def card_bg(kind, sky='night', seed=5):
     sp = PETS[kind](); sp = sp.crop(sp.getbbox())
     h = 420; r = h / sp.height; sp = sp.resize((int(sp.width * r), h), Image.LANCZOS)
     im.alpha_composite(sp, (int(cx - sp.width / 2), TOP - 60 - h))
-    glows = [(560, 330, 520, (255, 180, 100), 60)]
-    if sky != 'night': glows.append((470, 300, 500, (255, 240, 210), 40))
-    return pixel(light(im, glows))
+    return finish_board(im, sky)
 
 
 def gen_cards(out_dir, seasons=('winter', 'spring', 'summer', 'autumn')):

@@ -6,6 +6,7 @@ const { colors, emoji } = require('../../config');
 const { getCafe, closedText, ITEM } = require('../../lib/cafe');
 const { RULES, touchWallet } = require('../../lib/economy');
 const badges = require('../../lib/badges');
+const { walletCard } = require('../../lib/walletcard');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -24,15 +25,38 @@ module.exports = {
     const w = (await query('SELECT * FROM wallets WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, user.id])).rows[0];
     const next = w.daily_last ? new Date(w.daily_last).getTime() + 86400e3 : 0;
     const daily = next > Date.now() ? `collected · next ${stamp(next)}` : '**ready!** Use **/daily**';
+    const ready = next <= Date.now();
+    const earned = await badges.list(interaction.guildId, user.id);
+    const perk = w.perk_until && new Date(w.perk_until) > new Date()
+      ? `${emoji.coffee} **Enjoying** ${ITEM[w.perk_item]?.name ?? 'a treat'} · **+${w.perk_xp}% XP** until ${stamp(w.perk_until, 't')}` : '';
+    const badgeLine = earned.length ? `**Badges** · ${earned.map((b) => `${b.emoji} ${b.name}`).join(' · ')}` : '';
+    const footer = `${w.messages} messages · ${Math.round(w.voice_min / 60)}h in voice here`;
+    const member = await interaction.guild.members.fetch(user.id).catch(() => null);
+
+    const pic = await walletCard({
+      name: member?.displayName ?? user.username, cafe: cafe.name, credits: w.credits, streak: w.daily_streak, dailyReady: ready,
+      self, chat: w.chat_today, voice: w.voice_today, cap: { chat: RULES.chat.dailyCap, voice: RULES.voice.dailyCap },
+      badges: earned.length, messages: w.messages, voiceHours: Math.round(w.voice_min / 60),
+    });
+    if (pic) {
+      const lines = [
+        ready ? `${emoji.arrow} Daily tip is **ready!** Use **/daily**` : `${emoji.arrow} Next daily tip ${stamp(next)}`,
+        perk, badgeLine,
+        self ? '-# Chatting and hanging out in voice (with someone) earn credits, up to a limit each day.' : '',
+      ].filter(Boolean);
+      return interaction.editReply({
+        embeds: [card().setDescription(lines.join('\n')).setImage('attachment://wallet.png').setFooter({ text: footer })],
+        files: [pic],
+      });
+    }
+
+    // Text card if the picture can't be drawn
     const lines = [
       `${emoji.coins} **Credits** · \`${w.credits}\``,
       `${emoji.arrow} **Daily tip** · ${daily} · 🔥 ${w.daily_streak}`,
     ];
-    if (w.perk_until && new Date(w.perk_until) > new Date()) {
-      lines.push(`${emoji.coffee} **Enjoying** · ${ITEM[w.perk_item]?.name ?? 'a treat'} · **+${w.perk_xp}% XP** until ${stamp(w.perk_until, 't')}`);
-    }
-    const earned = await badges.list(interaction.guildId, user.id);
-    if (earned.length) lines.push('', `**Badges** · ${earned.map((b) => `${b.emoji} ${b.name}`).join(' · ')}`);
+    if (perk) lines.push(perk);
+    if (badgeLine) lines.push('', badgeLine);
     if (self) {
       lines.push(
         '',
@@ -45,7 +69,7 @@ module.exports = {
     await interaction.editReply({
       embeds: [card().setAuthor({ name: `${user.username} at ${cafe.name}`, iconURL: user.displayAvatarURL() })
         .setTitle('👛 Wallet').setDescription(lines.join('\n'))
-        .setFooter({ text: `${w.messages} messages · ${Math.round(w.voice_min / 60)}h in voice here` })],
+        .setFooter({ text: footer })],
     });
   },
 };

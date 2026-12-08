@@ -1,0 +1,105 @@
+// Chalkboard cards: a pre-drawn café picture with an empty chalkboard on the right, and the bot
+// writes on it in the same chunky pixels (2.5px cells). Used by /pet and /wallet.
+// Returns null if drawing fails, so the caller can fall back to a text card.
+const path = require('node:path');
+const { AttachmentBuilder } = require('discord.js');
+const { season } = require('./cafe');
+
+let canvas;
+function getCanvas() {
+  if (canvas !== undefined) return canvas;
+  canvas = null;
+  if (process.env.NAMECARDS === 'off') return canvas;
+  try {
+    const c = require('@napi-rs/canvas');
+    c.GlobalFonts.registerFromPath(path.join(__dirname, '..', 'assets', 'fonts', 'ComicRelief-Bold.ttf'), 'Chalk');
+    canvas = c;
+  } catch (err) {
+    console.warn('[boardcard] canvas not available:', err.message);
+  }
+  return canvas;
+}
+
+const CELL = 2.5;
+const LEFT = 226; // first chalk column on the board
+const C = {
+  chalk: 'rgb(236, 232, 220)', warm: 'rgb(240, 200, 140)', dim: 'rgb(190, 200, 190)',
+  pink: 'rgb(240, 140, 150)', gold: 'rgb(232, 186, 84)', blue: 'rgb(140, 190, 230)', green: 'rgb(150, 210, 150)',
+};
+const ICONS = {
+  heart: ['01100110', '11111111', '11111111', '01111110', '00111100', '00011000'],
+  star: ['00010000', '00111000', '11111111', '01111110', '00111100', '01100110', '11000011'],
+  coin: ['00111100', '01111110', '11100111', '11011111', '11011111', '11100111', '01111110', '00111100'],
+  flame: ['00010000', '00011000', '00111100', '01111100', '01111110', '11101111', '11000111', '01111110'],
+  chat: ['01111110', '11111111', '11111111', '11111111', '01111110', '00110000', '01100000'],
+  note: ['00001111', '00011111', '00011001', '00010001', '00010001', '01110111', '11110111', '01100010'],
+};
+
+// Simple name: letters the chalk font can draw; long names get shortened
+function clean(s, max = 18) {
+  const plain = String(s).normalize('NFKD').replace(/[^\x20-\x7EÀ-ſ]/g, '').trim() || 'friend';
+  return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
+}
+
+// The picture for this season: bot/assets/<dir>/<file> in winter, bot/assets/<dir>/<season>/<file> otherwise
+function seasonal(dir, file) {
+  const se = season();
+  return path.join(__dirname, '..', 'assets', dir, ...(se === 'winter' ? [] : [se]), file);
+}
+
+const images = new Map();
+
+/**
+ * @param {string} bg      full path of the background picture
+ * @param {Function} write (b) => {...} with b.text, b.icon, b.bar (all in cells), b.LEFT, b.C
+ * @param {string} name    attachment name
+ */
+async function boardCard(bg, write, name) {
+  const cv = getCanvas();
+  if (!cv) return null;
+  try {
+    const { createCanvas, loadImage } = cv;
+    if (!images.has(bg)) images.set(bg, await loadImage(bg));
+    const img = images.get(bg);
+    const out = createCanvas(img.width, img.height);
+    const ctx = out.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+
+    const grid = createCanvas(Math.round(img.width / CELL), Math.round(img.height / CELL));
+    const g = grid.getContext('2d');
+    g.textBaseline = 'middle';
+    const b = {
+      LEFT, C,
+      // returns the x where the text ends
+      text(x, y, s, size, color, maxw) {
+        let px = size;
+        g.font = `${px}px Chalk`;
+        while (maxw && g.measureText(s).width > maxw && px > 6) { px -= 0.5; g.font = `${px}px Chalk`; }
+        g.fillStyle = color;
+        g.fillText(s, x, y);
+        return x + g.measureText(s).width;
+      },
+      icon(x, y, name, color) {
+        g.fillStyle = color;
+        ICONS[name].forEach((r, j) => [...r].forEach((c, i) => { if (c === '1') g.fillRect(x + i, y + j, 1, 1); }));
+      },
+      bar(x, y, w, h, frac, color) {
+        g.fillStyle = 'rgb(30, 36, 33)'; g.fillRect(x, y, w, h);
+        const fw = Math.round((w - 2) * Math.max(0, Math.min(1, frac || 0)));
+        g.fillStyle = color; if (fw > 0) g.fillRect(x + 1, y + 1, fw, h - 2);
+        g.fillStyle = C.chalk;
+        g.fillRect(x, y, w, 1); g.fillRect(x, y + h - 1, w, 1); g.fillRect(x, y, 1, h); g.fillRect(x + w - 1, y, 1, h);
+      },
+    };
+    write(b);
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(grid, 0, 0, img.width, img.height);
+    return new AttachmentBuilder(await out.encode('png'), { name });
+  } catch (err) {
+    console.warn('[boardcard]', err.message);
+    return null;
+  }
+}
+
+module.exports = { boardCard, seasonal, clean };

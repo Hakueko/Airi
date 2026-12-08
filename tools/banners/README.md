@@ -15,3 +15,4 @@ Item banners come in four windows. Winter (snowy night) is `bot/assets/items/`, 
 
 ## Pets
 `pets.py` draws the 9 café pets. `python3 -c "import pets; pets.gen_cards(\"../../bot/assets/pets/cards\")"` makes the /pet card backgrounds (one per pet per season); `pets.emoji_png` makes the 128px emoji in `bot/assets/pets/emoji`.
+- `boards.py` draws the /wallet chalkboard picture (`python3 boards.py`); the bot writes on it with `bot/lib/boardcard.js`.
