@@ -13,6 +13,9 @@ if (!process.env.DEV_GUILD_ID) {
       .addSubcommand((s) => s.setName('birthdays-now').setDescription('Post today\'s birthday cards right now (normally at midnight)'))
       .addSubcommand((s) => s.setName('credits').setDescription('Give yourself café credits in this server')
         .addIntegerOption((o) => o.setName('amount').setDescription('How many (can be negative)').setRequired(true)))
+      .addSubcommand((s) => s.setName('cafe-xp').setDescription('Give this café XP (and fill the till) to test levels')
+        .addIntegerOption((o) => o.setName('xp').setDescription('How much XP').setRequired(true))
+        .addIntegerOption((o) => o.setName('till').setDescription('Credits to add to the till')))
       .addSubcommand((s) => s.setName('reset-daily').setDescription('Make /daily ready again (keeps your streak)'))
       .addSubcommand((s) => s.setName('mischief').setDescription('A pet visits your newest tray item right now'))
       .addSubcommand((s) => s.setName('sync').setDescription('Send the commands again to every server Airi Dev is in'))
@@ -27,6 +30,14 @@ if (!process.env.DEV_GUILD_ID) {
       if (interaction.options.getSubcommand() === 'reset-rating') {
         await query('UPDATE users SET rating = NULL, rating_note = NULL WHERE user_id = $1', [interaction.user.id]);
         return interaction.reply({ content: '🧹 Your rating and note are reset. Try **/rate** again!', flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'cafe-xp') {
+        const levels = require('../../lib/cafelevel');
+        const { getCafe } = require('../../lib/cafe');
+        await query('UPDATE cafes SET till = till + $2, served = served - 1 WHERE guild_id = $1', [interaction.guildId, interaction.options.getInteger('till') ?? 0]);
+        const grew = await levels.gain(interaction.guildId, Math.max(0, interaction.options.getInteger('xp')));
+        await levels.announce(interaction.client, await getCafe(interaction.guildId), grew.up);
+        return interaction.reply({ content: `🛠️ Café is level **${grew.level}**${grew.up.length ? ` (grew ${grew.up.length})` : ''}.`, flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'credits') {
         const n = interaction.options.getInteger('amount');

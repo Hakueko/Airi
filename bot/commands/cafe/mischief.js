@@ -32,7 +32,7 @@ async function maybePlan(trayRow) {
 }
 
 async function givePlate(guildId, userId, item) {
-  const expires = new Date(Date.now() + FRESH_HOURS[ITEM[item].type] * 3600e3);
+  const expires = new Date(Date.now() + require('../../lib/cafelevel').freshMs(await getCafe(guildId), ITEM[item].type));
   await query('INSERT INTO tray (guild_id, user_id, item, made_by, expires_at) VALUES ($1, $2, $3, $4, $5)', [guildId, userId, item, 'airi', expires]);
 }
 

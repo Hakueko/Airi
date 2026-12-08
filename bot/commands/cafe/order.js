@@ -13,6 +13,7 @@ const {
   ITEMS, ITEM, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, closedText, dailySpecial, priceFor,
 } = require('../../lib/cafe');
 const badges = require('../../lib/badges');
+const levels = require('../../lib/cafelevel');
 
 const RUSH = { chance: 0.06, minutes: 15, cooldownHours: 20, wageX: 2 };
 const TIPS = [2, 5, 10];
@@ -31,14 +32,22 @@ async function servedCount(guildId, userId) {
 // Sometimes an order kicks off a surprise rush hour
 async function maybeRush(guildId, channel) {
   if (Math.random() > RUSH.chance) return;
+  return startRush(guildId, channel, false);
+}
+
+// Starts a rush hour (randomly, or as a café party paid from the till). Returns false if one is already on.
+async function startRush(guildId, channel, party) {
+  const minutes = levels.perks((await getCafe(guildId)).level).rushMinutes;
   const r = await query(
     `UPDATE cafes SET rush_until = now() + make_interval(mins => $2), last_rush = now()
      WHERE guild_id = $1 AND (rush_until IS NULL OR rush_until < now())
-       AND (last_rush IS NULL OR last_rush < now() - make_interval(hours => $3)) RETURNING rush_until`,
-    [guildId, RUSH.minutes, RUSH.cooldownHours]);
-  if (!r.rowCount) return;
-  await channel.send({ content: `🔥 **Rush hour!** The café is suddenly packed. For the next ${RUSH.minutes} minutes baristas earn **double** on every order! Ends ${stamp(r.rows[0].rush_until)}` }).catch(() => {});
+       AND ($4 OR last_rush IS NULL OR last_rush < now() - make_interval(hours => $3)) RETURNING rush_until`,
+    [guildId, minutes, RUSH.cooldownHours, party]);
+  if (!r.rowCount) return false;
+  const intro = party ? '🎉 **Café party!** The staff opened the till and the whole café is buzzing.' : '🔥 **Rush hour!** The café is suddenly packed.';
+  await channel.send({ content: `${intro} For the next ${minutes} minutes baristas earn **double** on every order! Ends ${stamp(r.rows[0].rush_until)}` }).catch(() => {});
   await scheduler.schedule('rush.end', r.rows[0].rush_until, { guildId, channelId: channel.id });
+  return true;
 }
 
 const AUTO_MS = 3 * 60_000; // Airi brews it herself if no barista claims it
@@ -98,7 +107,8 @@ async function serve(client, orderId, quality, baristaId = null) {
   const o = r.rows[0];
   if (!o) return null;
   const it = ITEM[o.item];
-  const expires = new Date(Date.now() + FRESH_HOURS[it.type] * 3600e3);
+  const cafeNow = await getCafe(o.guild_id);
+  const expires = new Date(Date.now() + levels.freshMs(cafeNow, it.type));
   const trayRow = (await query(
     'INSERT INTO tray (guild_id, user_id, item, perfect, made_by, expires_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
     [o.guild_id, o.user_id, o.item, quality === 'perfect', baristaId ?? 'airi', expires],
@@ -117,6 +127,8 @@ async function serve(client, orderId, quality, baristaId = null) {
   }
   const toTill = baristaId ? o.price - Math.round(o.price * SPLIT.barista) : o.price;
   await query('UPDATE cafes SET till = till + $2, total_sales = total_sales + $3 WHERE guild_id = $1', [o.guild_id, toTill, o.price]);
+  const grew = await levels.gain(o.guild_id, o.price + (quality === 'perfect' ? levels.XP.perfectBonus : 0));
+  levels.announce(client, cafeNow, grew.up).catch(() => {});
 
   const by = baristaId ? `<@${baristaId}>` : 'Airi';
   o.regular = (await servedCount(o.guild_id, o.user_id)) >= 5;
@@ -185,6 +197,7 @@ function gameView(orderId, g, note = '') {
 }
 
 module.exports = {
+  startRush,
   data: new SlashCommandBuilder()
     .setName('order')
     .setDescription('Order something from the café; a barista will brew it for you ☕')
@@ -210,7 +223,8 @@ module.exports = {
     const open = await query("SELECT id FROM orders WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing')", [gid, uid]);
     if (open.rowCount) return interaction.editReply('🔔 You already have an order on the board. Let the barista finish that one first!');
     const held = await query('SELECT count(*)::int AS n FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now()', [gid, uid]);
-    if (held.rows[0].n >= TRAY_MAX) return interaction.editReply(`🍽️ Your tray is full (${TRAY_MAX} items). Enjoy or gift something first with **/tray**.`);
+    const trayMax = levels.perks(cafe.level).trayMax;
+    if (held.rows[0].n >= trayMax) return interaction.editReply(`🍽️ Your tray is full (${trayMax} items). Enjoy or gift something first with **/tray**.`);
 
     const paid = await query(
       'UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING credits',

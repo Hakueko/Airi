@@ -5,7 +5,8 @@ const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
 const { colors, emoji } = require('../../config');
-const { ITEM, TRAY_MAX, getCafe, closedText } = require('../../lib/cafe');
+const { ITEM, getCafe, closedText } = require('../../lib/cafe');
+const { perks } = require('../../lib/cafelevel');
 const { RULES, touchWallet } = require('../../lib/economy');
 const badges = require('../../lib/badges');
 
@@ -21,6 +22,7 @@ async function trayItems(guildId, userId) {
 
 async function trayView(guildId, userId, note = '') {
   const rows = await trayItems(guildId, userId);
+  const trayMax = perks((await getCafe(guildId)).level).trayMax;
   const w = (await query('SELECT perk_item, perk_xp, perk_until FROM wallets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0];
   const lines = rows.map((t, i) => {
     const it = ITEM[t.item];
@@ -29,7 +31,7 @@ async function trayView(guildId, userId, note = '') {
   });
   const enjoying = w?.perk_until && new Date(w.perk_until) > new Date()
     ? `\n\n${emoji.coffee} Enjoying a **${ITEM[w.perk_item]?.name ?? 'treat'}** · **+${w.perk_xp}% XP** until ${stamp(w.perk_until, 't')}` : '';
-  const embed = card(colors.main).setTitle(`🍽️ Your tray · ${rows.length}/${TRAY_MAX}`)
+  const embed = card(colors.main).setTitle(`🍽️ Your tray · ${rows.length}/${trayMax}`)
     .setDescription((lines.length ? lines.join('\n') : 'Your tray is empty. Order something with **/order**! ☕') + enjoying + (note ? `\n\n${note}` : ''))
     .setFooter({ text: 'Enjoy it for an XP boost, gift it to a friend, or share it with the table' });
   const components = rows.map((t, i) => new ActionRowBuilder().addComponents(
@@ -109,7 +111,7 @@ module.exports = {
           return interaction.editReply({ content: '🎁 Pick a friend (not yourself, and not a bot).', components: interaction.message.components });
         }
         const room = await query('SELECT count(*)::int AS n FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now()', [gid, friend.id]);
-        if (room.rows[0].n >= TRAY_MAX) return interaction.editReply({ content: `🍽️ **${friend.username}**'s tray is full. Try someone else!`, components: interaction.message.components });
+        if (room.rows[0].n >= perks((await getCafe(gid)).level).trayMax) return interaction.editReply({ content: `🍽️ **${friend.username}**'s tray is full. Try someone else!`, components: interaction.message.components });
         const moved = await query(
           'UPDATE tray SET user_id = $3 WHERE id = $1 AND user_id = $2 AND expires_at > now() RETURNING *',
           [Number(id), uid, friend.id],

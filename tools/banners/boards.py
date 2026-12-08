@@ -63,9 +63,54 @@ def wallet_bg(sky='night', seed=9):
     return finish_board(im, sky)
 
 
+def register_bg(sky='night', seed=11):
+    """/cafe: a vintage brass till on the counter, a service bell and a little coin stack."""
+    im = board_scene(sky, seed, beans=True)
+    shadow(im, [250, TOP - 26, 960, TOP + 30])
+    d = ImageDraw.Draw(im)
+    BR, BR_D, BR_L = (196, 146, 70), (140, 96, 44), (236, 200, 120)
+    x0, x1 = 300, 760
+    # drawer and base
+    d.rounded_rectangle([x0 - 30, TOP - 120, x1 + 30, TOP + 4], radius=14, fill=BR_D + (255,))
+    d.rounded_rectangle([x0 - 20, TOP - 112, x1 + 20, TOP - 10], radius=10, fill=BR + (255,))
+    d.rounded_rectangle([x0 + 150, TOP - 80, x1 - 150, TOP - 50], radius=8, fill=BR_D + (255,))   # drawer handle
+    # body (a little narrower at the top)
+    d.polygon([(x0, TOP - 120), (x1, TOP - 120), (x1 - 40, TOP - 330), (x0 + 40, TOP - 330)], fill=BR_D + (255,))
+    d.polygon([(x0 + 12, TOP - 126), (x1 - 12, TOP - 126), (x1 - 50, TOP - 322), (x0 + 50, TOP - 322)], fill=BR + (255,))
+    for k in range(4):                                   # rows of round keys
+        y = TOP - 150 - k * 44; n = 7 - (k > 1)
+        for i in range(n):
+            x = x0 + 70 + k * 10 + i * ((x1 - x0 - 140 - k * 20) / (n - 1))
+            d.ellipse([x - 17, y - 17, x + 17, y + 17], fill=(60, 44, 36, 255)); d.ellipse([x - 13, y - 15, x + 13, y + 9], fill=(246, 236, 214, 255))
+    # number display with pop-up tabs
+    d.rounded_rectangle([x0 + 60, TOP - 440, x1 - 60, TOP - 318], radius=16, fill=BR_D + (255,))
+    d.rounded_rectangle([x0 + 74, TOP - 430, x1 - 74, TOP - 330], radius=10, fill=BR + (255,))
+    d.rounded_rectangle([x0 + 110, TOP - 410, x1 - 110, TOP - 350], radius=6, fill=(40, 34, 30, 255))
+    for i, c in enumerate((236, 236, 236, 236)):
+        tx = x0 + 140 + i * 48; d.rectangle([tx, TOP - 400, tx + 36, TOP - 360], fill=(246, 236, 214, 255))
+        d.rectangle([tx + 14, TOP - 392, tx + 22, TOP - 368], fill=(150, 60, 50, 255))
+    d.ellipse([x0 + 200, TOP - 490, x1 - 200, TOP - 420], fill=BR_D + (255,)); d.ellipse([x0 + 210, TOP - 484, x1 - 210, TOP - 428], fill=BR_L + (255,))   # crest
+    # crank on the side
+    d.rectangle([x1 - 10, TOP - 230, x1 + 50, TOP - 210], fill=BR_D + (255,))
+    d.ellipse([x1 + 30, TOP - 250, x1 + 70, TOP - 190], fill=BR_D + (255,)); d.rectangle([x1 + 44, TOP - 300, x1 + 58, TOP - 220], fill=BR_D + (255,))
+    d.ellipse([x1 + 34, TOP - 330, x1 + 70, TOP - 290], fill=(150, 60, 50, 255))
+    # highlights
+    d.line([(x0 + 60, TOP - 310), (x0 + 30, TOP - 140)], fill=BR_L + (255,), width=10)
+    # service bell
+    bx = 880
+    d.ellipse([bx - 70, TOP - 16, bx + 70, TOP + 8], fill=(150, 150, 160, 255))
+    d.chord([bx - 56, TOP - 110, bx + 56, TOP + 10], 180, 360, fill=(220, 220, 228, 255))
+    d.ellipse([bx - 30, TOP - 96, bx - 6, TOP - 76], fill=(255, 255, 255, 255))
+    d.ellipse([bx - 10, TOP - 128, bx + 10, TOP - 104], fill=(200, 200, 210, 255))
+    for k in range(4):
+        coin(d, 200, TOP - 6 - k * 18, 40, flat=True)
+    return finish_board(im, sky)
+
+
 if __name__ == '__main__':
     out = '../../bot/assets/cards'
     for se in ('winter', 'spring', 'summer', 'autumn'):
         d = out if se == 'winter' else f'{out}/{se}'
         os.makedirs(d, exist_ok=True)
         wallet_bg('night' if se == 'winter' else se).save(f'{d}/wallet.png')
+        register_bg('night' if se == 'winter' else se).save(f'{d}/cafe.png')

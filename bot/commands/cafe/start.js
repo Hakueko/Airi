@@ -54,7 +54,7 @@ function grandOpening(cafe) {
       'The lamps are on, the espresso machine is humming and the first croissants just came out of the oven. Pull up a chair! ☕',
       '',
       `${emoji.coins} Every guest gets a **welcome gift of ${cafe.welcome_gift} credits**. Press the button below to grab yours!`,
-      `${emoji.arrow} Then try **/shop** to see the menu.`,
+      `${emoji.arrow} Then try **/menu** to see what we serve.`,
     ].join('\n'))
     .setImage('attachment://grand_opening.png')
     .setFooter({ text: 'One gift per guest · enjoy your stay' });
