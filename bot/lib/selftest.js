@@ -17,3 +17,19 @@ assert.equal(parseDuration('1h, 15m'), 4_500_000);
 assert.equal(parseDuration('tomorrow'), null);
 assert.equal(parseDuration('5 apples'), null);
 console.log('duration ok');
+
+// Every local require() must point at a file that exists (catches a forgotten file before deploying)
+const fs = require('node:fs');
+const path = require('node:path');
+function walk(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+}
+const botDir = path.join(__dirname, '..');
+for (const f of walk(botDir).filter((x) => x.endsWith('.js'))) {
+  for (const [, rel] of fs.readFileSync(f, 'utf8').matchAll(/require\('(\.{1,2}\/[^']+)'\)/g)) {
+    const target = path.resolve(path.dirname(f), rel);
+    const ok = [target, `${target}.js`, path.join(target, 'index.js')].some((p) => fs.existsSync(p));
+    assert.ok(ok, `${path.relative(botDir, f)} requires missing ${rel}`);
+  }
+}
+console.log('requires ok');
