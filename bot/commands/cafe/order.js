@@ -215,7 +215,11 @@ module.exports = {
           "UPDATE orders SET status = 'brewing', barista_id = $2, claimed_at = now() WHERE id = $1 AND status = 'waiting' RETURNING *",
           [orderId, interaction.user.id],
         );
-        if (!r.rowCount) return say('🫖 Someone else is already on it!');
+        if (!r.rowCount) {
+          const now = (await query('SELECT status, barista_id FROM orders WHERE id = $1', [orderId])).rows[0];
+          console.warn(`[order] claim #${orderId} by ${interaction.user.id} refused: status=${now?.status} barista=${now?.barista_id} (copy ${process.env.RENDER_INSTANCE_ID ?? 'local'})`);
+          return say('🫖 Someone else is already on it!');
+        }
         const g = { item: o.item, steps: RECIPES[ITEM[o.item].type], idx: 0, mistakes: 0, started: Date.now() };
         await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
         await interaction.update({
