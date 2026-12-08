@@ -1,0 +1,36 @@
+import sys, os
+from recipes import *
+from PIL import Image
+OUT = __import__('os').path.join(__import__('os').path.dirname(__file__), '..', '..', 'bot', 'assets')
+DRINKS = {'CoconutMilkLatte','RaspberryWhiteMocha','CaramelMacchiato','ChaiTeaLatte','ColdBrewCoffee','HazelnutMocha','MatchaLatte','SpicedHotChocolate','VanillaBeanFrappuccino'}
+HOT = DRINKS - {'ColdBrewCoffee','VanillaBeanFrappuccino'}
+only = sys.argv[1:]
+
+def want(k): return not only or k in only
+
+for i, (k, (fn, title, _)) in enumerate(SPR.items()):
+    if not want(k): continue
+    drink = k in DRINKS
+    b = banner([(fn(), 1000, 480 if drink else 360, k in HOT)], title, seed=i + 3)
+    b.save(f'{OUT}/items/{k}.png')
+
+if want('birthday'):
+    b = banner([(cake(), 1000, 470, False)], 'Happy birthday', sub='~ make a wish ~', seed=21, extras=('bunting', 'confetti'), cookie=False)
+    b.save(f'{OUT}/birthday.png')
+    b.crop((370, 30, 650, 300)).resize((280, 270), Image.NEAREST).save(f'{OUT}/cake.png')
+if want('welcome'):
+    b = banner([(latte_cup(), 850, 330, True), (matcha(), 1130, 430, True)], 'Welcome', sub='~ pull up a chair ~', seed=31, extras=('bunting',), candle=False)
+    b.save(f'{OUT}/welcome.png')
+if want('grand_opening'):
+    b = banner([(chai(), 900, 460, True), (croissant(), 1160, 190, False)], 'Grand opening', sub='~ now brewing ~', seed=41, extras=('confetti', 'bunting'), candle=False, cookie=False)
+    b.save(f'{OUT}/grand_opening.png')
+if want('study_focus'):
+    b = banner([(study_desk(), 960, 380, False), (latte_cup((70, 90, 120), (150, 100, 64)), 1170, 260, True)], 'Focus time', sub='~ phones down ~', seed=51, cookie=False, candle=False)
+    b.save(f'{OUT}/study_focus.png')
+if want('study_break'):
+    b = banner([(latte_cup(), 930, 340, True), (cookies(), 1130, 260, False)], 'Break time', sub='~ stretch & sip ~', sky='day', seed=61, candle=False, cookie=False)
+    b.save(f'{OUT}/study_break.png')
+if want('study_done'):
+    b = banner([(study_desk(), 940, 360, False), (hot_choc(), 1160, 330, True)], 'All done!', sub='~ great work ~', seed=71, extras=('confetti', 'bunting'), cookie=False, candle=False)
+    b.save(f'{OUT}/study_done.png')
+print('done')

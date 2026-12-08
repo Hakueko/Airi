@@ -1,7 +1,7 @@
-import sys
-from PIL import Image
+from lib import *
+import random, math
+from PIL import Image, ImageDraw
 from sprites import *
-from card import card
 
 def chai():
     def top(d,b): sprinkle(d,(b[0]+80,b[2]-30,b[1]-80,b[2]+60),[(150,80,40),(120,60,30)],60,(6,12))
@@ -38,6 +38,7 @@ def frappe():
         for k in range(4): d.ellipse([b[0]+40+k*30,b[2]+200+k*120,b[0]+60+k*30,b[2]+220+k*120],fill=(60,40,30,255))
     return iced_cup([((238,226,200),1)],(246,240,226),ice=False,cream=True,straw=(110,170,120),side=side)
 
+
 SPR={
  'ChaiTeaLatte':(chai,'Chai Tea Latte',['Black tea, warm spices and steamed milk.','A hug in a glass, made just for you.']),
  'CoconutMilkLatte':(coconut_latte,'Coconut Milk Latte',['Smooth espresso with creamy coconut milk.','A little taste of the tropics.']),
@@ -58,11 +59,41 @@ SPR={
  'AlmondCroissant':(croissant,'Almond Croissant',['Buttery layers with toasted almonds.','Flaky crumbs everywhere, worth it.']),
  'LemonPoppyseedLoaf':(loaf,'Lemon Poppyseed Loaf',['Zesty lemon cake with a sugar glaze.','Bright and sunny, like a good morning.']),
 }
-import os
-os.makedirs('out',exist_ok=True)
-which=sys.argv[1:] or list(SPR)
-for i,k in enumerate(which):
-    fn,title,lines=SPR[k]
-    sp=finish(fn(),size=320,px=6,colors=40)
-    card(sp,title,lines+['Freshly made at the café'],seed=i,out=f'out/{k}.png')
-print('done')
+
+# ---------- extra heroes for the other banners ----------
+S = 1200
+def cake():
+    im = Image.new('RGBA', (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    plate(d, 600, 1040, 520)
+    d.rounded_rectangle([200, 700, 1000, 1030], radius=40, fill=(246, 222, 214, 255))
+    d.rounded_rectangle([200, 700, 1000, 760], radius=30, fill=(240, 150, 170, 255))
+    for x in range(230, 1000, 70): d.ellipse([x - 30, 730, x + 30, 800], fill=(240, 150, 170, 255))
+    d.rounded_rectangle([330, 470, 870, 720], radius=34, fill=(252, 238, 230, 255))
+    d.rounded_rectangle([330, 470, 870, 520], radius=26, fill=(240, 150, 170, 255))
+    for x in range(355, 870, 60): d.ellipse([x - 26, 500, x + 26, 556], fill=(240, 150, 170, 255))
+    for (x, y) in [(260, 900), (420, 960), (600, 900), (780, 960), (940, 900), (400, 640), (600, 660), (800, 640)]:
+        d.ellipse([x - 18, y - 18, x + 18, y + 18], fill=(200, 40, 70, 255)); d.ellipse([x - 8, y - 12, x + 2, y - 2], fill=(255, 160, 180, 255))
+    for i, x in enumerate((440, 520, 600, 680, 760)):
+        c = [(140, 180, 220), (240, 190, 80), (160, 210, 140), (230, 120, 140), (200, 170, 230)][i]
+        d.rectangle([x - 12, 330, x + 12, 470], fill=c + (255,))
+        for k in range(4): d.line([(x - 12, 350 + k * 32), (x + 12, 340 + k * 32)], fill=(255, 255, 255, 200), width=6)
+        d.ellipse([x - 16, 270, x + 16, 330], fill=(255, 190, 80, 255)); d.ellipse([x - 7, 286, x + 7, 320], fill=(255, 246, 200, 255))
+    return im
+
+def study_desk():
+    im = Image.new('RGBA', (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for i, (c, w) in enumerate([((150, 80, 70), 560), ((80, 110, 150), 520), ((200, 170, 100), 580), ((110, 140, 90), 500)]):
+        y = 1040 - i * 70; x = 600 - w // 2 + (i % 2) * 30
+        d.rounded_rectangle([x, y - 64, x + w, y], radius=10, fill=c + (255,)); d.rectangle([x + 10, y - 54, x + w - 10, y - 46], fill=(240, 232, 218, 255))
+        d.rectangle([x + w - 60, y - 64, x + w - 40, y], fill=shade(c, 1.3) + (255,))
+    # open notebook on top
+    d.polygon([(330, 760), (600, 720), (600, 790), (330, 830)], fill=(250, 246, 236, 255))
+    d.polygon([(600, 720), (870, 760), (870, 830), (600, 790)], fill=(244, 238, 226, 255))
+    for k in range(5):
+        d.line([(360, 770 + k * 12), (580, 736 + k * 12)], fill=(170, 170, 190, 255), width=4)
+        d.line([(620, 736 + k * 12), (850, 770 + k * 12)], fill=(170, 170, 190, 255), width=4)
+    d.line([(700, 700), (930, 600)], fill=(240, 190, 70, 255), width=22); d.polygon([(930, 600), (960, 584), (944, 614)], fill=(60, 60, 60, 255))
+    return im
+
+def latte_cup(body=(236, 228, 214), drink=(196, 150, 104)):
+    return ceramic_mug(body, drink, lambda d, b: heart_art(d, b, (250, 244, 232)))
