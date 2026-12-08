@@ -1,0 +1,250 @@
+const {
+  SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags,
+} = require('discord.js');
+const { query } = require('../../db');
+const { card } = require('../../lib/ui');
+const { stamp } = require('../../lib/time');
+const scheduler = require('../../lib/scheduler');
+const { colors, emoji } = require('../../config');
+const {
+  ITEMS, ITEM, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, closedText,
+} = require('../../lib/cafe');
+
+const AUTO_MS = 3 * 60_000; // Airi brews it herself if no barista claims it
+const AUTO_NO_ROLE_MS = 45_000; // faster when the café has no baristas at all
+const BREW_LIMIT_MS = 90_000; // a barista has this long to finish
+const games = new Map(); // orderId -> { steps, idx, mistakes, started, baristaId }
+
+const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+const QUALITY = {
+  perfect: '⭐ Perfect brew', good: '👍 Nicely made', okay: '🙂 A little rushed', airi: '🤖 Made by Airi',
+};
+
+function ticket(o, cafe, status) {
+  const it = ITEM[o.item];
+  const lines = [
+    `${it.emoji} **${it.name}** for <@${o.user_id}>`,
+    `${emoji.coins} \`${o.price}\` credits`,
+  ];
+  if (o.note) lines.push(`📝 *"${o.note}"*`);
+  lines.push('', status);
+  return card(o.status === 'served' ? colors.truth : o.status === 'cancelled' ? colors.dark : colors.main)
+    .setAuthor({ name: `${cafe.name ?? 'Café'} · order board` })
+    .setTitle(`🔔 Order #${o.id}`)
+    .setDescription(lines.join('\n'))
+    .setTimestamp(new Date(o.created_at));
+}
+
+const ticketButtons = (o) => [new ActionRowBuilder().addComponents(
+  new ButtonBuilder().setCustomId(`order:claim:${o.id}`).setLabel('Claim & brew').setEmoji('🫖').setStyle(ButtonStyle.Success),
+  new ButtonBuilder().setCustomId(`order:cancel:${o.id}`).setLabel('Cancel').setEmoji('✖️').setStyle(ButtonStyle.Secondary),
+)];
+
+async function editTicket(client, o, status, components = []) {
+  const cafe = await getCafe(o.guild_id);
+  const ch = await client.channels.fetch(o.channel_id).catch(() => null);
+  const msg = await ch?.messages.fetch(o.message_id).catch(() => null);
+  await msg?.edit({ embeds: [ticket(o, cafe, status)], components, allowedMentions: { parse: [] } }).catch(() => {});
+  return ch;
+}
+
+// Hands the finished order to the guest and pays everyone. Runs once per order.
+async function serve(client, orderId, quality, baristaId = null) {
+  const from = baristaId ? 'brewing' : null;
+  const r = await query(
+    `UPDATE orders SET status = 'served', quality = $2, served_at = now(), barista_id = COALESCE($3, barista_id)
+     WHERE id = $1 AND (status = 'waiting' OR ($4::text IS NOT NULL AND status = $4) OR ($3::text IS NULL AND status = 'brewing'))
+     RETURNING *`,
+    [orderId, quality, baristaId, from],
+  );
+  const o = r.rows[0];
+  if (!o) return null;
+  games.delete(o.id);
+  const it = ITEM[o.item];
+  const expires = new Date(Date.now() + FRESH_HOURS[it.type] * 3600e3);
+  await query(
+    'INSERT INTO tray (guild_id, user_id, item, perfect, made_by, expires_at) VALUES ($1, $2, $3, $4, $5, $6)',
+    [o.guild_id, o.user_id, o.item, quality === 'perfect', baristaId ?? 'airi', expires],
+  );
+
+  let wage = 0;
+  if (baristaId) {
+    wage = Math.round(o.price * SPLIT.barista) + (quality === 'perfect' ? SPLIT.perfectBonus : 0);
+    await query(
+      `INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)
+       ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, sold = wallets.sold + 1`,
+      [o.guild_id, baristaId, wage],
+    );
+  }
+  const toTill = baristaId ? o.price - Math.round(o.price * SPLIT.barista) : o.price;
+  await query('UPDATE cafes SET till = till + $2, total_sales = total_sales + $3 WHERE guild_id = $1', [o.guild_id, toTill, o.price]);
+
+  const by = baristaId ? `<@${baristaId}>` : 'Airi';
+  const ch = await editTicket(client, o, `✅ **Served** by ${by} · ${QUALITY[quality]}\n-# Stays fresh ${stamp(expires)}`);
+  await ch?.send({
+    content: `☕ <@${o.user_id}>, your **${it.name}** is ready! ${QUALITY[quality]}${baristaId ? ` by <@${baristaId}>` : ''}.\n-# Find it in **/tray** · fresh ${stamp(expires)}`,
+    allowedMentions: { users: [o.user_id] },
+  }).catch(() => {});
+  return { o, wage };
+}
+
+// The mini-game panel the barista sees (only them)
+function gameView(orderId, g, note = '') {
+  const it = ITEM[g.item];
+  const done = g.steps.slice(0, g.idx).map((s) => `${s.emoji} ~~${s.label}~~ ✅`);
+  const left = g.steps.slice(g.idx).map((s, i) => (i === 0 ? `${s.emoji} **${s.label}** ← next` : `${s.emoji} ${s.label}`));
+  const buttons = shuffle(g.steps.map((s) => s)).map((s) => new ButtonBuilder()
+    .setCustomId(`order:step:${orderId}:${s.id}`).setLabel(s.label).setEmoji(s.emoji).setStyle(ButtonStyle.Secondary)
+    .setDisabled(g.steps.indexOf(s) < g.idx));
+  return {
+    content: '',
+    embeds: [card(colors.dark).setTitle(`🫖 Brewing ${it.emoji} ${it.name}`)
+      .setDescription([
+        'Press the steps **in order**. Quick and clean makes a ⭐ perfect brew!',
+        '',
+        ...done, ...left,
+        '',
+        `Mistakes: **${g.mistakes}** · finish ${stamp(g.started + BREW_LIMIT_MS)}`,
+        note,
+      ].join('\n'))],
+    components: [new ActionRowBuilder().addComponents(buttons)],
+  };
+}
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName('order')
+    .setDescription('Order something from the café; a barista will brew it for you ☕')
+    .setDMPermission(false)
+    .addStringOption((o) => o.setName('item').setDescription('What would you like?').setRequired(true)
+      .addChoices(...ITEMS.map((i) => ({ name: `${i.name} · ${i.price} credits`, value: i.id }))))
+    .addStringOption((o) => o.setName('note').setDescription('A note for the barista (optional)').setMaxLength(100)),
+
+  async execute(interaction) {
+    const cafe = await getCafe(interaction.guildId);
+    if (!cafe.is_open) return interaction.reply({ content: closedText, flags: MessageFlags.Ephemeral });
+    const it = ITEM[interaction.options.getString('item')];
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const gid = interaction.guildId;
+    const uid = interaction.user.id;
+
+    const open = await query("SELECT id FROM orders WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing')", [gid, uid]);
+    if (open.rowCount) return interaction.editReply('🔔 You already have an order on the board. Let the barista finish that one first!');
+    const held = await query('SELECT count(*)::int AS n FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now()', [gid, uid]);
+    if (held.rows[0].n >= TRAY_MAX) return interaction.editReply(`🍽️ Your tray is full (${TRAY_MAX} items). Enjoy or gift something first with **/tray**.`);
+
+    const paid = await query(
+      'UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING credits',
+      [gid, uid, it.price],
+    );
+    if (!paid.rowCount) return interaction.editReply(`${emoji.coins} You need **${it.price}** credits for a ${it.name}. Try **/daily**, or chat and hang out in voice to earn more!`);
+
+    const ch = await interaction.guild.channels.fetch(cafe.channel_id).catch(() => null);
+    if (!ch) {
+      await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [gid, uid, it.price]);
+      return interaction.editReply('☕ I can\'t find the café channel. Please tell an admin to check **/start**. (You were not charged.)');
+    }
+    const r = await query(
+      'INSERT INTO orders (guild_id, user_id, item, price, note, channel_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+      [gid, uid, it.id, it.price, interaction.options.getString('note'), ch.id],
+    );
+    const o = r.rows[0];
+    const wait = cafe.barista_role ? AUTO_MS : AUTO_NO_ROLE_MS;
+    const status = cafe.barista_role
+      ? `⏳ Waiting for a barista… if nobody's free, Airi takes it ${stamp(Date.now() + wait)}`
+      : `⏳ Airi will brew this ${stamp(Date.now() + wait)}`;
+    const msg = await ch.send({
+      content: cafe.barista_role ? `<@&${cafe.barista_role}> new order!` : undefined,
+      embeds: [ticket(o, cafe, status)],
+      components: ticketButtons(o),
+      allowedMentions: { roles: cafe.barista_role ? [cafe.barista_role] : [] },
+    });
+    await query('UPDATE orders SET message_id = $1 WHERE id = $2', [msg.id, o.id]);
+    await scheduler.schedule('order.auto', new Date(Date.now() + wait), { id: o.id });
+    await interaction.editReply(`🔔 Order **#${o.id}** placed: ${it.emoji} **${it.name}** (${it.price} credits). Watch it here: ${msg.url}\n-# You have ${paid.rows[0].credits} credits left.`);
+  },
+
+  components: {
+    order: async (interaction, [action, id, step]) => {
+      const orderId = Number(id);
+      const o = (await query('SELECT * FROM orders WHERE id = $1', [orderId])).rows[0];
+      const say = (content) => (interaction.deferred || interaction.replied
+        ? interaction.followUp({ content, flags: MessageFlags.Ephemeral })
+        : interaction.reply({ content, flags: MessageFlags.Ephemeral }));
+      if (!o) return say('This order is gone.');
+      const cafe = await getCafe(o.guild_id);
+
+      if (action === 'cancel') {
+        if (interaction.user.id !== o.user_id) return say('✋ Only the guest who ordered can cancel it.');
+        const r = await query("UPDATE orders SET status = 'cancelled' WHERE id = $1 AND status = 'waiting' RETURNING *", [orderId]);
+        if (!r.rowCount) return say('🫖 Too late, someone is already brewing it!');
+        await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [o.guild_id, o.user_id, o.price]);
+        await interaction.update({ embeds: [ticket(r.rows[0], cafe, `✖️ Cancelled · ${o.price} credits refunded`)], components: [], content: '' });
+        return;
+      }
+
+      if (action === 'claim') {
+        if (!cafe.barista_role) return say('🤖 This café has no barista role, so Airi brews every order herself.');
+        if (!interaction.member.roles.cache.has(cafe.barista_role)) return say(`🫖 Only <@&${cafe.barista_role}> can brew orders.`);
+        if (interaction.user.id === o.user_id) return say("😄 You can't brew your own order. Let a fellow barista do it!");
+        const r = await query(
+          "UPDATE orders SET status = 'brewing', barista_id = $2, claimed_at = now() WHERE id = $1 AND status = 'waiting' RETURNING *",
+          [orderId, interaction.user.id],
+        );
+        if (!r.rowCount) return say('🫖 Someone else is already on it!');
+        const g = { item: o.item, steps: RECIPES[ITEM[o.item].type], idx: 0, mistakes: 0, started: Date.now(), baristaId: interaction.user.id };
+        games.set(orderId, g);
+        await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
+        await interaction.update({
+          embeds: [ticket(r.rows[0], cafe, `🫖 <@${interaction.user.id}> is brewing it now…`)], components: [], allowedMentions: { parse: [] },
+        });
+        return interaction.followUp({ ...gameView(orderId, g), flags: MessageFlags.Ephemeral });
+      }
+
+      if (action === 'step') {
+        const g = games.get(orderId);
+        if (!g || o.status !== 'brewing' || g.baristaId !== interaction.user.id) {
+          return interaction.update({ content: '⌛ This brew is over.', embeds: [], components: [] });
+        }
+        if (Date.now() - g.started > BREW_LIMIT_MS) {
+          return interaction.update({ content: '⌛ Too slow! Airi stepped in and finished it.', embeds: [], components: [] });
+        }
+        if (g.steps[g.idx].id !== step) {
+          g.mistakes += 1;
+          return interaction.update(gameView(orderId, g, `\n❌ Oops, not that one! Next is **${g.steps[g.idx].label}**.`));
+        }
+        g.idx += 1;
+        if (g.idx < g.steps.length) return interaction.update(gameView(orderId, g));
+
+        const secs = (Date.now() - g.started) / 1000;
+        const quality = g.mistakes === 0 && secs <= 20 ? 'perfect' : g.mistakes <= 1 ? 'good' : 'okay';
+        await interaction.deferUpdate();
+        const res = await serve(interaction.client, orderId, quality, interaction.user.id);
+        return interaction.editReply({
+          content: '',
+          components: [],
+          embeds: [card(colors.truth).setTitle(`${QUALITY[quality]}!`).setDescription(res
+            ? `Served in **${secs.toFixed(1)}s** with **${g.mistakes}** mistake${g.mistakes === 1 ? '' : 's'}.\n${emoji.coins} You earned **${res.wage}** credits${quality === 'perfect' ? ' (with the perfect bonus!)' : ''}.`
+            : 'Airi already served this one.')],
+        });
+      }
+    },
+  },
+
+  setup() {
+    // Nobody claimed it in time: Airi brews it
+    scheduler.on('order.auto', async (client, { id }) => {
+      const o = (await query('SELECT status FROM orders WHERE id = $1', [id])).rows[0];
+      if (o?.status === 'waiting') await serve(client, id, 'airi');
+    });
+    // A barista claimed it but never finished: Airi finishes it
+    scheduler.on('order.abandon', async (client, { id }) => {
+      const o = (await query('SELECT status FROM orders WHERE id = $1', [id])).rows[0];
+      if (o?.status === 'brewing') {
+        games.delete(id);
+        await query("UPDATE orders SET barista_id = NULL WHERE id = $1 AND status = 'brewing'", [id]);
+        await serve(client, id, 'airi');
+      }
+    });
+  },
+};

@@ -2,26 +2,49 @@ const { query } = require('../db');
 
 // The menu. id never changes (it's saved in the database); name and price can.
 const ITEMS = [
-  { id: 'CoconutMilkLatte', name: 'Coconut Milk Latte', price: 2, type: 'drink', emoji: '🥥' },
-  { id: 'RaspberryWhiteMocha', name: 'Raspberry White Mocha', price: 3, type: 'drink', emoji: '🍓' },
-  { id: 'CaramelMacchiato', name: 'Caramel Macchiato', price: 3, type: 'drink', emoji: '🍮' },
-  { id: 'ChaiTeaLatte', name: 'Chai Tea Latte', price: 4, type: 'drink', emoji: '🫖' },
-  { id: 'ColdBrewCoffee', name: 'Cold Brew Coffee', price: 1, type: 'drink', emoji: '🧊' },
-  { id: 'HazelnutMocha', name: 'Hazelnut Mocha', price: 3, type: 'drink', emoji: '🌰' },
-  { id: 'MatchaLatte', name: 'Matcha Latte', price: 3, type: 'drink', emoji: '🍵' },
-  { id: 'SpicedHotChocolate', name: 'Spiced Hot Chocolate', price: 5, type: 'drink', emoji: '🍫' },
-  { id: 'VanillaBeanFrappuccino', name: 'Vanilla Bean Frappuccino', price: 2, type: 'drink', emoji: '🥤' },
-  { id: 'BlueberryMuffins', name: 'Blueberry Muffin', price: 3, type: 'sweet', emoji: '🫐' },
-  { id: 'AppleTurnovers', name: 'Apple Turnover', price: 2, type: 'sweet', emoji: '🍎' },
-  { id: 'ChocolateBrownie', name: 'Chocolate Brownie', price: 4, type: 'sweet', emoji: '🟫' },
-  { id: 'Scones', name: 'Scones', price: 1, type: 'sweet', emoji: '🥯' },
-  { id: 'ChocolateChipCookies', name: 'Chocolate Chip Cookies', price: 1, type: 'sweet', emoji: '🍪' },
-  { id: 'CheeseDanish', name: 'Cheese Danish', price: 6, type: 'sweet', emoji: '🧀' },
-  { id: 'CinnamonRolls', name: 'Cinnamon Roll', price: 3, type: 'sweet', emoji: '🌀' },
-  { id: 'AlmondCroissant', name: 'Almond Croissant', price: 3, type: 'sweet', emoji: '🥐' },
-  { id: 'LemonPoppyseedLoaf', name: 'Lemon Poppyseed Loaf', price: 2, type: 'sweet', emoji: '🍋' },
+  { id: 'CoconutMilkLatte', name: 'Coconut Milk Latte', price: 10, type: 'drink', emoji: '🥥' },
+  { id: 'RaspberryWhiteMocha', name: 'Raspberry White Mocha', price: 15, type: 'drink', emoji: '🍓' },
+  { id: 'CaramelMacchiato', name: 'Caramel Macchiato', price: 15, type: 'drink', emoji: '🍮' },
+  { id: 'ChaiTeaLatte', name: 'Chai Tea Latte', price: 20, type: 'drink', emoji: '🫖' },
+  { id: 'ColdBrewCoffee', name: 'Cold Brew Coffee', price: 5, type: 'drink', emoji: '🧊' },
+  { id: 'HazelnutMocha', name: 'Hazelnut Mocha', price: 15, type: 'drink', emoji: '🌰' },
+  { id: 'MatchaLatte', name: 'Matcha Latte', price: 15, type: 'drink', emoji: '🍵' },
+  { id: 'SpicedHotChocolate', name: 'Spiced Hot Chocolate', price: 25, type: 'drink', emoji: '🍫' },
+  { id: 'VanillaBeanFrappuccino', name: 'Vanilla Bean Frappuccino', price: 10, type: 'drink', emoji: '🥤' },
+  { id: 'BlueberryMuffins', name: 'Blueberry Muffin', price: 15, type: 'sweet', emoji: '🫐' },
+  { id: 'AppleTurnovers', name: 'Apple Turnover', price: 10, type: 'sweet', emoji: '🍎' },
+  { id: 'ChocolateBrownie', name: 'Chocolate Brownie', price: 20, type: 'sweet', emoji: '🟫' },
+  { id: 'Scones', name: 'Scones', price: 5, type: 'sweet', emoji: '🥯' },
+  { id: 'ChocolateChipCookies', name: 'Chocolate Chip Cookies', price: 5, type: 'sweet', emoji: '🍪' },
+  { id: 'CheeseDanish', name: 'Cheese Danish', price: 30, type: 'sweet', emoji: '🧀' },
+  { id: 'CinnamonRolls', name: 'Cinnamon Roll', price: 15, type: 'sweet', emoji: '🌀' },
+  { id: 'AlmondCroissant', name: 'Almond Croissant', price: 15, type: 'sweet', emoji: '🥐' },
+  { id: 'LemonPoppyseedLoaf', name: 'Lemon Poppyseed Loaf', price: 10, type: 'sweet', emoji: '🍋' },
 ];
 const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+
+// How long things stay fresh, how many you can hold, and how a sale is split
+const FRESH_HOURS = { drink: 2, sweet: 6 };
+const TRAY_MAX = 3;
+const SPLIT = { barista: 0.5, perfectBonus: 5 }; // the rest goes to the café till
+
+// Brewing steps for the mini-game
+const RECIPES = {
+  drink: [
+    { id: 'grind', label: 'Grind', emoji: '⚙️' },
+    { id: 'tamp', label: 'Tamp', emoji: '🔨' },
+    { id: 'shot', label: 'Pull shot', emoji: '☕' },
+    { id: 'milk', label: 'Steam milk', emoji: '🥛' },
+    { id: 'art', label: 'Latte art', emoji: '🎨' },
+  ],
+  sweet: [
+    { id: 'pick', label: 'Pick from case', emoji: '🧺' },
+    { id: 'warm', label: 'Warm up', emoji: '🔥' },
+    { id: 'plate', label: 'Plate it', emoji: '🍽️' },
+    { id: 'garnish', label: 'Garnish', emoji: '🌿' },
+    { id: 'serve', label: 'Add a napkin', emoji: '🧻' },
+  ],
+};
 
 async function getCafe(guildId) {
   const r = await query('SELECT * FROM cafes WHERE guild_id = $1', [guildId]);
@@ -48,4 +71,6 @@ async function getWallet(guildId, userId) {
 // Message for café commands when the café isn't open yet
 const closedText = '☕ The Coffee Shop isn\'t open in this server yet. An admin can open it with **/start**.';
 
-module.exports = { ITEMS, ITEM, getCafe, saveCafe, getWallet, closedText };
+module.exports = {
+  ITEMS, ITEM, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, saveCafe, getWallet, closedText,
+};
