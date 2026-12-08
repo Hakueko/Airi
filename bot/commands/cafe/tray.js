@@ -4,7 +4,6 @@ const {
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
-const { file } = require('../../lib/assets');
 const { colors, emoji } = require('../../config');
 const { ITEM, TRAY_MAX, getCafe, closedText } = require('../../lib/cafe');
 const { RULES, touchWallet } = require('../../lib/economy');
@@ -82,9 +81,10 @@ module.exports = {
            WHERE guild_id = $1 AND user_id = $2`,
           [gid, uid, t.item, bonus, P.minutes],
         );
+        // A small grey line in the chat, not a big card
         await interaction.channel?.send({
-          embeds: [card(colors.main).setAuthor({ name: interaction.member.displayName, iconURL: interaction.user.displayAvatarURL() })
-            .setDescription(`${it.emoji} **${interaction.member.displayName}** is ${verb(it)} ${a(it)} **${it.name}**${t.perfect ? ' ⭐' : ''}. Cozy! ☕`)],
+          content: `-# ${it.emoji} **${interaction.member.displayName}** is ${verb(it)} ${a(it)} ${it.name}${t.perfect ? ' ⭐' : ''}`,
+          allowedMentions: { parse: [] },
         }).catch(() => {});
         return interaction.editReply(await trayView(gid, uid, `${it.emoji} Mmm, delicious! You get **+${bonus}% XP** for ${P.minutes} minutes${t.perfect ? ' (perfect brew bonus!)' : ''}.`));
       }
@@ -117,8 +117,7 @@ module.exports = {
         const t = moved.rows[0];
         const it = ITEM[t.item];
         await interaction.channel?.send({
-          content: `🎁 <@${friend.id}>`,
-          embeds: [card(colors.gold).setDescription(`**${interaction.member.displayName}** treated **${friend.username}** to ${a(it)} ${it.emoji} **${it.name}**${t.perfect ? ' ⭐' : ''}! 💛\n-# It's waiting in their **/tray** · fresh ${stamp(t.expires_at)}`)],
+          content: `-# 🎁 **${interaction.member.displayName}** treated <@${friend.id}> to ${a(it)} ${it.emoji} ${it.name}${t.perfect ? ' ⭐' : ''} 💛 · it's in your **/tray**`,
           allowedMentions: { users: [friend.id] },
         }).catch(() => {});
         return interaction.editReply({ content: `🎁 Sent! **${friend.username}** got your ${it.name}.`, components: [] });
@@ -133,12 +132,9 @@ module.exports = {
         const sh = (await query('INSERT INTO shares (guild_id, user_id, item, max_takers) VALUES ($1, $2, $3, $4) RETURNING id',
           [gid, uid, t.item, P.shareBites])).rows[0];
         await interaction.channel?.send({
-          embeds: [card(colors.gold).setAuthor({ name: interaction.member.displayName, iconURL: interaction.user.displayAvatarURL() })
-            .setTitle(`🤝 ${interaction.member.displayName} is sharing ${a(it)} ${it.name}!`)
-            .setDescription(`Pull up a chair, there's enough for **${P.shareBites}** more. Each bite gives **+${P.biteXp} XP**. 🍴`)
-            .setImage(`attachment://${t.item}.png`)],
-          files: [file(`items/${t.item}.png`)],
+          content: `🤝 **${interaction.member.displayName}** put ${a(it)} ${it.emoji} **${it.name}** on the table to share!\n-# ${P.shareBites} people can grab a bite (+${P.biteXp} XP each)`,
           components: [shareRow(sh.id, P.shareBites)],
+          allowedMentions: { parse: [] },
         }).catch(() => {});
         return interaction.editReply(await trayView(gid, uid, `🤝 You put your **${it.name}** on the table for everyone!`));
       }
