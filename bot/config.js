@@ -23,10 +23,17 @@ module.exports = {
     online: '<:status:1130147786118139995>',
     version: '<:antilinkcode:1135560963513385072>',
     mail: '<:mail:1235254118872776785>',
-    // Café pets: plain emoji until the custom pixel ones are uploaded (bot/assets/pets/emoji)
+    // Café pets (pixel emoji in the support server, drawn in tools/banners/pets.py)
     pets: {
-      gingercat: '🐱', blackcat: '🐈‍⬛', corgi: '🐶', shiba: '🐕', bunny: '🐰',
-      hamster: '🐹', redpanda: '🦊', hedgehog: '🦔', duckling: '🐥',
+      gingercat: '<:ginger_cat:1579964053621710948>',
+      blackcat: '<:midnight_cat:1579964108693049505>',
+      corgi: '<:corgi:1579964182604943361>',
+      shiba: '<:shiba:1579964384636043415>',
+      bunny: '<:bunny:1579964290876702901>',
+      hamster: '<:h4mster:1579964227807088782>',
+      redpanda: '<:red_panda:1579964252469334077>',
+      hedgehog: '<:h3dgehog:1579964273650831471>',
+      duckling: '<:duckling:1579964210102931666>',
     },
   },
   supportGuildId: '1032306365026287666',
