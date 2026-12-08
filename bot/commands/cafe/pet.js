@@ -7,6 +7,7 @@ const { stamp } = require('../../lib/time');
 const { colors, emoji } = require('../../config');
 const { ITEM, getCafe, closedText } = require('../../lib/cafe');
 const { PETS, CARE, happinessNow, mood, getPet } = require('../../lib/pets');
+const badges = require('../../lib/badges');
 
 const NAME_OK = /^[\p{L}\p{N} '._-]{1,20}$/u;
 
@@ -138,6 +139,7 @@ module.exports = {
           content: `-# 🐾 **${interaction.member.displayName}** adopted **${name}** the ${PETS[type].emoji} ${PETS[type].name}! Say hi!`,
           allowedMentions: { parse: [] },
         }).catch(() => {});
+        await badges.announce(interaction.channel, uid, await badges.award(gid, uid, 'pet_parent'));
         return;
       }
 

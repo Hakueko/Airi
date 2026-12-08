@@ -30,34 +30,67 @@ def room(rnd, sky='night'):
         for _ in range(5):
             y = rnd.randint(0, H); d.line([(x + rnd.randint(8, 60), y), (x + rnd.randint(8, 60), y + rnd.randint(30, 90))], fill=(100, 68, 50, 60), width=2)
     wx0, wy0, wx1, wy1 = 120, 90, 820, 560
-    if sky == 'night':
-        skyim = gradient(wx1 - wx0, wy1 - wy0, (26, 34, 70), (70, 84, 130)).convert('RGBA')
-    else:
-        skyim = gradient(wx1 - wx0, wy1 - wy0, (150, 196, 236), (214, 230, 246)).convert('RGBA')
+    season = {'night': 'winter', 'day': 'winter-day'}.get(sky, sky)
+    SKY = {
+        'winter': ((26, 34, 70), (70, 84, 130)), 'winter-day': ((150, 196, 236), (214, 230, 246)),
+        'spring': ((150, 200, 240), (226, 236, 248)), 'summer': ((90, 170, 236), (190, 226, 250)),
+        'autumn': ((214, 140, 96), (246, 206, 150)),
+    }[season]
+    skyim = gradient(wx1 - wx0, wy1 - wy0, *SKY).convert('RGBA')
     sd = ImageDraw.Draw(skyim)
-    hill = (214, 224, 240) if sky == 'night' else (246, 248, 252)
+    snowy = season.startswith('winter')
+    hill = {'winter': (214, 224, 240), 'winter-day': (246, 248, 252), 'spring': (150, 200, 120),
+            'summer': (110, 180, 90), 'autumn': (176, 140, 80)}[season]
     sd.polygon([(0, 330), (160, 280), (330, 320), (520, 270), (700, 310), (700, 470), (0, 470)], fill=hill + (255,))
-    for hx in (60, 230, 420, 580):
+    if season in ('spring', 'summer', 'autumn'):  # trees on the hill
+        leaf = {'spring': (244, 180, 200), 'summer': (80, 150, 70), 'autumn': (220, 120, 50)}[season]
+        for tx in (40, 330, 640):
+            sd.rectangle([tx - 6, 250, tx + 6, 320], fill=(110, 76, 50, 255))
+            for (dx, dy, r) in [(0, -10, 50), (-34, 10, 36), (34, 10, 36)]:
+                sd.ellipse([tx + dx - r, 230 + dy - r, tx + dx + r, 230 + dy + r], fill=leaf + (255,))
+    night = season == 'winter'
+    for hx in (90, 230, 420, 520):
         hh = rnd.randint(80, 120)
-        sd.rectangle([hx, 330 - hh, hx + 90, 330], fill=(48, 40, 58, 255) if sky == 'night' else (150, 96, 80, 255))
-        sd.polygon([(hx - 12, 330 - hh), (hx + 45, 330 - hh - 60), (hx + 102, 330 - hh)], fill=(236, 240, 248, 255))
+        sd.rectangle([hx, 330 - hh, hx + 90, 330], fill=(48, 40, 58, 255) if night else (150, 96, 80, 255))
+        roof = (236, 240, 248) if snowy else {'spring': (190, 90, 90), 'summer': (170, 80, 70), 'autumn': (120, 70, 50)}[season]
+        sd.polygon([(hx - 12, 330 - hh), (hx + 45, 330 - hh - 60), (hx + 102, 330 - hh)], fill=roof + (255,))
         for k in range(2):
-            sd.rectangle([hx + 14 + k * 40, 330 - hh + 26, hx + 34 + k * 40, 330 - hh + 50], fill=(255, 206, 120, 255) if sky == 'night' else (120, 150, 190, 255))
-    sd.rectangle([0, 380, 700, 470], fill=(232, 238, 248, 255))
-    if sky == 'night':
+            sd.rectangle([hx + 14 + k * 40, 330 - hh + 26, hx + 34 + k * 40, 330 - hh + 50], fill=(255, 206, 120, 255) if night or season == 'autumn' else (120, 150, 190, 255))
+    ground = (232, 238, 248) if snowy else {'spring': (130, 186, 104), 'summer': (96, 166, 80), 'autumn': (150, 116, 70)}[season]
+    sd.rectangle([0, 380, 700, 470], fill=ground + (255,))
+    if night:
         sd.ellipse([520, 40, 600, 120], fill=(250, 244, 220, 255))
+    elif season == 'autumn':
+        sd.ellipse([480, 120, 600, 240], fill=(255, 214, 150, 255))
     else:
         sd.ellipse([500, 30, 610, 140], fill=(255, 246, 200, 255))
         for cx in (140, 230): sd.ellipse([cx - 70, 60, cx + 70, 110], fill=(255, 255, 255, 230))
-    for _ in range(420 if sky == 'night' else 160):
-        x = rnd.randint(0, 700); y = rnd.randint(0, 470); s = rnd.choice([2, 3, 3, 4, 5])
-        sd.ellipse([x - s, y - s, x + s, y + s], fill=(255, 255, 255, rnd.randint(150, 255)))
+    # falling things: snow, petals, rain + leaves, or summer butterflies
+    if snowy:
+        for _ in range(420 if night else 160):
+            x = rnd.randint(0, 700); y = rnd.randint(0, 470); sz = rnd.choice([2, 3, 3, 4, 5])
+            sd.ellipse([x - sz, y - sz, x + sz, y + sz], fill=(255, 255, 255, rnd.randint(150, 255)))
+    elif season == 'spring':
+        for _ in range(140):
+            x = rnd.randint(0, 700); y = rnd.randint(0, 470)
+            sd.ellipse([x - 4, y - 2, x + 4, y + 3], fill=(250, 196, 214, 230))
+    elif season == 'autumn':
+        for _ in range(220):
+            x = rnd.randint(0, 700); y = rnd.randint(0, 470); sd.line([(x, y), (x - 4, y + 12)], fill=(250, 236, 220, 120), width=2)
+        for _ in range(60):
+            x = rnd.randint(0, 700); y = rnd.randint(0, 470)
+            sd.ellipse([x - 5, y - 3, x + 5, y + 3], fill=rnd.choice([(220, 120, 50), (200, 80, 40), (236, 170, 60)]) + (255,))
+    else:
+        for _ in range(8):
+            x = rnd.randint(20, 680); y = rnd.randint(150, 360)
+            sd.ellipse([x - 6, y - 4, x, y + 4], fill=(250, 220, 120, 255)); sd.ellipse([x, y - 4, x + 6, y + 4], fill=(250, 220, 120, 255))
     im.alpha_composite(skyim, (wx0, wy0)); d = ImageDraw.Draw(im)
     d.rectangle([wx0 - 24, wy0 - 24, wx1 + 24, wy1 + 24], outline=(70, 44, 30, 255), width=30)
     d.line([((wx0 + wx1) // 2, wy0), ((wx0 + wx1) // 2, wy1)], fill=(70, 44, 30, 255), width=22)
     d.line([(wx0, (wy0 + wy1) // 2 - 40), (wx1, (wy0 + wy1) // 2 - 40)], fill=(70, 44, 30, 255), width=18)
-    for (x, y) in [(wx0, wy1), ((wx0 + wx1) // 2 + 10, wy1), (wx0, (wy0 + wy1) // 2 - 30), ((wx0 + wx1) // 2 + 10, (wy0 + wy1) // 2 - 30)]:
-        d.pieslice([x - 4, y - 26, x + 70, y + 16], 180, 360, fill=(240, 244, 252, 255))
+    if snowy:
+        for (x, y) in [(wx0, wy1), ((wx0 + wx1) // 2 + 10, wy1), (wx0, (wy0 + wy1) // 2 - 30), ((wx0 + wx1) // 2 + 10, (wy0 + wy1) // 2 - 30)]:
+            d.pieslice([x - 4, y - 26, x + 70, y + 16], 180, 360, fill=(240, 244, 252, 255))
     d.rectangle([wx0 - 40, wy1 + 20, wx1 + 40, wy1 + 46], fill=(96, 62, 42, 255))
     d.rectangle([wx0 - 40, wy1 + 20, wx1 + 40, wy1 + 28], fill=(130, 88, 60, 255))
     pts = [(x, 40 + int(28 * math.sin(x / 170))) for x in range(0, W, 10)]
@@ -196,5 +229,5 @@ def banner(heroes, board_text, sub='~ today ~', sky='night', seed=7, extras=(), 
     if 'confetti' in extras: confetti(im, rnd)
     glows = [(1000, 330, 520, (255, 180, 100), 70)]
     if candle: glows.append((1275, 480, 180, (255, 170, 80), 60))
-    if sky == 'day': glows.append((470, 300, 500, (255, 240, 210), 40))
+    if sky != 'night': glows.append((470, 300, 500, (255, 240, 210), 40 if sky != 'autumn' else 30))
     return pixel(light(im, glows))

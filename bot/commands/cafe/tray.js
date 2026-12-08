@@ -7,6 +7,7 @@ const { stamp } = require('../../lib/time');
 const { colors, emoji } = require('../../config');
 const { ITEM, TRAY_MAX, getCafe, closedText } = require('../../lib/cafe');
 const { RULES, touchWallet } = require('../../lib/economy');
+const badges = require('../../lib/badges');
 
 const P = RULES.perk;
 const verb = (it) => (it.type === 'drink' ? 'sipping' : 'nibbling on');
@@ -120,6 +121,8 @@ module.exports = {
           content: `-# 🎁 **${interaction.member.displayName}** treated <@${friend.id}> to ${a(it)} ${it.emoji} ${it.name}${t.perfect ? ' ⭐' : ''} 💛 · it's in your **/tray**`,
           allowedMentions: { users: [friend.id] },
         }).catch(() => {});
+        const g = (await query('UPDATE wallets SET gifts = gifts + 1 WHERE guild_id = $1 AND user_id = $2 RETURNING gifts', [gid, uid])).rows[0];
+        if (g?.gifts >= 5) await badges.announce(interaction.channel, uid, await badges.award(gid, uid, 'generous'));
         return interaction.editReply({ content: `🎁 Sent! **${friend.username}** got your ${it.name}.`, components: [] });
       }
 
@@ -136,6 +139,9 @@ module.exports = {
           components: [shareRow(sh.id, P.shareBites)],
           allowedMentions: { parse: [] },
         }).catch(() => {});
+        await touchWallet(gid, uid);
+        const c = (await query('UPDATE wallets SET shares = shares + 1 WHERE guild_id = $1 AND user_id = $2 RETURNING shares', [gid, uid])).rows[0];
+        if (c?.shares >= 5) await badges.announce(interaction.channel, uid, await badges.award(gid, uid, 'sharer'));
         return interaction.editReply(await trayView(gid, uid, `🤝 You put your **${it.name}** on the table for everyone!`));
       }
       if (action === 'bite') {

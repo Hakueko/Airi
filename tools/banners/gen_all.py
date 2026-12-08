@@ -8,11 +8,16 @@ only = sys.argv[1:]
 
 def want(k): return not only or k in only
 
-for i, (k, (fn, title, _)) in enumerate(SPR.items()):
-    if not want(k): continue
-    drink = k in DRINKS
-    b = banner([(fn(), 1000, 480 if drink else 360, k in HOT)], title, seed=i + 3)
-    b.save(f'{OUT}/items/{k}.png')
+SEASONS = ['winter', 'spring', 'summer', 'autumn']  # winter = items/, others = items/<season>/
+for season in SEASONS:
+    if only and season not in only and not any(k in only for k in SPR): continue
+    os.makedirs(f'{OUT}/items/{season}', exist_ok=True) if season != 'winter' else None
+    for i, (k, (fn, title, _)) in enumerate(SPR.items()):
+        if only and k not in only and season not in only: continue
+        drink = k in DRINKS
+        sky = 'night' if season == 'winter' else season
+        b = banner([(fn(), 1000, 480 if drink else 360, k in HOT)], title, sky=sky, seed=i + 3)
+        b.save(f'{OUT}/items/{k}.png' if season == 'winter' else f'{OUT}/items/{season}/{k}.png')
 
 if want('birthday'):
     b = banner([(cake(), 1000, 470, False)], 'Happy birthday', sub='~ make a wish ~', seed=21, extras=('bunting', 'confetti'), cookie=False)

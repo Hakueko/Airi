@@ -68,9 +68,36 @@ async function getWallet(guildId, userId) {
   return r.rows[0] ?? { guild_id: guildId, user_id: userId, credits: 0, sold: 0, welcomed: false };
 }
 
+// Today's special: one item per server per day (UTC), 20% off
+const SPECIAL_OFF = 0.8;
+// Seasons (northern hemisphere): the window in the banners and the seasonal menu follow them
+function season(date = new Date()) {
+  const m = date.getUTCMonth();
+  return m === 11 || m < 2 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
+}
+const SEASON = {
+  winter: { name: 'Winter', emoji: '❄️', menu: ['SpicedHotChocolate', 'ChaiTeaLatte', 'HazelnutMocha', 'CinnamonRolls', 'ChocolateBrownie', 'AlmondCroissant'] },
+  spring: { name: 'Spring', emoji: '🌸', menu: ['MatchaLatte', 'RaspberryWhiteMocha', 'CoconutMilkLatte', 'LemonPoppyseedLoaf', 'Scones', 'BlueberryMuffins'] },
+  summer: { name: 'Summer', emoji: '☀️', menu: ['ColdBrewCoffee', 'VanillaBeanFrappuccino', 'CoconutMilkLatte', 'LemonPoppyseedLoaf', 'BlueberryMuffins', 'ChocolateChipCookies'] },
+  autumn: { name: 'Autumn', emoji: '🍂', menu: ['ChaiTeaLatte', 'CaramelMacchiato', 'HazelnutMocha', 'AppleTurnovers', 'CinnamonRolls', 'CheeseDanish'] },
+};
+// Item banner with the current season outside the window (winter ones live in items/)
+const itemBanner = (id, date = new Date()) => (season(date) === 'winter' ? `items/${id}.png` : `items/${season(date)}/${id}.png`);
+
+// The daily special comes from the seasonal menu
+function dailySpecial(guildId, date = new Date()) {
+  const key = `${guildId}:${date.toISOString().slice(0, 10)}`;
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const pool = SEASON[season(date)].menu;
+  return pool[h % pool.length];
+}
+const priceFor = (item, guildId) => (item.id === dailySpecial(guildId) ? Math.max(1, Math.round(item.price * SPECIAL_OFF)) : item.price);
+
 // Message for café commands when the café isn't open yet
 const closedText = '☕ The Coffee Shop isn\'t open in this server yet. An admin can open it with **/start**.';
 
 module.exports = {
   ITEMS, ITEM, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, saveCafe, getWallet, closedText,
+  dailySpecial, priceFor, season, SEASON, itemBanner,
 };

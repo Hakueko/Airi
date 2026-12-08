@@ -5,6 +5,7 @@ const { stamp } = require('../../lib/time');
 const { colors, emoji } = require('../../config');
 const { getCafe, closedText, ITEM } = require('../../lib/cafe');
 const { RULES, touchWallet } = require('../../lib/economy');
+const badges = require('../../lib/badges');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -30,6 +31,8 @@ module.exports = {
     if (w.perk_until && new Date(w.perk_until) > new Date()) {
       lines.push(`${emoji.coffee} **Enjoying** · ${ITEM[w.perk_item]?.name ?? 'a treat'} · **+${w.perk_xp}% XP** until ${stamp(w.perk_until, 't')}`);
     }
+    const earned = await badges.list(interaction.guildId, user.id);
+    if (earned.length) lines.push('', `**Badges** · ${earned.map((b) => `${b.emoji} ${b.name}`).join(' · ')}`);
     if (self) {
       lines.push(
         '',
