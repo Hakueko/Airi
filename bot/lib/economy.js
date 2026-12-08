@@ -1,0 +1,42 @@
+// How people earn credits in a server's café. Numbers in one place so they're easy to tune.
+const { query } = require('../db');
+
+const RULES = {
+  chat: { credits: 2, xp: 10, cooldownMs: 60_000, dailyCap: 60 }, // one reward per minute of chatting
+  voice: { credits: 1, xp: 5, everyMs: 5 * 60_000, dailyCap: 60 }, // per 5 minutes in a voice channel
+  daily: { base: 10, perStreak: 2, maxStreakBonus: 20, weekBonus: 25, graceHours: 48 },
+  newAccountDays: 7, // accounts younger than this earn half from chat and voice
+};
+
+const COL = { chat: 'chat_today', voice: 'voice_today' }; // fixed names, never user input
+
+// Makes sure the wallet exists and today's counters are fresh.
+async function touchWallet(guildId, userId) {
+  await query(
+    `INSERT INTO wallets (guild_id, user_id, earn_day) VALUES ($1, $2, CURRENT_DATE)
+     ON CONFLICT (guild_id, user_id) DO UPDATE SET
+       chat_today  = CASE WHEN wallets.earn_day = CURRENT_DATE THEN wallets.chat_today  ELSE 0 END,
+       voice_today = CASE WHEN wallets.earn_day = CURRENT_DATE THEN wallets.voice_today ELSE 0 END,
+       earn_day = CURRENT_DATE`,
+    [guildId, userId],
+  );
+}
+
+// Adds credits and XP from chat or voice, respecting the daily cap.
+async function earn(guildId, userId, source, { credits, xp, minutes = 0, message = false }) {
+  const col = COL[source];
+  const cap = RULES[source].dailyCap;
+  await touchWallet(guildId, userId);
+  await query(
+    `UPDATE wallets SET
+       credits = credits + LEAST($3, GREATEST(0, $4 - ${col})),
+       ${col}  = ${col}  + LEAST($3, GREATEST(0, $4 - ${col})),
+       xp = xp + $5,
+       voice_min = voice_min + $6,
+       messages = messages + $7
+     WHERE guild_id = $1 AND user_id = $2`,
+    [guildId, userId, credits, cap, xp, minutes, message ? 1 : 0],
+  );
+}
+
+module.exports = { RULES, earn, touchWallet };

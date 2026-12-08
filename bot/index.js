@@ -10,7 +10,10 @@ if (!token) {
   process.exit(1);
 }
 
-const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMessageReactions];
+const intents = [
+  GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages,
+  GatewayIntentBits.GuildMessageReactions, GatewayIntentBits.GuildVoiceStates,
+];
 // Privileged: only after Discord approves it for the real Airi.
 if (process.env.MEMBERS_INTENT === 'true') intents.push(GatewayIntentBits.GuildMembers);
 

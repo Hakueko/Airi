@@ -11,6 +11,9 @@ if (!process.env.DEV_GUILD_ID) {
       .setDescription('🛠️ Test tools (Airi Dev only)')
       .addSubcommand((s) => s.setName('reset-rating').setDescription('Forget your /rate stars and note so you can test again'))
       .addSubcommand((s) => s.setName('birthdays-now').setDescription('Post today\'s birthday cards right now (normally at midnight)'))
+      .addSubcommand((s) => s.setName('credits').setDescription('Give yourself café credits in this server')
+        .addIntegerOption((o) => o.setName('amount').setDescription('How many (can be negative)').setRequired(true)))
+      .addSubcommand((s) => s.setName('reset-daily').setDescription('Make /daily ready again (keeps your streak)'))
       .addSubcommand((s) => s.setName('sync').setDescription('Send the commands again to every server Airi Dev is in'))
       .addSubcommand((s) => s.setName('reset-birthday-tests').setDescription('Allow the birthday DM and the owner nudge to happen again')),
     async execute(interaction) {
@@ -22,6 +25,19 @@ if (!process.env.DEV_GUILD_ID) {
       if (interaction.options.getSubcommand() === 'reset-rating') {
         await query('UPDATE users SET rating = NULL, rating_note = NULL WHERE user_id = $1', [interaction.user.id]);
         return interaction.reply({ content: '🧹 Your rating and note are reset. Try **/rate** again!', flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'credits') {
+        const n = interaction.options.getInteger('amount');
+        const r = await query(
+          `INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, GREATEST(0, $3))
+           ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = GREATEST(0, wallets.credits + $3) RETURNING credits`,
+          [interaction.guildId, interaction.user.id, n],
+        );
+        return interaction.reply({ content: `🪙 Done! You now have **${r.rows[0].credits}** credits here.`, flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'reset-daily') {
+        await query("UPDATE wallets SET daily_last = now() - interval '25 hours' WHERE guild_id = $1 AND user_id = $2", [interaction.guildId, interaction.user.id]);
+        return interaction.reply({ content: '💰 /daily is ready again, and your streak continues.', flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'sync') {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
