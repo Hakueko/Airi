@@ -3,7 +3,7 @@ const { query } = require('../../db');
 const { card, bar } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
 const { colors, emoji } = require('../../config');
-const { getCafe, closedText } = require('../../lib/cafe');
+const { getCafe, closedText, ITEM } = require('../../lib/cafe');
 const { RULES, touchWallet } = require('../../lib/economy');
 
 module.exports = {
@@ -27,6 +27,9 @@ module.exports = {
       `${emoji.coins} **Credits** · \`${w.credits}\``,
       `${emoji.arrow} **Daily tip** · ${daily} · 🔥 ${w.daily_streak}`,
     ];
+    if (w.perk_until && new Date(w.perk_until) > new Date()) {
+      lines.push(`${emoji.coffee} **Enjoying** · ${ITEM[w.perk_item]?.name ?? 'a treat'} · **+${w.perk_xp}% XP** until ${stamp(w.perk_until, 't')}`);
+    }
     if (self) {
       lines.push(
         '',

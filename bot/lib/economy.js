@@ -6,6 +6,7 @@ const RULES = {
   voice: { credits: 1, xp: 5, everyMs: 5 * 60_000, dailyCap: 60 }, // per 5 minutes in a voice channel
   daily: { base: 10, perStreak: 2, maxStreakBonus: 20, weekBonus: 25, graceHours: 48 },
   newAccountDays: 7, // accounts younger than this earn half from chat and voice
+  perk: { minutes: 60, xp: 10, perfectXp: 20, biteXp: 15, shareBites: 3 }, // enjoying something from your tray
 };
 
 const COL = { chat: 'chat_today', voice: 'voice_today' }; // fixed names, never user input
@@ -31,7 +32,7 @@ async function earn(guildId, userId, source, { credits, xp, minutes = 0, message
     `UPDATE wallets SET
        credits = credits + LEAST($3, GREATEST(0, $4 - ${col})),
        ${col}  = ${col}  + LEAST($3, GREATEST(0, $4 - ${col})),
-       xp = xp + $5,
+       xp = xp + CASE WHEN perk_until > now() THEN ROUND($5 * (100 + perk_xp) / 100.0)::int ELSE $5 END,
        voice_min = voice_min + $6,
        messages = messages + $7
      WHERE guild_id = $1 AND user_id = $2`,
