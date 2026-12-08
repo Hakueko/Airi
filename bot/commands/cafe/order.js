@@ -81,10 +81,27 @@ async function serve(client, orderId, quality, baristaId = null) {
 
   const by = baristaId ? `<@${baristaId}>` : 'Airi';
   const ch = await editTicket(client, o, `✅ **Served** by ${by} · ${QUALITY[quality]}\n-# Stays fresh ${stamp(expires)}`);
+
+  // 1) A ping in the café channel, as a reply to the ticket
   await ch?.send({
     content: `☕ <@${o.user_id}>, your **${it.name}** is ready! ${QUALITY[quality]}${baristaId ? ` by <@${baristaId}>` : ''}.\n-# Find it in **/tray** · fresh ${stamp(expires)}`,
-    allowedMentions: { users: [o.user_id] },
+    reply: o.message_id ? { messageReference: o.message_id, failIfNotExists: false } : undefined,
+    allowedMentions: { users: [o.user_id], repliedUser: false },
   }).catch(() => {});
+
+  // 2) A private note, so they see it even if the café channel is busy
+  const cafe = await getCafe(o.guild_id);
+  const guest = await client.users.fetch(o.user_id).catch(() => null);
+  await guest?.send({
+    embeds: [card(colors.truth)
+      .setAuthor({ name: cafe.name ?? 'Café' })
+      .setTitle(`${it.emoji} Your ${it.name} is ready!`)
+      .setDescription([
+        `${QUALITY[quality]}${baristaId ? ` by <@${baristaId}>` : ''}.`,
+        `It stays fresh ${stamp(expires)}. Find it in **/tray**.`,
+        ch && o.message_id ? `\n-# https://discord.com/channels/${o.guild_id}/${o.channel_id}/${o.message_id}` : '',
+      ].join('\n'))],
+  }).catch(() => {}); // DMs closed: the channel ping is enough
   return { o, wage };
 }
 
