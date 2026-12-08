@@ -7,6 +7,7 @@ const { getSettings, setSettings, query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { colors } = require('../../config');
 const { DEFAULT_WELCOME, welcomeCard } = require('../../lib/welcome');
+const { getCafe } = require('../../lib/cafe');
 
 const P = PermissionFlagsBits;
 const SECTIONS = {
@@ -38,11 +39,14 @@ const SECTIONS = {
 
 const status = (ch) => (ch ? `🟢 On in <#${ch}>` : '🔴 Off');
 
-function home(guild, s) {
+function home(guild, s, cafe = {}) {
   const embed = card(colors.dark)
     .setAuthor({ name: guild.name, iconURL: guild.iconURL() ?? undefined })
     .setTitle("⚙️ Airi's settings")
     .setDescription([
+      '**☕ Coffee Shop**',
+      cafe.is_open ? `🟢 **${cafe.name}** is open in <#${cafe.channel_id}> · manage it with **/start**` : '🔴 Closed · open it with **/start**',
+      '',
       ...Object.values(SECTIONS).flatMap((x) => [`**${x.emoji} ${x.label}**`, status(s[x.key]), '']),
       '**✨ Always on**',
       '📊 Polls · 💤 AFK · ⏰ Reminders · 📖 Study café',
@@ -103,7 +107,7 @@ module.exports = {
 
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await interaction.editReply(home(interaction.guild, await getSettings(interaction.guildId)));
+    await interaction.editReply(home(interaction.guild, await getSettings(interaction.guildId), await getCafe(interaction.guildId)));
   },
 
   components: {
@@ -127,7 +131,7 @@ module.exports = {
       await interaction.deferUpdate();
       let s = await getSettings(g.id);
 
-      if (action === 'home') return interaction.editReply(home(g, s));
+      if (action === 'home') return interaction.editReply(home(g, s, await getCafe(g.id)));
       if (action === 'open') {
         const id2 = interaction.values[0];
         if (id2 === 'birthdays') {
