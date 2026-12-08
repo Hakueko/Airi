@@ -3,6 +3,7 @@ const db = require('./db');
 const scheduler = require('./lib/scheduler');
 const { loadCommands } = require('./lib/loader');
 const { registerCommands } = require('./lib/register');
+const leader = require('./lib/leader');
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {
@@ -84,6 +85,7 @@ process.on('unhandledRejection', (err) => console.error('[unhandled]', err));
   await db.migrate();
   // Each command file can add its own listeners and timed jobs (after the tables exist)
   for (const mod of modules) await mod.setup?.(client);
+  await leader.waitForTurn(); // never two copies online at once
   await client.login(token);
 })();
 
@@ -92,6 +94,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, async () => {
     console.log(`[airi] ${sig}, closing`);
     client.destroy();
+    await leader.release();
     await db.pool.end().catch(() => {});
     process.exit(0);
   });
