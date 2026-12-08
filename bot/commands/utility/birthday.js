@@ -2,6 +2,7 @@ const {
   SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder,
 } = require('discord.js');
 const { file } = require('../../lib/assets');
+const { namedBanner, BOARD_SLOT } = require('../../lib/namecard');
 const { query, getSettings, setSettings } = require('../../db');
 const { card } = require('../../lib/ui');
 const { colors } = require('../../config');
@@ -33,7 +34,9 @@ function wishRow(userId, count = 0) {
   );
 }
 
-function birthdayMessage(member) {
+async function birthdayMessage(member) {
+  // The chalkboard says HAPPY BIRTHDAY + their name (falls back to the plain banner)
+  const named = await namedBanner('birthday_named.png', member.displayName, BOARD_SLOT, 'birthday.png');
   const embed = card(colors.gold)
     .setAuthor({ name: `${member.displayName}'s birthday`, iconURL: member.displayAvatarURL() })
     .setTitle(`🎂 Happy birthday, ${member.displayName}!`)
@@ -45,7 +48,7 @@ function birthdayMessage(member) {
   return {
     content: `🎉 It's <@${member.id}>'s birthday today!`,
     embeds: [embed],
-    files: [file('birthday.png')],
+    files: [named ?? file('birthday.png')],
     components: [wishRow(member.id)],
     allowedMentions: { users: [member.id] },
   };
@@ -84,7 +87,7 @@ async function celebrate(client) {
       if (!member) continue; // they left the server
       const s = await getSettings(guild.id);
       const ch = await guild.channels.fetch(s.birthdayCh).catch(() => null);
-      const sent = await ch?.send(birthdayMessage(member)).catch(() => null);
+      const sent = await ch?.send(await birthdayMessage(member)).catch(() => null);
       if (sent) celebrated.add(member.id);
     } catch (err) {
       console.error('[birthday]', row.guild_id, err.message);
@@ -104,7 +107,7 @@ async function celebrate(client) {
     await query('UPDATE users SET bday_dm_year = $2 WHERE user_id = $1', [id, year]);
     try {
       const user = await client.users.fetch(id);
-      await user.send(birthdayDM(user));
+      await user.send(await birthdayDM(user));
     } catch {
       // DMs closed: nothing we can do, and that's fine
     }
@@ -112,14 +115,15 @@ async function celebrate(client) {
   }
 }
 
-function birthdayDM(user) {
+async function birthdayDM(user) {
+  const named = await namedBanner('birthday_named.png', user.globalName ?? user.username, BOARD_SLOT, 'birthday.png');
   const embed = card(colors.gold)
     .setTitle(`🎂 Happy birthday, ${user.globalName ?? user.username}!`)
     .setDescription(`${LINES[Math.floor(Math.random() * LINES.length)]}\n\nI couldn't wait to tell you in person, so here's a little card just for you. Have the coziest day! 💛`)
     .setThumbnail(user.displayAvatarURL({ size: 256 }))
     .setImage('attachment://birthday.png')
     .setFooter({ text: 'With love, Airi ☕ · /birthday remove to stop these' });
-  return { embeds: [embed], files: [file('birthday.png')] };
+  return { embeds: [embed], files: [named ?? file('birthday.png')] };
 }
 
 // Tells the server owner once that members are saving birthdays (DM, quietly skipped if closed)

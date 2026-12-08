@@ -102,9 +102,9 @@ def props(im, rnd, candle=True, cookie=True, beans=True, pot=True):
         for a in range(-60, 70, 30):
             r = math.radians(a - 90); d.ellipse([250 + math.cos(r) * 42 - 24, t - 96 + math.sin(r) * 36 - 16, 250 + math.cos(r) * 42 + 24, t - 96 + math.sin(r) * 36 + 16], fill=(92, 160, 86, 255))
 
-def board(im, text, sub='~ today ~'):
+def board(im, text, sub='~ today ~', name_slot=False):
     d = ImageDraw.Draw(im)
-    size = 56
+    size = 44 if name_slot else 56
     while True:
         f = ImageFont.truetype(GF + 'ComicRelief-Bold.ttf', size)
         words = text.upper().split(); lines = []; cur = ''
@@ -117,6 +117,7 @@ def board(im, text, sub='~ today ~'):
         size -= 4
     lh = size + 6
     y = 440 - (len(lines) * lh) / 2 + lh / 2 - (14 if sub else 0)
+    if name_slot: y = 366 + lh / 2  # text sits high; the bot writes the name below it
     for l in lines:
         d.text((1670, y), l, font=f, fill=(236, 232, 220, 255), anchor='mm'); y += lh
     if sub:
@@ -183,12 +184,12 @@ def pixel(img, px=2.5, colors=110, size=(1000, 400)):
     q = small.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
     return q.resize(size, Image.NEAREST)
 
-def banner(heroes, board_text, sub='~ today ~', sky='night', seed=7, extras=(), candle=True, cookie=True, beans=True, pot=True):
+def banner(heroes, board_text, sub='~ today ~', sky='night', seed=7, extras=(), candle=True, cookie=True, beans=True, pot=True, name_slot=False):
     """heroes: list of (sprite, x, height, steam?)"""
     rnd = random.Random(seed)
     im = room(rnd, sky)
     props(im, rnd, candle=candle, cookie=cookie, beans=beans, pot=pot)
-    board(im, board_text, sub)
+    board(im, board_text, None if name_slot else sub, name_slot)
     if 'bunting' in extras: bunting(im)
     if 'ribbon' in extras: ribbon(im)
     for (sp, x, h, st) in heroes: place(im, sp, x, h, st)

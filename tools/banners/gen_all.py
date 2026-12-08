@@ -33,4 +33,8 @@ if want('study_break'):
 if want('study_done'):
     b = banner([(study_desk(), 940, 360, False), (hot_choc(), 1160, 330, True)], 'All done!', sub='~ great work ~', seed=71, extras=('confetti', 'bunting'), cookie=False, candle=False)
     b.save(f'{OUT}/study_done.png')
+# Versions with an empty line on the chalkboard: the bot writes the person's name there
+if want('named'):
+    banner([(cake(), 1000, 470, False)], 'Happy birthday', seed=21, extras=('bunting', 'confetti'), cookie=False, name_slot=True).save(f'{OUT}/birthday_named.png')
+    banner([(latte_cup(), 850, 330, True), (matcha(), 1130, 430, True)], 'Welcome', seed=31, extras=('bunting',), candle=False, name_slot=True).save(f'{OUT}/welcome_named.png')
 print('done')

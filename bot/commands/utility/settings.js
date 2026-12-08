@@ -182,7 +182,7 @@ module.exports = {
 
       if (action === 'wpreview') {
         const member = await g.members.fetch(interaction.user.id);
-        return interaction.followUp({ ...welcomeCard(member, s), flags: MessageFlags.Ephemeral });
+        return interaction.followUp({ ...(await welcomeCard(member, s)), flags: MessageFlags.Ephemeral });
       }
     },
   },
@@ -194,7 +194,7 @@ module.exports = {
         const s = await getSettings(member.guild.id);
         if (!s.welcomeCh || member.user.bot) return;
         const ch = await member.guild.channels.fetch(s.welcomeCh).catch(() => null);
-        await ch?.send(welcomeCard(member, s));
+        await ch?.send(await welcomeCard(member, s));
       } catch (err) {
         console.error('[welcome]', err.message);
       }

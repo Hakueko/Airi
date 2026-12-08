@@ -1,6 +1,7 @@
 const { card } = require('./ui');
 const { emoji } = require('../config');
 const { file } = require('./assets');
+const { namedBanner, BOARD_SLOT } = require('./namecard');
 
 const DEFAULT_WELCOME = "Hey {user}, welcome to **{server}**! 🎉 The kettle's on and there's a cozy seat by the window with your name on it. You're member **#{count}**, so make yourself at home ☕";
 
@@ -11,7 +12,7 @@ function fill(text, member) {
     .replaceAll('{count}', String(member.guild.memberCount));
 }
 
-function welcomeCard(member, settings) {
+async function welcomeCard(member, settings) {
   const embed = card()
     .setTitle(`Welcome to ${member.guild.name}! ☕`)
     .setDescription(fill(settings.welcomeMsg || DEFAULT_WELCOME, member))
@@ -21,7 +22,9 @@ function welcomeCard(member, settings) {
   const files = [];
   if (settings.welcomeImg) embed.setImage(settings.welcomeImg);
   else {
-    files.push(file('welcome.png'));
+    // WELCOME + their name on the chalkboard (falls back to the plain banner)
+    const named = await namedBanner('welcome_named.png', member.displayName, BOARD_SLOT, 'welcome.png');
+    files.push(named ?? file('welcome.png'));
     embed.setImage('attachment://welcome.png');
   }
   return { content: `Hi <@${member.id}>! 👋`, embeds: [embed], files, allowedMentions: { users: [member.id] } };
