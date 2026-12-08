@@ -3,6 +3,9 @@ const {
 } = require('discord.js');
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
+const { file } = require('../../lib/assets');
+const itemFile = (id) => file(`items/${id}.png`);
+const itemImg = (id) => `attachment://${id}.png`;
 const { stamp } = require('../../lib/time');
 const scheduler = require('../../lib/scheduler');
 const { colors, emoji } = require('../../config');
@@ -20,7 +23,7 @@ const QUALITY = {
   perfect: '⭐ Perfect brew', good: '👍 Nicely made', okay: '🙂 A little rushed', airi: '🤖 Made by Airi',
 };
 
-function ticket(o, cafe, status) {
+function ticket(o, cafe, status, image = itemImg(o.item)) {
   const it = ITEM[o.item];
   const lines = [
     `${it.emoji} **${it.name}** for <@${o.user_id}>`,
@@ -32,6 +35,7 @@ function ticket(o, cafe, status) {
     .setAuthor({ name: `${cafe.name ?? 'Café'} · order board` })
     .setTitle(`🔔 Order #${o.id}`)
     .setDescription(lines.join('\n'))
+    .setImage(image)
     .setTimestamp(new Date(o.created_at));
 }
 
@@ -44,7 +48,8 @@ async function editTicket(client, o, status, components = []) {
   const cafe = await getCafe(o.guild_id);
   const ch = await client.channels.fetch(o.channel_id).catch(() => null);
   const msg = await ch?.messages.fetch(o.message_id).catch(() => null);
-  await msg?.edit({ embeds: [ticket(o, cafe, status)], components, allowedMentions: { parse: [] } }).catch(() => {});
+  const image = msg?.embeds[0]?.image?.url ?? null; // keep the picture already on the ticket
+  await msg?.edit({ embeds: [ticket(o, cafe, status, image)], components, allowedMentions: { parse: [] } }).catch(() => {});
   return ch;
 }
 
@@ -100,7 +105,9 @@ async function serve(client, orderId, quality, baristaId = null) {
         `${QUALITY[quality]}${baristaId ? ` by <@${baristaId}>` : ''}.`,
         `It stays fresh ${stamp(expires)}. Find it in **/tray**.`,
         ch && o.message_id ? `\n-# https://discord.com/channels/${o.guild_id}/${o.channel_id}/${o.message_id}` : '',
-      ].join('\n'))],
+      ].join('\n'))
+      .setImage(itemImg(o.item))],
+    files: [itemFile(o.item)],
   }).catch(() => {}); // DMs closed: the channel ping is enough
   return { o, wage };
 }
@@ -173,6 +180,7 @@ module.exports = {
     const msg = await ch.send({
       content: cafe.barista_role ? `<@&${cafe.barista_role}> new order!` : undefined,
       embeds: [ticket(o, cafe, status)],
+      files: [itemFile(o.item)],
       components: ticketButtons(o),
       allowedMentions: { roles: cafe.barista_role ? [cafe.barista_role] : [] },
     });
@@ -196,7 +204,7 @@ module.exports = {
         const r = await query("UPDATE orders SET status = 'cancelled' WHERE id = $1 AND status = 'waiting' RETURNING *", [orderId]);
         if (!r.rowCount) return say('🫖 Too late, someone is already brewing it!');
         await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [o.guild_id, o.user_id, o.price]);
-        await interaction.update({ embeds: [ticket(r.rows[0], cafe, `✖️ Cancelled · ${o.price} credits refunded`)], components: [], content: '' });
+        await interaction.update({ embeds: [ticket(r.rows[0], cafe, `✖️ Cancelled · ${o.price} credits refunded`, interaction.message.embeds[0]?.image?.url ?? null)], components: [], content: '' });
         return;
       }
 
@@ -213,7 +221,8 @@ module.exports = {
         games.set(orderId, g);
         await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
         await interaction.update({
-          embeds: [ticket(r.rows[0], cafe, `🫖 <@${interaction.user.id}> is brewing it now…`)], components: [], allowedMentions: { parse: [] },
+          embeds: [ticket(r.rows[0], cafe, `🫖 <@${interaction.user.id}> is brewing it now…`, interaction.message.embeds[0]?.image?.url ?? null)],
+          components: [], allowedMentions: { parse: [] },
         });
         return interaction.followUp({ ...gameView(orderId, g), flags: MessageFlags.Ephemeral });
       }
