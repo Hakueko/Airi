@@ -16,7 +16,7 @@ def gradient(w, h, top, bottom):
     return Image.fromarray(np.repeat(a, w, axis=1).astype('uint8'), 'RGB')
 
 def add_glow(base, cx, cy, r, color, strength):
-    yy, xx = np.mgrid[0:H, 0:W]
+    yy, xx = np.mgrid[0:base.size[1], 0:base.size[0]]
     g = np.clip(1 - np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / r, 0, 1) ** 2
     a = np.array(base, dtype=float)
     for i in range(3): a[..., i] += g * color[i] / 255 * strength

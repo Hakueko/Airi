@@ -83,6 +83,10 @@ async function boardCard(bg, write, name) {
         g.fillStyle = color;
         ICONS[name].forEach((r, j) => [...r].forEach((c, i) => { if (c === '1') g.fillRect(x + i, y + j, 1, 1); }));
       },
+      dots(x, y, w) {
+        g.fillStyle = 'rgb(110, 120, 112)';
+        for (let i = 0; i < w; i += 4) g.fillRect(x + i, y, 2, 1);
+      },
       bar(x, y, w, h, frac, color) {
         g.fillStyle = 'rgb(30, 36, 33)'; g.fillRect(x, y, w, h);
         const fw = Math.round((w - 2) * Math.max(0, Math.min(1, frac || 0)));

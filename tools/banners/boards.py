@@ -107,10 +107,116 @@ def register_bg(sky='night', seed=11):
     return finish_board(im, sky)
 
 
+def register_layer(W, H):
+    """The brass till, service bell and coins, on a transparent layer the size of the room."""
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    shadow(im, [250, TOP - 26, 960, TOP + 30])
+    d = ImageDraw.Draw(im)
+    BR, BR_D, BR_L = (196, 146, 70), (140, 96, 44), (236, 200, 120)
+    x0, x1 = 300, 760
+    # drawer and base
+    d.rounded_rectangle([x0 - 30, TOP - 120, x1 + 30, TOP + 4], radius=14, fill=BR_D + (255,))
+    d.rounded_rectangle([x0 - 20, TOP - 112, x1 + 20, TOP - 10], radius=10, fill=BR + (255,))
+    d.rounded_rectangle([x0 + 150, TOP - 80, x1 - 150, TOP - 50], radius=8, fill=BR_D + (255,))   # drawer handle
+    # body (a little narrower at the top)
+    d.polygon([(x0, TOP - 120), (x1, TOP - 120), (x1 - 40, TOP - 330), (x0 + 40, TOP - 330)], fill=BR_D + (255,))
+    d.polygon([(x0 + 12, TOP - 126), (x1 - 12, TOP - 126), (x1 - 50, TOP - 322), (x0 + 50, TOP - 322)], fill=BR + (255,))
+    for k in range(4):                                   # rows of round keys
+        y = TOP - 150 - k * 44; n = 7 - (k > 1)
+        for i in range(n):
+            x = x0 + 70 + k * 10 + i * ((x1 - x0 - 140 - k * 20) / (n - 1))
+            d.ellipse([x - 17, y - 17, x + 17, y + 17], fill=(60, 44, 36, 255)); d.ellipse([x - 13, y - 15, x + 13, y + 9], fill=(246, 236, 214, 255))
+    # number display with pop-up tabs
+    d.rounded_rectangle([x0 + 60, TOP - 440, x1 - 60, TOP - 318], radius=16, fill=BR_D + (255,))
+    d.rounded_rectangle([x0 + 74, TOP - 430, x1 - 74, TOP - 330], radius=10, fill=BR + (255,))
+    d.rounded_rectangle([x0 + 110, TOP - 410, x1 - 110, TOP - 350], radius=6, fill=(40, 34, 30, 255))
+    for i, c in enumerate((236, 236, 236, 236)):
+        tx = x0 + 140 + i * 48; d.rectangle([tx, TOP - 400, tx + 36, TOP - 360], fill=(246, 236, 214, 255))
+        d.rectangle([tx + 14, TOP - 392, tx + 22, TOP - 368], fill=(150, 60, 50, 255))
+    d.ellipse([x0 + 200, TOP - 490, x1 - 200, TOP - 420], fill=BR_D + (255,)); d.ellipse([x0 + 210, TOP - 484, x1 - 210, TOP - 428], fill=BR_L + (255,))   # crest
+    # crank on the side
+    d.rectangle([x1 - 10, TOP - 230, x1 + 50, TOP - 210], fill=BR_D + (255,))
+    d.ellipse([x1 + 30, TOP - 250, x1 + 70, TOP - 190], fill=BR_D + (255,)); d.rectangle([x1 + 44, TOP - 300, x1 + 58, TOP - 220], fill=BR_D + (255,))
+    d.ellipse([x1 + 34, TOP - 330, x1 + 70, TOP - 290], fill=(150, 60, 50, 255))
+    # highlights
+    d.line([(x0 + 60, TOP - 310), (x0 + 30, TOP - 140)], fill=BR_L + (255,), width=10)
+    # service bell
+    bx = 880
+    d.ellipse([bx - 70, TOP - 16, bx + 70, TOP + 8], fill=(150, 150, 160, 255))
+    d.chord([bx - 56, TOP - 110, bx + 56, TOP + 10], 180, 360, fill=(220, 220, 228, 255))
+    d.ellipse([bx - 30, TOP - 96, bx - 6, TOP - 76], fill=(255, 255, 255, 255))
+    d.ellipse([bx - 10, TOP - 128, bx + 10, TOP - 104], fill=(200, 200, 210, 255))
+    for k in range(4):
+        coin(d, 200, TOP - 6 - k * 18, 40, flat=True)
+    return im
+
+
+
+def tall_light(im, glows, lights_y):
+    import numpy as np
+    from lib import add_glow
+    w, h = im.size
+    rgb = im.convert('RGB')
+    for (x, y, r, c, st) in glows: rgb = add_glow(rgb, x, y, r, c, st)
+    for x in range(40, w, 95): rgb = add_glow(rgb, x, lights_y + int(28 * math.sin(x / 170)), 70, (255, 190, 110), 40)
+    yy, xx = np.mgrid[0:h, 0:w]; v = 1 - 0.45 * (((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 1.3)) ** 2)
+    a = np.array(rgb, dtype=float) * v[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype('uint8'))
+
+
+def cafe_tall_bg(sky='night', seed=11, extra=300):
+    """/cafe, taller: more wall above the window, and a tall chalkboard that holds everything."""
+    from lib import room, props, gradient, pixel
+    rnd = random.Random(seed)
+    base = room(rnd, sky)
+    props(base, rnd, candle=False, cookie=False, beans=True, pot=False)
+    W, H = base.size
+    im = gradient(W, H + extra, (92, 60, 44), (64, 42, 32)).convert('RGBA'); d = ImageDraw.Draw(im)
+    for x in range(0, W, 70):
+        d.line([(x, 0), (x, extra)], fill=(58, 38, 28, 255), width=5)
+    im.alpha_composite(base, (0, extra))
+    d = ImageDraw.Draw(im)
+    # a little shelf above the window: jars of beans and a trailing plant
+    sy = extra + 40
+    d.rectangle([140, sy, 800, sy + 22], fill=(120, 82, 56, 255)); d.rectangle([140, sy + 22, 800, sy + 30], fill=(84, 56, 38, 255))
+    for (x, c) in ((210, (110, 70, 40)), (300, (236, 220, 190)), (390, (90, 120, 70))):
+        d.rounded_rectangle([x - 34, sy - 110, x + 34, sy], radius=12, fill=(220, 232, 236, 150))
+        d.rounded_rectangle([x - 28, sy - 80, x + 28, sy - 4], radius=8, fill=c + (255,))
+        d.rounded_rectangle([x - 38, sy - 124, x + 38, sy - 106], radius=6, fill=(176, 120, 76, 255))
+    d.rounded_rectangle([600, sy - 90, 700, sy], radius=10, fill=(196, 110, 80, 255))
+    for i in range(9):
+        a = math.radians(200 + i * 18); r = 70
+        d.ellipse([650 + math.cos(a) * r - 26, sy - 90 + math.sin(a) * 50 - 18, 650 + math.cos(a) * r + 26, sy - 90 + math.sin(a) * 50 + 18], fill=(96, 150, 90, 255))
+    for k in range(6):
+        d.ellipse([690 + k * 6 - 16, sy + k * 40 - 12, 690 + k * 6 + 16, sy + k * 40 + 12], fill=(110, 166, 100, 255))
+    # the brass till on the counter (same as the short card)
+    reg = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    tmp = register_layer(W, H)
+    im.alpha_composite(tmp, (0, extra))
+    d = ImageDraw.Draw(im)
+    glows = [(560, 330 + extra, 520, (255, 180, 100), 60)]
+    if sky != 'night': glows.append((470, 300 + extra, 500, (255, 240, 210), 40))
+    out = tall_light(im, glows, 60 + extra)
+    im = out.convert('RGBA'); d = ImageDraw.Draw(im)  # the board goes on after the lights, so they don't shine through it
+    # tall chalkboard
+    y0, y1 = 90, 586 + extra
+    d.rounded_rectangle([1040, y0, 1960, y1], radius=22, fill=(104, 70, 46, 255))
+    d.rounded_rectangle([1040, y0, 1960, y0 + 18], radius=10, fill=(140, 98, 66, 255))
+    d.rounded_rectangle([1066, y0 + 26, 1934, y1 - 26], radius=12, fill=(44, 52, 47, 255))
+    for _ in range(40):
+        x, y = rnd.randint(1090, 1900), rnd.randint(y0 + 50, y1 - 50)
+        d.ellipse([x - 60, y - 14, x + 60, y + 14], fill=(50, 59, 54, 255))
+    d.rectangle([1120, y1, 1880, y1 + 14], fill=(120, 82, 56, 255))
+    d.rounded_rectangle([1700, y1 - 16, 1760, y1], radius=6, fill=(240, 236, 226, 255))
+    d.rounded_rectangle([1780, y1 - 14, 1830, y1], radius=6, fill=(240, 170, 180, 255))
+    out = im.convert('RGB')
+    return pixel(out, size=(1000, (H + extra) // 2))
+
+
 if __name__ == '__main__':
     out = '../../bot/assets/cards'
     for se in ('winter', 'spring', 'summer', 'autumn'):
         d = out if se == 'winter' else f'{out}/{se}'
         os.makedirs(d, exist_ok=True)
         wallet_bg('night' if se == 'winter' else se).save(f'{d}/wallet.png')
-        register_bg('night' if se == 'winter' else se).save(f'{d}/cafe.png')
+        cafe_tall_bg('night' if se == 'winter' else se).save(f'{d}/cafe.png')

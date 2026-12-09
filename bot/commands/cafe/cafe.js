@@ -22,34 +22,27 @@ async function view(guild, cafe) {
   const top = (await query(
     `SELECT barista_id, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL
        AND created_at > now() - interval '7 days' GROUP BY barista_id ORDER BY n DESC LIMIT 1`, [gid])).rows[0];
-  // One topic per line, label first, so it reads at a glance
-  const lines = [
-    best ? `-# ☕ **Best seller:** ${ITEM[best.item]?.name ?? best.item}` : '-# ☕ The first cup is waiting to be ordered',
-    top ? `-# 🧑‍🍳 **Barista of the week:** <@${top.barista_id}>` : '',
-    nx ? `-# 🔓 **Next unlock** at level ${nx.level}: ${plain(nx.text).toLowerCase()}` : '-# 🏆 Everything is unlocked. What a café!',
-  ].filter(Boolean);
+  const barista = top ? await guild.members.fetch(top.barista_id).then((m) => m.displayName).catch(() => null) : null;
   const pic = await cafeCard({
     name: cafe.name, tagline: cafe.tagline, level: cafe.level, xp: cafe.xp, need, served: cafe.served, till: cafe.till,
-    next: nx ? `level ${nx.level}: ${plain(nx.text)}` : null,
+    best: best ? ITEM[best.item]?.name ?? best.item : null, barista,
+    nextLevel: nx?.level, nextText: nx ? plain(nx.text).toLowerCase() : null,
   });
-  const e = card(colors.dark).setDescription(lines.join('\n'));
-  if (pic) e.setImage('attachment://cafe.png');
-  else {
-    e.setTitle(`☕ ${cafe.name} · level ${cafe.level}`).setDescription([
-      `${emoji.coins} **Till** · \`${cafe.till}\` credits · ⭐ \`${cafe.xp}/${need}\` XP`,
-      ...lines,
-    ].join('\n'));
-  }
-  return {
-    embeds: [e],
-    files: pic ? [pic] : [],
-    components: [new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('cafe:party').setLabel(`Café party · ${p.partyCost}`).setEmoji('🎉').setStyle(ButtonStyle.Secondary),
+  const buttons = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('cafe:party').setLabel(`Café party · ${p.partyCost}`).setEmoji('🎉').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('cafe:unlocks').setLabel('Unlocks').setEmoji('🔓').setStyle(ButtonStyle.Secondary),
+  );
+  // Just the picture and the buttons (no embed)
+  if (pic) return { content: '', embeds: [], files: [pic], components: [buttons], allowedMentions: { parse: [] } };
 
-      new ButtonBuilder().setCustomId('cafe:unlocks').setLabel('Unlocks').setEmoji('🔓').setStyle(ButtonStyle.Secondary)
-    )],
-    allowedMentions: { parse: [] },
-  };
+  // Text card if the picture can't be drawn
+  const e = card(colors.dark).setTitle(`☕ ${cafe.name} · level ${cafe.level}`).setDescription([
+    `${emoji.coins} **Till:** \`${cafe.till}\` credits · ⭐ \`${cafe.xp}/${need}\` XP`,
+    best ? `☕ **Best seller:** ${ITEM[best.item]?.name ?? best.item}` : '',
+    top ? `🧑‍🍳 **Barista of the week:** <@${top.barista_id}>` : '',
+    nx ? `🔓 **Next unlock** at level ${nx.level}: ${plain(nx.text).toLowerCase()}` : '',
+  ].filter(Boolean).join('\n'));
+  return { content: '', embeds: [e], files: [], components: [buttons], allowedMentions: { parse: [] } };
 }
 
 module.exports = {
