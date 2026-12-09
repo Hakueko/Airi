@@ -25,6 +25,16 @@ function walk(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 }
 const botDir = path.join(__dirname, '..');
+// Every file must at least parse (catches a missing comma before it reaches Render)
+for (const f of walk(botDir).filter((x) => x.endsWith('.js'))) {
+  try {
+    new (require('node:vm').Script)(`(function (exports, require, module, __filename, __dirname) {${fs.readFileSync(f, 'utf8')}\n})`, { filename: f });
+  } catch (err) {
+    console.error(`✗ syntax error in ${path.relative(botDir, f)}: ${err.message}`);
+    process.exitCode = 1;
+  }
+}
+
 for (const f of walk(botDir).filter((x) => x.endsWith('.js'))) {
   for (const [, rel] of fs.readFileSync(f, 'utf8').matchAll(/require\('(\.{1,2}\/[^']+)'\)/g)) {
     const target = path.resolve(path.dirname(f), rel);

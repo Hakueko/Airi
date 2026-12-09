@@ -22,14 +22,11 @@ async function view(guild, cafe) {
   const top = (await query(
     `SELECT barista_id, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL
        AND created_at > now() - interval '7 days' GROUP BY barista_id ORDER BY n DESC LIMIT 1`, [gid])).rows[0];
-  const unlocked = Object.entries(levels.UNLOCKS).filter(([lv]) => Number(lv) <= cafe.level).map(([, u]) => u.text);
-  const lines = [
-    best ? `${emoji.arrow} **Best seller** · ${ITEM[best.item]?.emoji ?? '☕'} ${ITEM[best.item]?.name ?? best.item} (${best.n})` : '',
-    top ? `${emoji.arrow} **Busiest barista this week** · <@${top.barista_id}> (${top.n} brews)` : '',
-    nx ? `${emoji.arrow} **Level ${nx.level}** unlocks ${nx.text}` : `${emoji.arrow} Every unlock is yours. What a café! 🏆`,
-    unlocked.length ? `\n**Unlocked**\n${unlocked.map((t) => `-# ${t}`).join('\n')}` : '',
-    `\n-# 🎉 Staff can throw a **café party** for \`${p.partyCost}\` credits from the till: double wages for ${p.rushMinutes} minutes.`,
-  ].filter(Boolean);
+  const first = [
+    best ? `☕ Best seller · ${ITEM[best.item]?.emoji ?? ''} ${ITEM[best.item]?.name ?? best.item}` : '',
+    top ? `🧑‍🍳 Barista of the week · <@${top.barista_id}>` : '',
+  ].filter(Boolean).join(' · ') || 'The first cup is waiting to be ordered ☕';
+  const lines = [`-# ${first}`, `-# 🔓 ${nx ? `Level ${nx.level} brings ${plain(nx.text).toLowerCase()}` : 'Everything is unlocked. What a café! 🏆'}`];
   const pic = await cafeCard({
     name: cafe.name, tagline: cafe.tagline, level: cafe.level, xp: cafe.xp, need, served: cafe.served, till: cafe.till,
     next: nx ? `level ${nx.level}: ${plain(nx.text)}` : null,
@@ -38,17 +35,17 @@ async function view(guild, cafe) {
   if (pic) e.setImage('attachment://cafe.png');
   else {
     e.setTitle(`☕ ${cafe.name} · level ${cafe.level}`).setDescription([
-      `${emoji.coins} **Till** · \`${cafe.till}\` credits`,
-      `⭐ **XP** · \`${cafe.xp}/${need}\` · ${cafe.served} cups served`,
-      '', ...lines,
+      `${emoji.coins} **Till** · \`${cafe.till}\` credits · ⭐ \`${cafe.xp}/${need}\` XP`,
+      ...lines,
     ].join('\n'));
   }
   return {
     embeds: [e],
     files: pic ? [pic] : [],
     components: [new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('cafe:party').setLabel(`Café party · ${p.partyCost}`).setEmoji('🎉').setStyle(ButtonStyle.Secondary)
-        .setDisabled(cafe.till < p.partyCost),
+      new ButtonBuilder().setCustomId('cafe:party').setLabel(`Café party · ${p.partyCost}`).setEmoji('🎉').setStyle(ButtonStyle.Secondary),
+
+      new ButtonBuilder().setCustomId('cafe:unlocks').setLabel('Unlocks').setEmoji('🔓').setStyle(ButtonStyle.Secondary)
     )],
     allowedMentions: { parse: [] },
   };
@@ -69,6 +66,19 @@ module.exports = {
 
   components: {
     cafe: async (interaction, [action]) => {
+      if (action === 'unlocks') {
+        const cafe = await getCafe(interaction.guildId);
+        const got = Object.entries(levels.UNLOCKS).filter(([lv]) => Number(lv) <= cafe.level);
+        const soon = Object.entries(levels.UNLOCKS).filter(([lv]) => Number(lv) > cafe.level).slice(0, 2);
+        const text = [
+          got.length ? got.map(([, u]) => u.text).join('\n') : 'Nothing yet: every order brings the café closer to level 2 ☕',
+          soon.length ? `\n${soon.map(([lv, u], i) => `-# ${i ? 'Then' : 'Next'} · level ${lv} · ${plain(u.text)}`).join('\n')}` : '',
+        ].join('\n');
+        return interaction.reply({
+          embeds: [card(colors.dark).setTitle(`🔓 ${cafe.name} · level ${cafe.level}`).setDescription(text)],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
       if (action !== 'party') return;
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
         return interaction.reply({ content: '🎉 Only staff with **Manage Server** can open the till for a party.', flags: MessageFlags.Ephemeral });
@@ -83,7 +93,7 @@ module.exports = {
       }
       const paid = await query(
         'UPDATE cafes SET till = till - $2, last_party = now() WHERE guild_id = $1 AND till >= $2 RETURNING till', [gid, cost]);
-      if (!paid.rowCount) return interaction.editReply(`${emoji.coins} The till needs \`${cost}\` credits for a party. Every order fills it up!`);
+      if (!paid.rowCount) return interaction.editReply(`${emoji.coins} The till needs \`${cost - cafe.till}\` more credits for a party. Every order fills it up!`);
       const ch = await interaction.client.channels.fetch(cafe.channel_id).catch(() => null) ?? interaction.channel;
       const started = await require('./order').startRush(gid, ch, true);
       if (!started) {
