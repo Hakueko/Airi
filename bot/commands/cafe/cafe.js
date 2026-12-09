@@ -22,11 +22,12 @@ async function view(guild, cafe) {
   const top = (await query(
     `SELECT barista_id, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL
        AND created_at > now() - interval '7 days' GROUP BY barista_id ORDER BY n DESC LIMIT 1`, [gid])).rows[0];
-  const first = [
-    best ? `☕ Best seller · ${ITEM[best.item]?.emoji ?? ''} ${ITEM[best.item]?.name ?? best.item}` : '',
-    top ? `🧑‍🍳 Barista of the week · <@${top.barista_id}>` : '',
-  ].filter(Boolean).join(' · ') || 'The first cup is waiting to be ordered ☕';
-  const lines = [`-# ${first}`, `-# 🔓 ${nx ? `Level ${nx.level} brings ${plain(nx.text).toLowerCase()}` : 'Everything is unlocked. What a café! 🏆'}`];
+  // One topic per line, label first, so it reads at a glance
+  const lines = [
+    best ? `-# ☕ **Best seller:** ${ITEM[best.item]?.name ?? best.item}` : '-# ☕ The first cup is waiting to be ordered',
+    top ? `-# 🧑‍🍳 **Barista of the week:** <@${top.barista_id}>` : '',
+    nx ? `-# 🔓 **Next unlock** at level ${nx.level}: ${plain(nx.text).toLowerCase()}` : '-# 🏆 Everything is unlocked. What a café!',
+  ].filter(Boolean);
   const pic = await cafeCard({
     name: cafe.name, tagline: cafe.tagline, level: cafe.level, xp: cafe.xp, need, served: cafe.served, till: cafe.till,
     next: nx ? `level ${nx.level}: ${plain(nx.text)}` : null,
