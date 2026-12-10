@@ -79,6 +79,14 @@ async function boardCard(bg, write, name) {
         g.fillText(s, x, y);
         return x + g.measureText(s).width;
       },
+      // centered on x
+      center(x, y, s, size, color, maxw) {
+        let px = size;
+        g.font = `${px}px Chalk`;
+        while (maxw && g.measureText(s).width > maxw && px > 6) { px -= 0.5; g.font = `${px}px Chalk`; }
+        g.fillStyle = color;
+        g.fillText(s, x - g.measureText(s).width / 2, y);
+      },
       icon(x, y, name, color) {
         g.fillStyle = color;
         ICONS[name].forEach((r, j) => [...r].forEach((c, i) => { if (c === '1') g.fillRect(x + i, y + j, 1, 1); }));

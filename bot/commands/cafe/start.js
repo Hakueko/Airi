@@ -6,6 +6,7 @@ const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { file } = require('../../lib/assets');
 const { colors, emoji } = require('../../config');
+const { startCard } = require('../../lib/startcard');
 const { getCafe, saveCafe } = require('../../lib/cafe');
 
 const P = PermissionFlagsBits;
@@ -13,6 +14,13 @@ const P = PermissionFlagsBits;
 async function panel(guild, cafe, note = '') {
   const guests = (await query('SELECT count(*)::int AS n FROM wallets WHERE guild_id = $1 AND welcomed', [guild.id])).rows[0].n;
   const ready = cafe.name && cafe.channel_id;
+  const pic = await startCard({
+    status: cafe.is_open ? 'open' : ready ? 'closed' : 'ready',
+    name: cafe.name, tagline: cafe.tagline,
+    channel: cafe.channel_id ? guild.channels.cache.get(cafe.channel_id)?.name ?? 'café' : null,
+    role: cafe.barista_role ? guild.roles.cache.get(cafe.barista_role)?.name ?? 'baristas' : null,
+    gift: cafe.welcome_gift, guests, mischief: cafe.mischief !== false,
+  });
   const embed = card(colors.dark)
     .setAuthor({ name: guild.name, iconURL: guild.iconURL() ?? undefined })
     .setTitle('☕ Your Coffee Shop')
@@ -43,7 +51,12 @@ async function panel(guild, cafe, note = '') {
         : new ButtonBuilder().setCustomId('start:open').setLabel('Open the café').setEmoji('🎉').setStyle(ButtonStyle.Success).setDisabled(!ready),
     ),
   ];
-  return { embeds: [embed], components: rows, allowedMentions: { parse: [] } };
+  if (pic) {
+    // Just the picture: the hint line (if any) as small text above it
+    const hint = note || (cafe.is_open ? '' : ready ? '-# Press **Open the café** when you\'re ready 🎉' : '-# Give the café a name with **Café details** and pick a channel to get started');
+    return { content: hint ? (hint.startsWith('-#') ? hint : `-# ${hint}`) : '', embeds: [], files: [pic], attachments: [], components: rows, allowedMentions: { parse: [] } };
+  }
+  return { content: '', embeds: [embed], files: [], attachments: [], components: rows, allowedMentions: { parse: [] } };
 }
 
 function grandOpening(cafe) {

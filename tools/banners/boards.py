@@ -164,7 +164,7 @@ def tall_light(im, glows, lights_y):
     return Image.fromarray(np.clip(a, 0, 255).astype('uint8'))
 
 
-def cafe_tall_bg(sky='night', seed=11, extra=300):
+def cafe_tall_bg(sky='night', seed=11, extra=300, hero=None):
     """/cafe, taller: more wall above the window, and a tall chalkboard that holds everything."""
     from lib import room, props, gradient, pixel
     rnd = random.Random(seed)
@@ -191,7 +191,7 @@ def cafe_tall_bg(sky='night', seed=11, extra=300):
         d.ellipse([690 + k * 6 - 16, sy + k * 40 - 12, 690 + k * 6 + 16, sy + k * 40 + 12], fill=(110, 166, 100, 255))
     # the brass till on the counter (same as the short card)
     reg = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    tmp = register_layer(W, H)
+    tmp = (hero or register_layer)(W, H)
     im.alpha_composite(tmp, (0, extra))
     d = ImageDraw.Draw(im)
     glows = [(560, 330 + extra, 520, (255, 180, 100), 60)]
@@ -213,6 +213,45 @@ def cafe_tall_bg(sky='night', seed=11, extra=300):
     return pixel(out, size=(1000, (H + extra) // 2))
 
 
+def settings_layer(W, H):
+    """/start: an open ledger with a pen, a key ring and a hanging sign in the window (the bot writes OPEN/CLOSED on it)."""
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    # hanging sign in the window
+    sx0, sx1, sy0, sy1 = 290, 650, 170, 320
+    for x in (sx0 + 60, sx1 - 60):
+        d.line([(x, 92), (470, 120)], fill=(70, 50, 36, 255), width=6)
+        d.line([(470, 120), (x, sy0 + 8)], fill=(70, 50, 36, 255), width=6)
+    d.ellipse([458, 106, 482, 130], fill=(196, 146, 70, 255))
+    d.rounded_rectangle([sx0, sy0, sx1, sy1], radius=20, fill=(110, 72, 46, 255))
+    d.rounded_rectangle([sx0 + 12, sy0 + 12, sx1 - 12, sy1 - 12], radius=14, fill=(242, 228, 200, 255))
+    for x in (sx0 + 60, sx1 - 60): d.ellipse([x - 9, sy0 + 2, x + 9, sy0 + 20], fill=(196, 146, 70, 255))
+    # open ledger lying on the counter
+    lx, ly = 470, TOP
+    d.polygon([(lx - 310, ly + 4), (lx + 310, ly + 4), (lx + 270, ly - 74), (lx - 270, ly - 74)], fill=(140, 56, 48, 255))   # cover
+    d.polygon([(lx - 290, ly - 8), (lx - 6, ly - 2), (lx - 6, ly - 74), (lx - 256, ly - 80)], fill=(230, 214, 186, 255))
+    d.polygon([(lx + 6, ly - 2), (lx + 290, ly - 8), (lx + 256, ly - 80), (lx + 6, ly - 74)], fill=(222, 204, 176, 255))
+    d.line([(lx, ly - 2), (lx, ly - 76)], fill=(150, 120, 96, 255), width=6)
+    for k in range(3):
+        y = ly - 22 - k * 18
+        d.line([(lx - 262 + k * 10, y), (lx - 40, y + 3)], fill=(150, 130, 110, 255), width=5)
+        d.line([(lx + 40, y + 3), (lx + 252 - k * 10, y)], fill=(150, 130, 110, 255), width=5)
+    d.polygon([(lx + 110, ly - 30), (lx + 300, ly - 120), (lx + 312, ly - 104), (lx + 122, ly - 16)], fill=(60, 80, 130, 255))  # pen
+    d.polygon([(lx + 110, ly - 30), (lx + 122, ly - 16), (lx + 92, ly - 12)], fill=(236, 200, 120, 255))
+    d.polygon([(lx + 270, ly - 106), (lx + 300, ly - 120), (lx + 312, ly - 104), (lx + 282, ly - 90)], fill=(196, 146, 70, 255))
+    # key ring
+    kx = 880
+    d.ellipse([kx - 44, TOP - 70, kx + 44, TOP - 4], outline=(196, 146, 70, 255), width=10)
+    for (dx, c) in ((-30, (196, 146, 70)), (20, (170, 170, 180))):
+        d.rounded_rectangle([kx + dx - 10, TOP - 30, kx + dx + 10, TOP + 6], radius=4, fill=c + (255,))
+        d.ellipse([kx + dx - 22, TOP - 20, kx + dx + 22, TOP + 12], fill=c + (255,))
+    # little cactus
+    d.rounded_rectangle([140, TOP - 70, 230, TOP], radius=8, fill=(196, 110, 80, 255))
+    d.rounded_rectangle([166, TOP - 170, 204, TOP - 64], radius=18, fill=(96, 150, 90, 255))
+    d.rounded_rectangle([140, TOP - 140, 168, TOP - 100], radius=12, fill=(96, 150, 90, 255))
+    d.ellipse([178, TOP - 184, 196, TOP - 166], fill=(240, 140, 170, 255))
+    return im
+
+
 if __name__ == '__main__':
     out = '../../bot/assets/cards'
     for se in ('winter', 'spring', 'summer', 'autumn'):
@@ -220,3 +259,4 @@ if __name__ == '__main__':
         os.makedirs(d, exist_ok=True)
         wallet_bg('night' if se == 'winter' else se).save(f'{d}/wallet.png')
         cafe_tall_bg('night' if se == 'winter' else se).save(f'{d}/cafe.png')
+        cafe_tall_bg('night' if se == 'winter' else se, hero=settings_layer).save(f'{d}/start.png')
