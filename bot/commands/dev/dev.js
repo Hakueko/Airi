@@ -57,7 +57,8 @@ if (!process.env.DEV_GUILD_ID) {
         const t = (await query('SELECT id FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now() ORDER BY created_at DESC LIMIT 1', [interaction.guildId, interaction.user.id])).rows[0];
         if (!t) return interaction.editReply('🍽️ Your tray is empty. Order something first!');
         await query('UPDATE wallets SET last_mishap = NULL WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id]);
-        await require('../cafe/mischief').strike(interaction.client, { trayId: t.id });
+        const why = await require('../cafe/mischief').strike(interaction.client, { trayId: t.id, test: true });
+        if (why) return interaction.editReply(`🐾 Nothing happened: ${why}`);
         return interaction.editReply('🐾 Done! Check the café channel (and DMs, if it was someone else\'s pet).');
       }
       if (interaction.options.getSubcommand() === 'sync') {

@@ -36,27 +36,29 @@ async function givePlate(guildId, userId, item) {
   await query('INSERT INTO tray (guild_id, user_id, item, made_by, expires_at) VALUES ($1, $2, $3, $4, $5)', [guildId, userId, item, 'airi', expires]);
 }
 
-async function strike(client, { trayId }) {
+// Returns null when it happened, or the reason it didn't (shown by /dev mischief)
+async function strike(client, { trayId, test = false }) {
   const t = (await query('SELECT * FROM tray WHERE id = $1 AND expires_at > now()', [trayId])).rows[0];
-  if (!t) return; // already enjoyed, gifted away or gone cold
+  if (!t) return 'That tray item is gone (enjoyed, gifted or cold).'; // already enjoyed, gifted away or gone cold
   const today = await query('SELECT last_mishap FROM wallets WHERE guild_id = $1 AND user_id = $2 AND last_mishap = CURRENT_DATE', [t.guild_id, t.user_id]);
-  if (today.rowCount) return; // one mishap per person per day is plenty
+  if (today.rowCount && !test) return 'Already had a mishap today.'; // one mishap per person per day is plenty
   const cafe = await getCafe(t.guild_id);
-  if (!cafe.is_open || !cafe.mischief) return;
+  if (!cafe.is_open) return 'The café is closed.';
+  if (!cafe.mischief) return 'Pet mischief is turned off for this café (turn it on in **/start**).';
 
   // Pets of people who were around recently (their own pet included); hungrier pets are more likely
   const pets = (await query(
     `SELECT p.* FROM pets p JOIN wallets w ON w.guild_id = p.guild_id AND w.user_id = p.user_id
-     WHERE p.guild_id = $1 AND (w.earn_day = CURRENT_DATE OR p.user_id = $2)`,
-    [t.guild_id, t.user_id],
-  )).rows;
-  if (!pets.length) return;
+     WHERE p.guild_id = $1 AND ($3 OR w.earn_day = CURRENT_DATE OR p.user_id = $2)`,
+    [t.guild_id, t.user_id, test],
+  )).rows.filter((p) => PETS[p.type]);
+  if (!pets.length) return test ? 'There are no pets in this server yet. Adopt one with **/pet adopt**!' : 'No pets around.';
   const weights = pets.map((p) => 1 + (100 - happinessNow(p)) / 25);
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   const pet = pets.find((_, i) => (r -= weights[i]) <= 0) ?? pets[0];
 
   const gone = await query('DELETE FROM tray WHERE id = $1 RETURNING *', [trayId]);
-  if (!gone.rowCount) return;
+  if (!gone.rowCount) return 'That tray item is gone.';
   await query('UPDATE wallets SET last_mishap = CURRENT_DATE WHERE guild_id = $1 AND user_id = $2', [t.guild_id, t.user_id]);
   await query('UPDATE pets SET mischief = mischief + 1 WHERE guild_id = $1 AND user_id = $2', [pet.guild_id, pet.user_id]);
 
@@ -77,7 +79,7 @@ async function strike(client, { trayId }) {
       content: `-# 🐾 Oh no! **${pet.name}** ${did} of <@${t.user_id}>… it was your own ${pt.kind} 😅${kind ? ' Airi felt sorry and made you a fresh one ☕' : ''}`,
       allowedMentions: { users: [t.user_id] },
     }).catch(() => {});
-    return;
+    return null;
   }
 
   await ch?.send({
@@ -101,6 +103,7 @@ async function strike(client, { trayId }) {
     )],
   }).catch(() => {});
   await scheduler.schedule('mishap.expire', until, { id: m.rows[0].id });
+  return null;
 }
 
 // Nobody paid: maybe Airi steps in
