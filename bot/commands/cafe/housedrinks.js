@@ -111,20 +111,21 @@ module.exports = {
       if (!isStaff(interaction)) return interaction.reply({ content: '🎨 Only staff with **Manage Server** can design house drinks.', flags: MessageFlags.Ephemeral });
       const gid = interaction.guildId;
       const uid = interaction.user.id;
+      // Answer Discord right away (pictures and the database can take a moment); the name form must open first, so not for "info"
+      if (action !== 'info') await interaction.deferUpdate();
 
       if (action === 'new') {
         const cafe = await getCafe(gid);
         if (house.listFor(gid).length >= levels.perks(cafe.level).customDrinks) {
-          return interaction.update(await listView(gid, '🔒 All your house drink slots are used. Remove one, or grow the café to unlock more.'));
+          return interaction.editReply(await listView(gid, '🔒 All your house drink slots are used. Remove one, or grow the café to unlock more.'));
         }
-        await interaction.deferUpdate();
         return interaction.editReply(await builderView(await newDraft(gid, uid)));
       }
 
       if (action === 'pick') {
         const drink = house.listFor(gid).find((d) => String(d.dbId) === interaction.values[0]);
-        if (!drink) return interaction.update(await listView(gid));
-        return interaction.update({
+        if (!drink) return interaction.editReply(await listView(gid));
+        return interaction.editReply({
           content: `${drink.emoji} **${drink.name}** · \`${drink.price}\` credits\n-# ${describe(drink.recipe).text}`,
           embeds: [], files: [], attachments: [],
           components: [new ActionRowBuilder().addComponents(
@@ -136,17 +137,16 @@ module.exports = {
         });
       }
 
-      if (action === 'list') return interaction.update(await listView(gid));
+      if (action === 'list') return interaction.editReply(await listView(gid));
 
       if (action === 'edit') {
         const drink = house.listFor(gid).find((d) => d.dbId === Number(id));
-        if (!drink) return interaction.update(await listView(gid));
-        await interaction.deferUpdate();
+        if (!drink) return interaction.editReply(await listView(gid));
         return interaction.editReply(await builderView(await newDraft(gid, uid, drink)));
       }
 
       if (action === 'del') {
-        return interaction.update({
+        return interaction.editReply({
           content: '🗑️ Remove this drink from the menu? Orders already on the way are still served.',
           components: [new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId(`hd:delok:${id}`).setLabel('Yes, remove it').setStyle(ButtonStyle.Danger),
@@ -160,23 +160,22 @@ module.exports = {
           'UPDATE custom_drinks SET deleted_at = now(), deleted_by = $3 WHERE id = $1 AND guild_id = $2 AND deleted_at IS NULL RETURNING *',
           [Number(id), gid, uid]);
         if (r.rowCount) house.remember(r.rows[0]);
-        return interaction.update(await listView(gid, r.rowCount ? `🗑️ **${r.rows[0].name}** is off the menu.` : ''));
+        return interaction.editReply(await listView(gid, r.rowCount ? `🗑️ **${r.rows[0].name}** is off the menu.` : ''));
       }
 
       // everything below works on a draft
       const d = await getDraft(id, uid);
-      if (!d) return interaction.update(await listView(gid, '⌛ That draft is gone. Start again with **Design a new drink**.'));
+      if (!d && action === 'info') return interaction.reply({ content: '⌛ That draft is gone. Open **/house-drinks** again.', flags: MessageFlags.Ephemeral });
+      if (!d) return interaction.editReply(await listView(gid, '⌛ That draft is gone. Start again with **Design a new drink**.'));
 
       if (action === 'set') {
         const v = interaction.values[0];
         const recipe = clean({ ...d.recipe, [arg]: v === 'none' ? null : v });
-        await interaction.deferUpdate();
         const r = await query('UPDATE drink_drafts SET recipe = $2 WHERE id = $1 RETURNING *', [d.id, JSON.stringify(recipe)]);
         return interaction.editReply(await builderView(r.rows[0]));
       }
 
       if (action === 'page') {
-        await interaction.deferUpdate();
         const r = await query('UPDATE drink_drafts SET page = $2 WHERE id = $1 RETURNING *', [d.id, Number(arg) === 2 ? 2 : 1]);
         return interaction.editReply(await builderView(r.rows[0]));
       }
@@ -196,7 +195,6 @@ module.exports = {
         const name = interaction.fields.getTextInputValue('name').replace(/\s+/g, ' ').trim();
         const em = interaction.fields.getTextInputValue('emoji').trim();
         const price = Number(interaction.fields.getTextInputValue('price'));
-        await interaction.deferUpdate();
         let note = '';
         const patch = { name: d.name, emoji: d.emoji, price: d.price };
         if (!name || isBad(name)) note = "⚠️ That name can't go on the menu. Try another one.";
@@ -212,12 +210,11 @@ module.exports = {
 
       if (action === 'cancel') {
         await query('DELETE FROM drink_drafts WHERE id = $1', [d.id]);
-        return interaction.update(await listView(gid));
+        return interaction.editReply(await listView(gid));
       }
 
       if (action === 'save') {
-        if (!d.name) return interaction.update(await builderView(d, '✏️ Give it a name first with **Name and price**.'));
-        await interaction.deferUpdate();
+        if (!d.name) return interaction.editReply(await builderView(d, '✏️ Give it a name first with **Name and price**.'));
         const cafe = await getCafe(gid);
         const recipe = JSON.stringify(clean(d.recipe));
         let row;

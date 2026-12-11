@@ -78,12 +78,14 @@ module.exports = {
       }
       if (action === 'decor' || action === 'buy') {
         const { DECOR, ORDER } = require('../../lib/decor');
+        if (action === 'decor') await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const gid = interaction.guildId;
         let note = '';
         if (action === 'buy') {
           if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
             return interaction.reply({ content: '🪴 Only staff with **Manage Server** can spend the till.', flags: MessageFlags.Ephemeral });
           }
+          await interaction.deferUpdate(); // buying talks to the database and the café channel: answer Discord first
           const id = interaction.values[0];
           const d = DECOR[id];
           const r = await query(
@@ -110,8 +112,8 @@ module.exports = {
             .addOptions(left.map((id) => ({ label: `${DECOR[id].name} · ${DECOR[id].price}`, value: id, emoji: DECOR[id].emoji }))))] : [],
           flags: MessageFlags.Ephemeral,
         };
-        if (action === 'buy') return interaction.update({ embeds: payload.embeds, components: payload.components });
-        return interaction.reply(payload);
+        if (action === 'buy') return interaction.editReply({ embeds: payload.embeds, components: payload.components });
+        return interaction.editReply({ embeds: payload.embeds, components: payload.components });
       }
       if (action !== 'party') return;
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
