@@ -1,46 +1,61 @@
 // /table: sit at one of the café's tables. Sharing a table with someone gives +10% XP while you chat.
 const { SlashCommandBuilder, MessageFlags, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, Events } = require('discord.js');
 const { query } = require('../../db');
+const { Routes } = require('discord.js');
 const { getCafe, closedText } = require('../../lib/cafe');
 
-const TABLES = [
-  { name: 'Window seat', emoji: '🪟', vibe: 'watching the snow fall' },
-  { name: 'Fireplace corner', emoji: '🔥', vibe: 'warming their hands by the fire' },
-  { name: 'Big wooden table', emoji: '🪵', vibe: 'sharing stories over warm drinks' },
-  { name: 'Cozy booth', emoji: '🛋️', vibe: 'whispering and giggling in the booth' },
-  { name: 'Counter stools', emoji: '🪑', vibe: 'chatting with the baristas' },
-  { name: 'Bookshelf nook', emoji: '📚', vibe: 'reading quietly side by side' },
-];
-const STAY_H = 2;
+// Opens the café Activity (Discord asks to pick or join a voice channel if needed)
+async function launchActivity(interaction) {
+  try {
+    await interaction.client.rest.post(Routes.interactionCallback(interaction.id, interaction.token), { body: { type: 12 } });
+  } catch (err) {
+    console.warn('[table] launch activity:', err.message);
+    await interaction.reply({ content: "🏠 The café can't open here yet. Activities may not be turned on for this app.", flags: MessageFlags.Ephemeral }).catch(() => {});
+  }
+}
 
-async function seats(guildId) {
-  const r = await query(
-    `SELECT user_id, table_no FROM table_seats WHERE guild_id = $1 AND sat_at > now() - make_interval(hours => $2) ORDER BY sat_at`,
-    [guildId, STAY_H]);
-  const by = TABLES.map(() => []);
-  for (const s of r.rows) by[s.table_no]?.push(s.user_id);
+const seats = require('../../lib/seats');
+
+async function byArea(guildId) {
+  const by = seats.AREAS.map(() => []);
+  for (const r of await seats.taken(guildId)) by[seats.AREA_OF[r.seat]]?.push(r.user_id);
   return by;
 }
 
 async function view(guildId, userId, note = '') {
-  const by = await seats(guildId);
+  const by = await byArea(guildId);
   const mine = by.findIndex((list) => list.includes(userId));
-  const lines = TABLES.map((t, i) => `${t.emoji} **${t.name}** ${by[i].length ? `· ${by[i].map((u) => `<@${u}>`).join(' ')}` : '· *free*'}`);
+  const busy = seats.AREAS.map((a, i) => ({ a, i, n: by[i].length })).filter((x) => x.n);
+  const lines = busy.length
+    ? busy.map(({ a, i }) => `${a.emoji} **${a.name}** · ${by[i].map((u) => `<@${u}>`).join(' ')}`)
+    : ['*Every seat is free. Be the first to sit down!*'];
   return {
     content: [
       '## 🪑 Tables',
       ...lines,
       '',
-      mine >= 0 ? `-# You're at the **${TABLES[mine].name}**${by[mine].length > 1 ? ' · +10% XP while you chat together ✨' : '. Invite someone to join you for +10% XP!'}` : '-# Sit with someone for **+10% XP** while you chat. Seats last 2 hours.',
+      mine >= 0 ? `-# You're at **${seats.AREAS[mine].name}**${by[mine].length > 1 ? ' · +10% XP while you chat together ✨' : '. Invite someone to join you for +10% XP!'}` : '-# Sit with someone for **+10% XP** while you chat. Seats last 2 hours.',
+      '-# Press **Open the café** to see everyone in the café and pick your exact seat.',
       note ? `-# ${note}` : '',
     ].filter(Boolean).join('\n'),
     components: [
       new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('table:sit').setPlaceholder('Sit at…')
-        .addOptions(TABLES.map((t, i) => ({ label: t.name, value: String(i), emoji: t.emoji, description: `${by[i].length} sitting`, default: i === mine })))),
-      new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('table:leave').setLabel('Get up').setEmoji('🚶').setStyle(ButtonStyle.Secondary).setDisabled(mine < 0)),
+        .addOptions(seats.AREAS.map((a, i) => ({ label: a.name, value: String(i), emoji: a.emoji, description: `${by[i].length}/${seats.SEATS_IN[i].length} seats taken`, default: i === mine })))),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('table:open').setLabel('Open the café').setEmoji('🏠').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('table:leave').setLabel('Get up').setEmoji('🚶').setStyle(ButtonStyle.Secondary).setDisabled(mine < 0),
+      ),
     ],
     allowedMentions: { parse: [] },
   };
+}
+
+// Says hi in the café channel when you join someone
+async function joined(client, guildId, userId, res) {
+  if (!res.ok || !res.others.length) return;
+  const cafe = await getCafe(guildId);
+  const ch = cafe.channel_id ? await client.channels.fetch(cafe.channel_id).catch(() => null) : null;
+  await ch?.send({ content: `-# ${res.area.emoji} <@${userId}> joined ${res.others.map((u) => `<@${u}>`).join(' and ')} at ${res.area.name.toLowerCase()}`, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
 // Now and then Airi mentions a busy table (no pings)
@@ -48,27 +63,19 @@ async function ambient(client) {
   const r = await query(
     `SELECT s.guild_id, s.table_no, array_agg(s.user_id) AS users, c.channel_id FROM table_seats s
      JOIN cafes c ON c.guild_id = s.guild_id AND c.is_open AND c.channel_id IS NOT NULL
-     WHERE s.sat_at > now() - interval '1 hour' GROUP BY s.guild_id, s.table_no, c.channel_id HAVING count(*) >= 2`);
+     WHERE s.seat IS NOT NULL AND s.sat_at > now() - interval '1 hour' GROUP BY s.guild_id, s.table_no, c.channel_id HAVING count(*) >= 2`);
   for (const t of r.rows) {
     if (Math.random() > 0.25) continue;
     const ch = await client.channels.fetch(t.channel_id).catch(() => null);
-    const T = TABLES[t.table_no];
-    await ch?.send({ content: `-# ${T.emoji} At the ${T.name.toLowerCase()}, ${t.users.map((u) => `<@${u}>`).join(' and ')} are ${T.vibe}`, allowedMentions: { parse: [] } }).catch(() => {});
+    const T = seats.AREAS[t.table_no];
+    if (!T) continue;
+    await ch?.send({ content: `-# ${T.emoji} At ${T.name.toLowerCase()}, ${t.users.map((u) => `<@${u}>`).join(' and ')} are ${T.vibe}`, allowedMentions: { parse: [] } }).catch(() => {});
   }
 }
 
 module.exports = {
-  TABLES,
-  seatTogether: async (guildId, users) => { // used by coffee dates
-    const by = await seats(guildId);
-    const free = by.findIndex((l) => l.length === 0);
-    const n = free >= 0 ? free : 2;
-    for (const u of users) {
-      await query(`INSERT INTO table_seats (guild_id, user_id, table_no) VALUES ($1, $2, $3)
-        ON CONFLICT (guild_id, user_id) DO UPDATE SET table_no = $3, sat_at = now()`, [guildId, u, n]);
-    }
-    return TABLES[n];
-  },
+  view, joined,
+  seatTogether: seats.seatTogether, // used by coffee dates
   data: new SlashCommandBuilder()
     .setName('table')
     .setDescription('Sit at a table in the café; sitting together gives bonus XP 🪑')
@@ -83,24 +90,18 @@ module.exports = {
 
   components: {
     table: async (interaction, [action]) => {
+      if (action === 'open') return launchActivity(interaction);
       await interaction.deferUpdate();
       const gid = interaction.guildId;
       const uid = interaction.user.id;
       if (action === 'leave') {
-        await query('DELETE FROM table_seats WHERE guild_id = $1 AND user_id = $2', [gid, uid]);
+        await seats.leave(gid, uid);
         return interaction.editReply(await view(gid, uid, 'You got up and stretched 🚶'));
       }
-      const n = Number(interaction.values[0]);
-      if (!TABLES[n]) return;
-      await query(`INSERT INTO table_seats (guild_id, user_id, table_no) VALUES ($1, $2, $3)
-        ON CONFLICT (guild_id, user_id) DO UPDATE SET table_no = $3, sat_at = now()`, [gid, uid, n]);
-      const cafe = await getCafe(gid);
-      const others = (await seats(gid))[n].filter((u) => u !== uid);
-      if (others.length && cafe.channel_id) {
-        const ch = await interaction.client.channels.fetch(cafe.channel_id).catch(() => null);
-        await ch?.send({ content: `-# ${TABLES[n].emoji} <@${uid}> joined ${others.map((u) => `<@${u}>`).join(' and ')} at the ${TABLES[n].name.toLowerCase()}`, allowedMentions: { parse: [] } }).catch(() => {});
-      }
-      return interaction.editReply(await view(gid, uid, `You sat down at the **${TABLES[n].name}**.`));
+      const res = await seats.sit(gid, uid, { area: Number(interaction.values[0]) });
+      if (!res.ok) return interaction.editReply(await view(gid, uid, res.why));
+      await joined(interaction.client, gid, uid, res);
+      return interaction.editReply(await view(gid, uid, `You sat down at **${res.area.name}**.`));
     },
   },
 

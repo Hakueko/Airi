@@ -25,3 +25,10 @@ bot/
   lib/            scheduler (timed jobs), ui helpers, time helpers
   commands/       one file per slash command, grouped by category
 ```
+
+## Café Activity (voice channel)
+`activity/` is the page that opens inside a voice channel (Discord Activity): the Cozy Corner café with live seats.
+`bot/web.js` serves it and its small API on the same Render web service as the bot.
+- Build: `npm install && npm run build` (bundles `activity/src` into `activity/dist/app.js`)
+- Needs `DISCORD_CLIENT_SECRET` in Render → Environment (OAuth2 secret of the app), never in the repo.
+- Developer Portal → Activities: URL mapping `/` → the Render web service address, then enable Activities.

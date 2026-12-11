@@ -55,7 +55,7 @@ module.exports = {
          RETURNING streak, ((SELECT last_day FROM before) IS DISTINCT FROM CURRENT_DATE) AS first_today`,
         [gid, a, b]);
       const d = r.rows[0];
-      const table = await require('./table').seatTogether(gid, [from, to]);
+      const table = await require('../../lib/seats').seatTogether(gid, [from, to]);
       const paid = d.first_today ? reward(d.streak) : 0;
       if (paid) {
         for (const u of [from, to]) {

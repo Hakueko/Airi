@@ -1,0 +1,22 @@
+@font-face { font-family: Chalk; src: url(assets/chalk.ttf); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #22170f; color: #f3e6d3; font-family: Chalk, system-ui, sans-serif; overflow: hidden; }
+#top { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; z-index: 10; pointer-events: none; }
+#name { font-size: 22px; } #tagline { font-size: 13px; color: #c7b299; } #count { font-size: 14px; color: #c7b299; }
+#wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+#stage { position: relative; width: 516px; height: 358px; transform-origin: center center; image-rendering: pixelated; }
+#room { position: absolute; left: 0; top: 0; width: 516px; height: 358px; image-rendering: pixelated; }
+#layer { position: absolute; inset: 0; }
+.spr { position: absolute; background-image: url(assets/sheet.png); background-repeat: no-repeat; image-rendering: pixelated; }
+.seat { cursor: pointer; }
+.seat.free:hover { filter: brightness(1.35) drop-shadow(0 0 1px #f6d58a); }
+.badge { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.dot { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #2b1d16; font-size: 6px; line-height: 7px; text-align: center; color: #2e2019; }
+.badge.me .dot { width: 12px; height: 12px; border: 1px solid #e6b450; font-size: 8px; line-height: 10px; }
+.label { font-size: 5px; background: rgba(43, 29, 22, .9); color: #f6d58a; padding: 0 2px; margin-top: 1px; white-space: nowrap; }
+#bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: #3d291f; border: 3px solid #c7b299; padding: 8px 14px; z-index: 10; max-width: 92vw; }
+#me { font-size: 15px; }
+button { font-family: inherit; font-size: 14px; background: #c7b299; color: #2e2019; border: 3px solid #2e2019; box-shadow: 3px 3px 0 #2e2019; padding: 6px 12px; cursor: pointer; }
+button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #2e2019; }
+#tip { position: absolute; z-index: 20; background: #2e2019; color: #f3e6d3; border: 2px solid #c7b299; padding: 3px 8px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+#toast { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); background: #2e2019; border: 3px solid #e6b450; padding: 8px 14px; font-size: 15px; z-index: 30; }

@@ -87,6 +87,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
 process.on('unhandledRejection', (err) => console.error('[unhandled]', err));
 
 (async () => {
+  // On a Render web service the café Activity page is served here; it also tells Render this copy is up
+  const web = require('./web');
+  web.setClient(client);
+  web.start();
   await db.migrate();
   // Each command file can add its own listeners and timed jobs (after the tables exist)
   for (const mod of modules) await mod.setup?.(client);
