@@ -4,8 +4,7 @@ const {
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { file } = require('../../lib/assets');
-// House drinks (ids like c12) have a picture drawn by the bot; the menu has files
-const itemFile = (id) => (/^c\d+$/.test(id) ? require('../../lib/housedrinks').bannerFile(id) : file(require('../../lib/cafe').itemBanner(id)));
+
 const itemImg = (id) => `attachment://${id}.png`;
 const { stamp } = require('../../lib/time');
 const scheduler = require('../../lib/scheduler');
@@ -210,7 +209,7 @@ async function serve(client, orderId, quality, baristaId = null) {
         ch && o.message_id ? `\n-# https://discord.com/channels/${o.guild_id}/${o.channel_id}/${o.message_id}` : '',
       ].join('\n'))
       .setImage(itemImg(o.item))],
-    files: [itemFile(o.item)],
+    files: [await require('../../lib/decor').itemPicture(o.guild_id, o.item, guestId)],
   }).catch(() => {}); // DMs closed: the channel ping is enough
   return { o, wage };
 }
@@ -326,7 +325,7 @@ module.exports = {
     const msg = await ch.send({
       content: cafe.barista_role ? `<@&${cafe.barista_role}> new order!` : undefined,
       embeds: [ticket(o, cafe, status)],
-      files: [itemFile(o.item)],
+      files: [await require('../../lib/decor').itemPicture(gid, o.item, o.for_user ?? uid)],
       components: ticketButtons(o),
       allowedMentions: { roles: cafe.barista_role ? [cafe.barista_role] : [] },
     });

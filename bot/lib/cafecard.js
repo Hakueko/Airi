@@ -3,8 +3,9 @@ const { boardCard, seasonal, clean } = require('./boardcard');
 
 /** @param {object} o { name, tagline, level, xp, need, served, till, best, barista, nextLevel, nextText } */
 function cafeCard(o) {
-  return boardCard(seasonal('cards', 'cafe.png'), (b) => {
+  return boardCard(seasonal('cards', 'cafe.png'), async (b) => {
     const { LEFT: L, C } = b;
+    await require('./decor').drawDecor(b, o.decor ?? [], 'tall');
     const R = L + 80; // second column
     b.text(L, 32, clean(o.tagline || 'a cozy little café', 34), 9, C.warm, 150);
     b.text(L, 50, clean(o.name || 'The café', 22), 19, C.chalk, 150);

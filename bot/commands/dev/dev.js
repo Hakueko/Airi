@@ -22,6 +22,7 @@ if (!process.env.DEV_GUILD_ID) {
       .addSubcommand((s) => s.setName('critic').setDescription('Your next order has the food critic watching'))
       .addSubcommand((s) => s.setName('stamps').setDescription('Set your loyalty stamps (to test a full card)')
         .addIntegerOption((o) => o.setName('count').setDescription('0 to 9').setRequired(true).setMinValue(0).setMaxValue(9)))
+      .addSubcommand((s) => s.setName('regular').setDescription('Pretend you have 25 served orders here (to unlock your mug)'))
       .addSubcommand((s) => s.setName('reset-daily').setDescription('Make /daily ready again (keeps your streak)'))
       .addSubcommand((s) => s.setName('mischief').setDescription('A pet visits your newest tray item right now'))
       .addSubcommand((s) => s.setName('sync').setDescription('Send the commands again to every server Airi Dev is in'))
@@ -64,6 +65,12 @@ if (!process.env.DEV_GUILD_ID) {
       if (interaction.options.getSubcommand() === 'stamps') {
         await query('UPDATE wallets SET stamps = $3 WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id, interaction.options.getInteger('count')]);
         return interaction.reply({ content: `🎟️ Your card has **${interaction.options.getInteger('count')}** stamps now.`, flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'regular') {
+        await query(
+          `INSERT INTO orders (guild_id, user_id, item, price, status, served_at, quality)
+           SELECT $1, $2, 'ChaiTeaLatte', 0, 'served', now(), 'airi' FROM generate_series(1, 25)`, [interaction.guildId, interaction.user.id]);
+        return interaction.reply({ content: '🪑 Added 25 served orders for you. Try **/mug**!', flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'credits') {
         const n = interaction.options.getInteger('amount');

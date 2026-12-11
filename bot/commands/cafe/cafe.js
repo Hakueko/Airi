@@ -1,5 +1,5 @@
 const {
-  SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits,
+  SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits, StringSelectMenuBuilder,
 } = require('discord.js');
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
@@ -28,10 +28,12 @@ async function view(guild, cafe) {
     best: best ? ITEM[best.item]?.name ?? best.item : null, barista,
     nextLevel: nx?.level, nextText: nx ? plain(nx.text).toLowerCase() : null,
     week: await require('../../lib/weekly').progress(gid).catch(() => null),
+    decor: cafe.decor ?? [],
   });
   const buttons = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('cafe:party').setLabel(`Café party · ${p.partyCost}`).setEmoji('🎉').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('cafe:unlocks').setLabel('Unlocks').setEmoji('🔓').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('cafe:decor').setLabel('Decorate').setEmoji('🪴').setStyle(ButtonStyle.Secondary),
   );
   // Just the picture and the buttons (no embed)
   if (pic) return { content: '', embeds: [], files: [pic], components: [buttons], allowedMentions: { parse: [] } };
@@ -73,6 +75,43 @@ module.exports = {
           embeds: [card(colors.dark).setTitle(`🔓 ${cafe.name} · level ${cafe.level}`).setDescription(text)],
           flags: MessageFlags.Ephemeral,
         });
+      }
+      if (action === 'decor' || action === 'buy') {
+        const { DECOR, ORDER } = require('../../lib/decor');
+        const gid = interaction.guildId;
+        let note = '';
+        if (action === 'buy') {
+          if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+            return interaction.reply({ content: '🪴 Only staff with **Manage Server** can spend the till.', flags: MessageFlags.Ephemeral });
+          }
+          const id = interaction.values[0];
+          const d = DECOR[id];
+          const r = await query(
+            'UPDATE cafes SET till = till - $2, decor = array_append(decor, $3) WHERE guild_id = $1 AND till >= $2 AND NOT ($3 = ANY(decor)) RETURNING till',
+            [gid, d.price, id]);
+          if (r.rowCount) {
+            note = `✅ ${d.emoji} **${d.name}** is up! It shows in every order picture and on **/cafe**.`;
+            const c = await getCafe(gid);
+            const ch = await interaction.client.channels.fetch(c.channel_id).catch(() => null);
+            await ch?.send({ content: `-# ${d.emoji} The café just got a new **${d.name.toLowerCase()}**, paid from the till. Cozier already!` }).catch(() => {});
+          } else {
+            note = `${emoji.coins} The till needs \`${d.price}\` credits for that.`;
+          }
+        }
+        const cafe = await getCafe(gid);
+        const owned = cafe.decor ?? [];
+        const lines = ORDER.map((id) => `${DECOR[id].emoji} ${owned.includes(id) ? `~~${DECOR[id].name}~~ ✅` : `**${DECOR[id].name}** · \`${DECOR[id].price}\``}`);
+        const left = ORDER.filter((id) => !owned.includes(id));
+        const payload = {
+          embeds: [card(colors.dark).setTitle('🪴 Decorate the café')
+            .setDescription([`Paid from the till (${emoji.coins} \`${cafe.till}\` now). Decorations show in every order picture.`, '', ...lines, note ? `\n${note}` : ''].join('\n'))],
+          components: left.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('cafe:buy')
+            .setPlaceholder('Buy a decoration…')
+            .addOptions(left.map((id) => ({ label: `${DECOR[id].name} · ${DECOR[id].price}`, value: id, emoji: DECOR[id].emoji }))))] : [],
+          flags: MessageFlags.Ephemeral,
+        };
+        if (action === 'buy') return interaction.update({ embeds: payload.embeds, components: payload.components });
+        return interaction.reply(payload);
       }
       if (action !== 'party') return;
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {

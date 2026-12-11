@@ -62,4 +62,6 @@ function bannerFile(id) {
   const f = file('drinks/bg.png'); f.setName(`${id}.png`); return f;
 }
 
-module.exports = { loadAll, remember, listFor, bannerFile, toItem };
+const bannerBuffer = (id) => pictures.get(id)?.buffer ?? null;
+
+module.exports = { loadAll, remember, listFor, bannerFile, bannerBuffer, toItem };

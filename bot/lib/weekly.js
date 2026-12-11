@@ -55,8 +55,13 @@ async function onServe(guildId, channel) {
        ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [guildId, u, REWARD]);
     await badges.award(guildId, u, 'team');
   }
+  // and the café gets a decoration it doesn't have yet, as a thank-you
+  const { DECOR, ORDER } = require('./decor');
+  const have = (await query('SELECT decor FROM cafes WHERE guild_id = $1', [guildId])).rows[0]?.decor ?? [];
+  const gift = ORDER.find((id) => !have.includes(id));
+  if (gift) await query('UPDATE cafes SET decor = array_append(decor, $2) WHERE guild_id = $1 AND NOT ($2 = ANY(decor))', [guildId, gift]);
   await channel?.send({
-    content: `🎯 **Weekly goal reached!** ${p.goal} cups served this week. Thank you, everyone! The **${people.length}** guests and baristas who helped get **${REWARD}** credits and the 🎯 Team player badge.`,
+    content: `🎯 **Weekly goal reached!**${gift ? ` A regular left a gift: ${DECOR[gift].emoji} a **${DECOR[gift].name.toLowerCase()}** for the café!` : ''} ${p.goal} cups served this week. Thank you, everyone! The **${people.length}** guests and baristas who helped get **${REWARD}** credits and the 🎯 Team player badge.`,
     allowedMentions: { parse: [] },
   }).catch(() => {});
 }
