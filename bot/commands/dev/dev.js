@@ -18,6 +18,10 @@ if (!process.env.DEV_GUILD_ID) {
         .addIntegerOption((o) => o.setName('till').setDescription('Credits to add to the till')))
       .addSubcommand((s) => s.setName('drink-remove').setDescription('Take a house drink off a menu (any server), e.g. after a report')
         .addIntegerOption((o) => o.setName('id').setDescription('House drink number (c12 → 12)').setRequired(true)))
+      .addSubcommand((s) => s.setName('guest').setDescription('A visiting guest walks into the café right now'))
+      .addSubcommand((s) => s.setName('critic').setDescription('Your next order has the food critic watching'))
+      .addSubcommand((s) => s.setName('stamps').setDescription('Set your loyalty stamps (to test a full card)')
+        .addIntegerOption((o) => o.setName('count').setDescription('0 to 9').setRequired(true).setMinValue(0).setMaxValue(9)))
       .addSubcommand((s) => s.setName('reset-daily').setDescription('Make /daily ready again (keeps your streak)'))
       .addSubcommand((s) => s.setName('mischief').setDescription('A pet visits your newest tray item right now'))
       .addSubcommand((s) => s.setName('sync').setDescription('Send the commands again to every server Airi Dev is in'))
@@ -46,6 +50,20 @@ if (!process.env.DEV_GUILD_ID) {
           [interaction.options.getInteger('id'), interaction.user.id]);
         if (r.rowCount) require('../../lib/housedrinks').remember(r.rows[0]);
         return interaction.reply({ content: r.rowCount ? `🗑️ Removed **${r.rows[0].name}** (server ${r.rows[0].guild_id}, made by ${r.rows[0].created_by}).` : 'No house drink with that number.', flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'guest') {
+        const { getCafe } = require('../../lib/cafe');
+        await require('../cafe/guests').visit(interaction.client, await getCafe(interaction.guildId));
+        return interaction.reply({ content: '🧳 A guest just walked into the café channel.', flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'critic') {
+        await query("UPDATE orders SET critic = true WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing')", [interaction.guildId, interaction.user.id]);
+        require('../../lib/devflags').critic.add(`${interaction.guildId}:${interaction.user.id}`);
+        return interaction.reply({ content: '🧐 The critic will watch your next order (or the one you have open now).', flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'stamps') {
+        await query('UPDATE wallets SET stamps = $3 WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id, interaction.options.getInteger('count')]);
+        return interaction.reply({ content: `🎟️ Your card has **${interaction.options.getInteger('count')}** stamps now.`, flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'credits') {
         const n = interaction.options.getInteger('amount');

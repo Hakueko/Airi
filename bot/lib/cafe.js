@@ -21,6 +21,17 @@ const ITEMS = [
   { id: 'AlmondCroissant', name: 'Almond Croissant', price: 15, type: 'sweet', emoji: '🥐' },
   { id: 'LemonPoppyseedLoaf', name: 'Lemon Poppyseed Loaf', price: 10, type: 'sweet', emoji: '🍋' },
 ];
+// What each item is like (guest requests ask for these)
+const TAGS = {
+  CoconutMilkLatte: ['hot', 'coffee', 'creamy', 'milky'], RaspberryWhiteMocha: ['hot', 'coffee', 'fruity', 'chocolate', 'creamy'],
+  CaramelMacchiato: ['hot', 'coffee', 'caramel', 'creamy'], ChaiTeaLatte: ['hot', 'tea', 'cinnamon', 'spiced', 'milky'],
+  ColdBrewCoffee: ['cold', 'coffee', 'strong'], HazelnutMocha: ['hot', 'coffee', 'chocolate', 'nutty'], MatchaLatte: ['hot', 'tea', 'green', 'milky'],
+  SpicedHotChocolate: ['hot', 'chocolate', 'spiced', 'cinnamon', 'creamy'], VanillaBeanFrappuccino: ['cold', 'creamy', 'vanilla'],
+  BlueberryMuffins: ['baked', 'fruity'], AppleTurnovers: ['baked', 'fruity', 'warm'], ChocolateBrownie: ['baked', 'chocolate'],
+  Scones: ['baked', 'warm'], ChocolateChipCookies: ['baked', 'chocolate'], CheeseDanish: ['baked', 'creamy'],
+  CinnamonRolls: ['baked', 'cinnamon', 'warm', 'spiced'], AlmondCroissant: ['baked', 'nutty'], LemonPoppyseedLoaf: ['baked', 'fruity', 'citrus'],
+};
+for (const it of ITEMS) it.tags = TAGS[it.id] ?? [];
 const BASE_ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
 // House drinks (custom drinks a café designed, ids like "c12"). Filled by lib/housedrinks.js.

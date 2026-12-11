@@ -38,9 +38,9 @@ function nextUnlock(level = 1) {
 }
 
 // Adds XP after an order; returns { level, up: [levels reached] }
-async function gain(guildId, amount) {
+async function gain(guildId, amount, { served = true } = {}) {
   const r = await query(
-    'UPDATE cafes SET xp = xp + $2, served = served + 1 WHERE guild_id = $1 RETURNING xp, level', [guildId, amount]);
+    `UPDATE cafes SET xp = xp + $2, served = served + ${served ? 1 : 0} WHERE guild_id = $1 RETURNING xp, level`, [guildId, amount]);
   if (!r.rowCount) return { level: 1, up: [] };
   let { xp, level } = r.rows[0];
   const start = level;

@@ -19,11 +19,14 @@ function cafeCard(o) {
     b.text(L, 132, o.best ? clean(o.best, 22) : 'first cup soon…', 10, o.best ? C.chalk : C.dim, 74);
     b.text(R, 119, 'barista of the week', 8, C.warm, 75);
     b.text(R, 132, o.barista ? clean(o.barista) : 'not yet!', 10, o.barista ? C.chalk : C.dim, 74);
-    if (o.nextLevel) {
+    if (o.week) {
+      b.text(L, 150, o.week.done ? 'weekly goal · reached! 🎉' : 'weekly goal', 8, C.warm, 150);
+      b.icon(L, 158, 'cup', 'rgb(240, 196, 90)');
+      b.bar(L + 12, 158, 82, 8, o.week.n / o.week.goal, o.week.done ? C.green : C.gold);
+      b.text(L + 99, 162, `${Math.min(o.week.n, o.week.goal)}/${o.week.goal} cups`, 8, C.warm, 52);
+    } else if (o.nextLevel) {
       b.text(L, 150, `next unlock · level ${o.nextLevel}`, 8, C.warm, 150);
       b.text(L, 162, o.nextText, 9, C.chalk, 150);
-    } else {
-      b.text(L, 156, 'every unlock is yours!', 10, C.chalk, 150);
     }
   }, 'cafe.png');
 }

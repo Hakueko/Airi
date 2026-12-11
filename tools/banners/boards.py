@@ -152,6 +152,43 @@ def register_layer(W, H):
 
 
 
+def loyalty_bg(sky='night', seed=13):
+    """/loyalty: an ink pad, a rubber stamp and a little pile of stamp cards."""
+    rnd = random.Random(seed)
+    im = board_scene(sky, seed, beans=True)
+    shadow(im, [260, TOP - 24, 940, TOP + 26])
+    d = ImageDraw.Draw(im)
+    # pile of cards
+    for k, (dx, a) in enumerate(((0, -6), (20, 4), (-10, -2))):
+        card = Image.new('RGBA', (300, 170), (0, 0, 0, 0)); cd = ImageDraw.Draw(card)
+        cd.rounded_rectangle([0, 0, 299, 169], radius=14, fill=(246, 236, 214, 255), outline=(200, 180, 150, 255), width=4)
+        cd.rounded_rectangle([14, 14, 286, 44], radius=8, fill=(167, 138, 115, 255))
+        for i in range(5):
+            for j in range(2):
+                x, y = 40 + i * 54, 80 + j * 50
+                cd.ellipse([x - 18, y - 18, x + 18, y + 18], outline=(190, 160, 130, 255), width=4)
+                if k == 2 and i + j * 5 < 6: cd.ellipse([x - 14, y - 14, x + 14, y + 14], fill=(196, 86, 80, 255))
+        card = card.rotate(a, expand=True, resample=Image.BICUBIC)
+        sq = Image.new('RGBA', (card.width, card.height // 2 + 20), (0, 0, 0, 0))
+        flat = card.resize((card.width, int(card.height * 0.45)), Image.BICUBIC)
+        im.alpha_composite(flat, (300 + dx, TOP - flat.height + 6 - k * 6))
+    d = ImageDraw.Draw(im)
+    # ink pad
+    d.rounded_rectangle([700, TOP - 44, 900, TOP + 4], radius=10, fill=(60, 50, 50, 255))
+    d.rounded_rectangle([712, TOP - 52, 888, TOP - 26], radius=8, fill=(176, 60, 64, 255))
+    # rubber stamp standing next to it
+    d.rounded_rectangle([600, TOP - 40, 680, TOP + 2], radius=6, fill=(176, 60, 64, 255))
+    d.rounded_rectangle([596, TOP - 64, 684, TOP - 36], radius=6, fill=(150, 104, 70, 255))
+    d.rounded_rectangle([626, TOP - 150, 654, TOP - 60], radius=10, fill=(180, 130, 86, 255))
+    d.ellipse([608, TOP - 200, 672, TOP - 136], fill=(196, 146, 100, 255)); d.ellipse([620, TOP - 192, 646, TOP - 168], fill=(220, 176, 130, 255))
+    # a cup of coffee
+    d.ellipse([170, TOP - 20, 290, TOP + 6], fill=(240, 236, 228, 255))
+    d.rounded_rectangle([186, TOP - 110, 274, TOP - 8], radius=20, fill=(246, 240, 230, 255))
+    d.ellipse([186, TOP - 122, 274, TOP - 98], fill=(110, 70, 46, 255))
+    d.ellipse([266, TOP - 90, 306, TOP - 40], outline=(246, 240, 230, 255), width=10)
+    return finish_board(im, sky)
+
+
 def tall_light(im, glows, lights_y):
     import numpy as np
     from lib import add_glow
@@ -258,5 +295,6 @@ if __name__ == '__main__':
         d = out if se == 'winter' else f'{out}/{se}'
         os.makedirs(d, exist_ok=True)
         wallet_bg('night' if se == 'winter' else se).save(f'{d}/wallet.png')
+        loyalty_bg('night' if se == 'winter' else se).save(f'{d}/loyalty.png')
         cafe_tall_bg('night' if se == 'winter' else se).save(f'{d}/cafe.png')
         cafe_tall_bg('night' if se == 'winter' else se, hero=settings_layer).save(f'{d}/start.png')

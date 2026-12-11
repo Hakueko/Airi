@@ -7,11 +7,29 @@ const { file } = require('./assets');
 
 const pictures = new Map(); // id -> { season, buffer }
 
+const COLOR_TAGS = {
+  espresso: ['coffee', 'strong'], latte: ['coffee', 'milky'], chocolate: ['chocolate'], matcha: ['tea', 'green'], strawberry: ['fruity', 'milky'],
+  chai: ['tea', 'spiced', 'cinnamon'], caramel: ['caramel'], lavender: ['floral'], mango: ['fruity'], milk: ['milky'], blue: ['tea', 'floral'], berry: ['fruity'],
+};
+const TOP_TAGS = {
+  cocoa: ['chocolate'], chocodrizzle: ['chocolate'], carameldrizzle: ['caramel'], cinnamon: ['cinnamon', 'spiced'], anise: ['spiced'],
+  berries: ['fruity'], marshmallows: ['sweet'], sprinkles: ['sweet'], cookie: ['sweet'], mint: ['fresh'],
+};
+function tagsFor(r) {
+  const t = new Set([describe(r).hot ? 'hot' : 'cold', ...(COLOR_TAGS[r.base] ?? []), ...(COLOR_TAGS[r.layer] ?? []), ...(TOP_TAGS[r.topping] ?? [])]);
+  if (r.foam === 'whipped' || r.foam === 'caramelcream') t.add('creamy').add('whipped');
+  if (r.foam === 'caramelcream') t.add('caramel');
+  if (r.foam) t.add('foamy');
+  if (r.layer) t.add('layered');
+  return [...t];
+}
+
 function toItem(row) {
   const recipe = clean(row.recipe);
   return {
     id: `c${row.id}`, dbId: row.id, guildId: row.guild_id, name: row.name, emoji: row.emoji || '☕', price: row.price,
     type: 'drink', recipe, hot: describe(recipe).hot, deleted: Boolean(row.deleted_at), custom: true,
+    tags: tagsFor(recipe),
   };
 }
 

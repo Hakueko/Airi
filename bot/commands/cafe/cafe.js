@@ -27,6 +27,7 @@ async function view(guild, cafe) {
     name: cafe.name, tagline: cafe.tagline, level: cafe.level, xp: cafe.xp, need, served: cafe.served, till: cafe.till,
     best: best ? ITEM[best.item]?.name ?? best.item : null, barista,
     nextLevel: nx?.level, nextText: nx ? plain(nx.text).toLowerCase() : null,
+    week: await require('../../lib/weekly').progress(gid).catch(() => null),
   });
   const buttons = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('cafe:party').setLabel(`Café party · ${p.partyCost}`).setEmoji('🎉').setStyle(ButtonStyle.Secondary),

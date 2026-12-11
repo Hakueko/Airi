@@ -14,6 +14,11 @@ const BADGES = {
   finder: { emoji: '🔎', name: 'Lost & found', about: 'Returned something Airi found' },
   rush: { emoji: '🔥', name: 'Rush survivor', about: 'Brewed during a rush hour' },
   barista_week: { emoji: '👑', name: 'Barista of the week', about: 'Brewed the most orders in a week' },
+  treat: { emoji: '🎀', name: 'My treat', about: 'Ordered a drink for a friend' },
+  loyal: { emoji: '🎟️', name: 'Loyal guest', about: 'Filled a loyalty card' },
+  host: { emoji: '🧳', name: 'Kind host', about: 'Brought a visiting guest what they asked for' },
+  critic: { emoji: '🧐', name: 'Five stars', about: 'Impressed the food critic' },
+  team: { emoji: '🎯', name: 'Team player', about: 'Helped the café reach its weekly goal' },
 };
 
 // Returns the badge if it's new for them, otherwise null

@@ -32,6 +32,7 @@ const ICONS = {
   coin: ['00111100', '01111110', '11100111', '11011111', '11011111', '11100111', '01111110', '00111100'],
   flame: ['00010000', '00011000', '00111100', '01111100', '01111110', '11101111', '11000111', '01111110'],
   chat: ['01111110', '11111111', '11111111', '11111111', '01111110', '00110000', '01100000'],
+  cup: ['11111100', '11111110', '11111010', '11111110', '11111100', '01111000'],
   note: ['00001111', '00011111', '00011001', '00010001', '00010001', '01110111', '11110111', '01100010'],
 };
 
@@ -96,6 +97,11 @@ async function boardCard(bg, write, name) {
       icon(x, y, name, color) {
         g.fillStyle = color;
         ICONS[name].forEach((r, j) => [...r].forEach((c, i) => { if (c === '1') g.fillRect(x + i, y + j, 1, 1); }));
+      },
+      circle(x, y, r, fill, stroke) {
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+        if (fill) { g.fillStyle = fill; g.fill(); }
+        if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); }
       },
       dots(x, y, w) {
         g.fillStyle = 'rgb(110, 120, 112)';

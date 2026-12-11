@@ -1,0 +1,27 @@
+-- Treat a friend, loyalty stamps, food critics, guest requests and the weekly café goal
+ALTER TABLE orders  ADD COLUMN IF NOT EXISTS for_user TEXT;
+ALTER TABLE orders  ADD COLUMN IF NOT EXISTS free     BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE orders  ADD COLUMN IF NOT EXISTS critic   BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS stamps      INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS free_drinks INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS cards_filled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS treats      INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS guests_served INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE cafes ADD COLUMN IF NOT EXISTS week_goal   INTEGER;
+ALTER TABLE cafes ADD COLUMN IF NOT EXISTS week_start  DATE;
+ALTER TABLE cafes ADD COLUMN IF NOT EXISTS week_done   BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE cafes ADD COLUMN IF NOT EXISTS last_guest  TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS guest_requests (
+  id          SERIAL PRIMARY KEY,
+  guild_id    TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  guest       TEXT NOT NULL,
+  channel_id  TEXT,
+  message_id  TEXT,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  served_by   TEXT,
+  item        TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
