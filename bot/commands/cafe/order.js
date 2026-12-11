@@ -14,6 +14,7 @@ const {
 } = require('../../lib/cafe');
 const badges = require('../../lib/badges');
 const levels = require('../../lib/cafelevel');
+const barista = require('../../lib/barista');
 
 const RUSH = { chance: 0.06, minutes: 15, cooldownHours: 20, wageX: 2 };
 const STAMPS = 10; // a full loyalty card = one free drink
@@ -131,9 +132,16 @@ async function serve(client, orderId, quality, baristaId = null) {
   require('./mischief').maybePlan(trayRow).catch((e) => console.error('[mischief]', e.message));
 
   let wage = 0;
+  let before = 0;
+  let shift = null;
   if (baristaId) {
     const worth = o.free ? it.price : o.price; // free drinks: Airi pays the barista as usual
-    wage = (Math.round(worth * SPLIT.barista) + (quality === 'perfect' ? SPLIT.perfectBonus : 0)) * (o.rush ? RUSH.wageX : 1);
+    before = (await barista.brews(o.guild_id, baristaId)) - 1; // this order already counts as served
+    shift = await barista.openShift(o.guild_id, baristaId);
+    const rank = barista.rankFor(before);
+    wage = Math.round((Math.round(worth * SPLIT.barista) + (quality === 'perfect' ? SPLIT.perfectBonus : 0)) * (o.rush ? RUSH.wageX : 1) * (1 + rank.bonus))
+      + (shift ? barista.SHIFT.brewBonus : 0);
+    if (shift) await query('UPDATE shifts SET served = served + 1, earned = earned + $2 WHERE id = $1', [shift.id, wage]);
     await query(
       `INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)
        ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, sold = wallets.sold + 1`,
@@ -160,6 +168,12 @@ async function serve(client, orderId, quality, baristaId = null) {
     if (b.p >= 10) await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'perfect_10'));
     if (b.n >= 100) await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'brews_100'));
     if (o.rush) await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'rush'));
+    const was = barista.rankFor(before);
+    const now = barista.rankFor(before + 1);
+    if (now !== was) {
+      await ch?.send({ content: `${now.emoji} <@${baristaId}> is now a **${now.name}**! ${now.bonus ? `They earn **+${Math.round(now.bonus * 100)}%** on every brew.` : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
+    }
+    if (shift && shift.served + 1 >= 10) await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'shift'));
   }
   if ((await servedCount(o.guild_id, o.user_id)) >= 10) await badges.announce(ch, o.user_id, await badges.award(o.guild_id, o.user_id, 'regular'));
 
@@ -322,12 +336,13 @@ module.exports = {
     const status = cafe.barista_role
       ? `⏳ Waiting for a barista… if nobody's free, Airi takes it ${stamp(Date.now() + wait)}`
       : `⏳ Airi will brew this ${stamp(Date.now() + wait)}`;
+    const duty = cafe.barista_role ? await barista.onDuty(gid) : [];
     const msg = await ch.send({
-      content: cafe.barista_role ? `<@&${cafe.barista_role}> new order!` : undefined,
+      content: duty.length ? `☕ New order! ${duty.map((u) => `<@${u}>`).join(' ')}` : cafe.barista_role ? `<@&${cafe.barista_role}> new order!` : undefined,
       embeds: [ticket(o, cafe, status)],
       files: [await require('../../lib/decor').itemPicture(gid, o.item, o.for_user ?? uid)],
       components: ticketButtons(o),
-      allowedMentions: { roles: cafe.barista_role ? [cafe.barista_role] : [] },
+      allowedMentions: duty.length ? { users: duty } : { roles: cafe.barista_role ? [cafe.barista_role] : [] },
     });
     await query('UPDATE orders SET message_id = $1 WHERE id = $2', [msg.id, o.id]);
     await scheduler.schedule('order.auto', new Date(Date.now() + wait), { id: o.id });
@@ -409,7 +424,7 @@ module.exports = {
         const g = { item: o.item, steps: stepsFor(ITEM[o.item]), idx: 0, mistakes: 0, started: Date.now() };
         await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
         await interaction.update({
-          embeds: [ticket(r.rows[0], cafe, `🫖 <@${interaction.user.id}> is brewing it now…`)],
+          embeds: [ticket(r.rows[0], cafe, `🫖 <@${interaction.user.id}> (${(({ emoji: e, name }) => `${e} ${name}`)(barista.rankFor(await barista.brews(o.guild_id, interaction.user.id)))}) is brewing it now…`)],
           components: [], allowedMentions: { parse: [] },
         });
         return interaction.followUp({ ...gameView(orderId, g), flags: MessageFlags.Ephemeral });

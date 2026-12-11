@@ -18,6 +18,8 @@ const BADGES = {
   loyal: { emoji: '🎟️', name: 'Loyal guest', about: 'Filled a loyalty card' },
   host: { emoji: '🧳', name: 'Kind host', about: 'Brought a visiting guest what they asked for' },
   critic: { emoji: '🧐', name: 'Five stars', about: 'Impressed the food critic' },
+  buddies: { emoji: '☕', name: 'Coffee buddies', about: 'Three coffee dates in a row with the same friend' },
+  shift: { emoji: '⏱️', name: 'On the clock', about: 'Brewed 10 orders in one shift' },
   team: { emoji: '🎯', name: 'Team player', about: 'Helped the café reach its weekly goal' },
 };
 
