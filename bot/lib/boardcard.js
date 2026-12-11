@@ -87,6 +87,12 @@ async function boardCard(bg, write, name) {
         g.fillStyle = color;
         g.fillText(s, x - g.measureText(s).width / 2, y);
       },
+      // a picture from bot/assets, drawn on the grid as it is (it's already pixel art at cell size)
+      async image(rel, x, y) {
+        const p = path.join(__dirname, '..', 'assets', rel);
+        if (!images.has(p)) images.set(p, await loadImage(p));
+        g.drawImage(images.get(p), x, y);
+      },
       icon(x, y, name, color) {
         g.fillStyle = color;
         ICONS[name].forEach((r, j) => [...r].forEach((c, i) => { if (c === '1') g.fillRect(x + i, y + j, 1, 1); }));
@@ -103,7 +109,7 @@ async function boardCard(bg, write, name) {
         g.fillRect(x, y, w, 1); g.fillRect(x, y + h - 1, w, 1); g.fillRect(x, y, 1, h); g.fillRect(x + w - 1, y, 1, h);
       },
     };
-    write(b);
+    await write(b);
 
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(grid, 0, 0, img.width, img.height);

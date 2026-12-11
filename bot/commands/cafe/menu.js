@@ -18,6 +18,7 @@ module.exports = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const gid = interaction.guildId;
     const special = dailySpecial(gid);
+    const house = require('../../lib/housedrinks').listFor(gid);
     const se = SEASON[season()];
     const row = (it) => `${it.emoji} ${it.name} · \`${priceFor(it, gid)}\`${it.id === special ? ' ✨' : se.menu.includes(it.id) ? ` ${se.emoji}` : ''}`;
     const usual = (await query(
@@ -37,6 +38,7 @@ module.exports = {
         .addFields(
           { name: '☕ Drinks', value: ITEMS.filter((i) => i.type === 'drink').map(row).join('\n'), inline: true },
           { name: '🍰 Sweets', value: ITEMS.filter((i) => i.type === 'sweet').map(row).join('\n'), inline: true },
+          ...(house.length ? [{ name: `🎨 House drinks · only at ${cafe.name}`, value: house.map(row).join('\n') }] : []),
         )
         .setImage(`attachment://${special}.png`)
         .setFooter({ text: 'Prices in credits · order with /order · drinks stay warm 2h, sweets 6h' })],

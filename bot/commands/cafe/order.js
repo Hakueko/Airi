@@ -4,13 +4,14 @@ const {
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { file } = require('../../lib/assets');
-const itemFile = (id) => file(require('../../lib/cafe').itemBanner(id));
+// House drinks (ids like c12) have a picture drawn by the bot; the menu has files
+const itemFile = (id) => (/^c\d+$/.test(id) ? require('../../lib/housedrinks').bannerFile(id) : file(require('../../lib/cafe').itemBanner(id)));
 const itemImg = (id) => `attachment://${id}.png`;
 const { stamp } = require('../../lib/time');
 const scheduler = require('../../lib/scheduler');
 const { colors, emoji } = require('../../config');
 const {
-  ITEMS, ITEM, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, closedText, dailySpecial, priceFor,
+  ITEMS, ITEM, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, stepsFor, getCafe, closedText, dailySpecial, priceFor,
 } = require('../../lib/cafe');
 const badges = require('../../lib/badges');
 const levels = require('../../lib/cafelevel');
@@ -202,9 +203,19 @@ module.exports = {
     .setName('order')
     .setDescription('Order something from the café; a barista will brew it for you ☕')
     .setDMPermission(false)
-    .addStringOption((o) => o.setName('item').setDescription('What would you like? (empty = your usual)')
-      .addChoices(...ITEMS.map((i) => ({ name: `${i.name} · ${i.price} credits`, value: i.id }))))
+    .addStringOption((o) => o.setName('item').setDescription('What would you like? (empty = your usual)').setAutocomplete(true))
     .addStringOption((o) => o.setName('note').setDescription('A note for the barista (optional)').setMaxLength(100)),
+
+  // The menu plus this café's house drinks, filtered by what's typed
+  async autocomplete(interaction) {
+    const typed = interaction.options.getFocused().toLowerCase();
+    const gid = interaction.guildId;
+    const all = [...require('../../lib/housedrinks').listFor(gid), ...ITEMS];
+    const hits = all.filter((i) => !typed || i.name.toLowerCase().includes(typed)).slice(0, 25);
+    await interaction.respond(hits.map((i) => ({
+      name: `${i.custom ? '🎨 ' : ''}${i.name} · ${priceFor(i, gid)} credits${i.id === dailySpecial(gid) ? ' ✨ special' : ''}`, value: i.id,
+    }))).catch(() => {});
+  },
 
   async execute(interaction) {
     const cafe = await getCafe(interaction.guildId);
@@ -217,7 +228,13 @@ module.exports = {
       chosen = await usualOf(gid, uid);
       if (!chosen) return interaction.editReply("☕ You don't have a usual yet! Pick something with the **item** option (after a couple of the same orders, it becomes your usual).");
     }
-    const it = ITEM[chosen];
+    // Typed a name instead of picking? Find it by name too
+    const mine = require('../../lib/housedrinks').listFor(gid);
+    const found = ITEMS.find((i) => i.id === chosen) ?? mine.find((i) => i.id === chosen)
+      ?? [...ITEMS, ...mine].find((i) => i.name.toLowerCase() === chosen.toLowerCase());
+    if (!found) return interaction.editReply("☕ That's not on this café's menu. Pick something from the list (or see **/menu**).");
+    const it = found;
+    chosen = it.id;
     const price = priceFor(it, gid);
 
     const open = await query("SELECT id FROM orders WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing')", [gid, uid]);
@@ -327,7 +344,7 @@ module.exports = {
           console.warn(`[order] claim #${orderId} by ${interaction.user.id} refused: status=${now?.status} barista=${now?.barista_id} (copy ${process.env.RENDER_INSTANCE_ID ?? 'local'})`);
           return say('🫖 Someone else is already on it!');
         }
-        const g = { item: o.item, steps: RECIPES[ITEM[o.item].type], idx: 0, mistakes: 0, started: Date.now() };
+        const g = { item: o.item, steps: stepsFor(ITEM[o.item]), idx: 0, mistakes: 0, started: Date.now() };
         await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
         await interaction.update({
           embeds: [ticket(r.rows[0], cafe, `🫖 <@${interaction.user.id}> is brewing it now…`)],
@@ -338,7 +355,7 @@ module.exports = {
 
       if (action === 'step') {
         const g = {
-          item: o.item, steps: RECIPES[ITEM[o.item].type], idx: o.brew_step, mistakes: o.brew_mistakes,
+          item: o.item, steps: stepsFor(ITEM[o.item]), idx: o.brew_step, mistakes: o.brew_mistakes,
           started: new Date(o.claimed_at ?? Date.now()).getTime(),
         };
         if (o.status !== 'brewing' || o.barista_id !== interaction.user.id) {

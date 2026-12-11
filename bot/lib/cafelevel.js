@@ -7,7 +7,7 @@ const need = (level) => level * 100; // level n -> n+1
 // What each level unlocks (shown in /cafe and announced on level up)
 const UNLOCKS = {
   2: { text: '🍽️ Trays hold **4** items', trayMax: 4 },
-  3: { text: '🎨 **Custom drink #1**: design your own drink for the menu', customDrinks: 1 },
+  3: { text: '🎨 **Custom drink #1**: design it with **/house-drinks**', customDrinks: 1 },
   4: { text: '☕ Drinks stay warm **30 minutes** longer', drinkBonusMin: 30 },
   5: { text: '🔥 Rush hours last **20 minutes**', rushMinutes: 20 },
   6: { text: '🎨 **Custom drink #2**', customDrinks: 2 },

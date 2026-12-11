@@ -21,7 +21,13 @@ const ITEMS = [
   { id: 'AlmondCroissant', name: 'Almond Croissant', price: 15, type: 'sweet', emoji: '🥐' },
   { id: 'LemonPoppyseedLoaf', name: 'Lemon Poppyseed Loaf', price: 10, type: 'sweet', emoji: '🍋' },
 ];
-const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+const BASE_ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+
+// House drinks (custom drinks a café designed, ids like "c12"). Filled by lib/housedrinks.js.
+// Deleted ones stay here so old orders and tray items still have a name.
+const CUSTOM = new Map();
+// ITEM[id] works for both the menu and house drinks
+const ITEM = new Proxy(BASE_ITEM, { get: (t, k) => t[k] ?? CUSTOM.get(k) });
 
 // How long things stay fresh, how many you can hold, and how a sale is split
 const FRESH_HOURS = { drink: 2, sweet: 6 };
@@ -45,6 +51,13 @@ const RECIPES = {
     { id: 'serve', label: 'Add a napkin', emoji: '🧻' },
   ],
 };
+
+// Brewing steps: house drinks follow their own recipe (glass → drink → layer → foam → topping)
+function stepsFor(item) {
+  if (!item?.recipe) return RECIPES[item?.type ?? 'drink'];
+  const { describe } = require('./drinkart');
+  return describe(item.recipe).steps;
+}
 
 async function getCafe(guildId) {
   const r = await query('SELECT * FROM cafes WHERE guild_id = $1', [guildId]);
@@ -98,6 +111,6 @@ const priceFor = (item, guildId) => (item.id === dailySpecial(guildId) ? Math.ma
 const closedText = '☕ The Coffee Shop isn\'t open in this server yet. An admin can open it with **/start**.';
 
 module.exports = {
-  ITEMS, ITEM, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, saveCafe, getWallet, closedText,
+  ITEMS, ITEM, CUSTOM, stepsFor, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, saveCafe, getWallet, closedText,
   dailySpecial, priceFor, season, SEASON, itemBanner,
 };

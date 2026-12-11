@@ -1,0 +1,113 @@
+{
+ "glasses": {
+  "tall": {
+   "name": "Tall glass mug",
+   "hot": true
+  },
+  "iced": {
+   "name": "Iced cup",
+   "hot": false
+  },
+  "jar": {
+   "name": "Mason jar",
+   "hot": false
+  },
+  "mug": {
+   "name": "Ceramic mug",
+   "hot": true
+  },
+  "cappuccino": {
+   "name": "Cappuccino cup",
+   "hot": true
+  },
+  "teacup": {
+   "name": "Tea cup",
+   "hot": true
+  }
+ },
+ "colors": {
+  "espresso": "Espresso",
+  "latte": "Milky coffee",
+  "chocolate": "Chocolate",
+  "matcha": "Matcha",
+  "strawberry": "Strawberry milk",
+  "chai": "Chai",
+  "caramel": "Caramel",
+  "lavender": "Lavender",
+  "mango": "Mango",
+  "milk": "Milk",
+  "blue": "Butterfly pea",
+  "berry": "Berry"
+ },
+ "foams": {
+  "milkfoam": "Milk foam",
+  "whipped": "Whipped cream",
+  "coldfoam": "Cold foam",
+  "heart": "Latte art heart",
+  "caramelcream": "Caramel cream"
+ },
+ "toppings": {
+  "cocoa": "Cocoa dust",
+  "sprinkles": "Sprinkles",
+  "cinnamon": "Cinnamon stick",
+  "marshmallows": "Marshmallows",
+  "berries": "Berries",
+  "chocodrizzle": "Chocolate drizzle",
+  "carameldrizzle": "Caramel drizzle",
+  "mint": "Mint leaf",
+  "anise": "Star anise",
+  "cookie": "Cookie crumble"
+ },
+ "lift": {
+  "tall": {
+   "milkfoam": 1,
+   "whipped": 15,
+   "coldfoam": 1,
+   "heart": 0,
+   "caramelcream": 15
+  },
+  "iced": {
+   "milkfoam": 1,
+   "whipped": 15,
+   "coldfoam": 1,
+   "heart": 0,
+   "caramelcream": 15
+  },
+  "jar": {
+   "milkfoam": 1,
+   "whipped": 15,
+   "coldfoam": 1,
+   "heart": 0,
+   "caramelcream": 15
+  },
+  "mug": {
+   "milkfoam": 1,
+   "whipped": 15,
+   "coldfoam": 1,
+   "heart": 0,
+   "caramelcream": 15
+  },
+  "cappuccino": {
+   "milkfoam": 1,
+   "whipped": 15,
+   "coldfoam": 1,
+   "heart": 0,
+   "caramelcream": 15
+  },
+  "teacup": {
+   "milkfoam": 1,
+   "whipped": 15,
+   "coldfoam": 1,
+   "heart": 0,
+   "caramelcream": 15
+  }
+ },
+ "liftk": {
+  "chocodrizzle": 0.55,
+  "carameldrizzle": 0.55
+ },
+ "cell": [
+  160,
+  20
+ ]
+}

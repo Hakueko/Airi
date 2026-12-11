@@ -63,6 +63,11 @@ async function safeReply(interaction, content) {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.inGuild()) touch(interaction.guildId, interaction.user.id);
   try {
+    if (interaction.isAutocomplete()) {
+      const cmd = commands.get(interaction.commandName);
+      if (cmd?.autocomplete) await cmd.autocomplete(interaction);
+      return;
+    }
     if (interaction.isChatInputCommand()) {
       const cmd = commands.get(interaction.commandName);
       if (cmd) await cmd.execute(interaction);

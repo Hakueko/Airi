@@ -16,6 +16,8 @@ if (!process.env.DEV_GUILD_ID) {
       .addSubcommand((s) => s.setName('cafe-xp').setDescription('Give this café XP (and fill the till) to test levels')
         .addIntegerOption((o) => o.setName('xp').setDescription('How much XP').setRequired(true))
         .addIntegerOption((o) => o.setName('till').setDescription('Credits to add to the till')))
+      .addSubcommand((s) => s.setName('drink-remove').setDescription('Take a house drink off a menu (any server), e.g. after a report')
+        .addIntegerOption((o) => o.setName('id').setDescription('House drink number (c12 → 12)').setRequired(true)))
       .addSubcommand((s) => s.setName('reset-daily').setDescription('Make /daily ready again (keeps your streak)'))
       .addSubcommand((s) => s.setName('mischief').setDescription('A pet visits your newest tray item right now'))
       .addSubcommand((s) => s.setName('sync').setDescription('Send the commands again to every server Airi Dev is in'))
@@ -38,6 +40,12 @@ if (!process.env.DEV_GUILD_ID) {
         const grew = await levels.gain(interaction.guildId, Math.max(0, interaction.options.getInteger('xp')));
         await levels.announce(interaction.client, await getCafe(interaction.guildId), grew.up);
         return interaction.reply({ content: `🛠️ Café is level **${grew.level}**${grew.up.length ? ` (grew ${grew.up.length})` : ''}.`, flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'drink-remove') {
+        const r = await query('UPDATE custom_drinks SET deleted_at = now(), deleted_by = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING *',
+          [interaction.options.getInteger('id'), interaction.user.id]);
+        if (r.rowCount) require('../../lib/housedrinks').remember(r.rows[0]);
+        return interaction.reply({ content: r.rowCount ? `🗑️ Removed **${r.rows[0].name}** (server ${r.rows[0].guild_id}, made by ${r.rows[0].created_by}).` : 'No house drink with that number.', flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'credits') {
         const n = interaction.options.getInteger('amount');
