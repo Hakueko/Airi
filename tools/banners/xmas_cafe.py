@@ -309,60 +309,94 @@ def fireplace(cv):
 
 # ---------------------------------------------------------------- christmas tree
 def xmas_tree(cv, x, z, height=2.5):
+    """A full tree: tiers of drooping branches built from needle clumps, dark inside, lit at the edges,
+    with a gold tinsel spiral, shiny ornaments, little lights, a star and presents."""
     base = P(x, 0, z); top = P(x, height, z); s = k(z)
     bx, by = base; tx, ty = top
-    # pot
-    cv.rect([bx - 0.25 * s, by - 0.35 * s, bx + 0.25 * s, by], (176, 60, 54)); cv.rect([bx - 0.27 * s, by - 0.38 * s, bx + 0.27 * s, by - 0.32 * s], (206, 80, 70))
-    layers = 6
-    for i in range(layers):
-        t0 = i / layers; t1 = (i + 1.3) / layers
-        yb = by - 0.3 * s - (by - 0.3 * s - ty) * t0
-        yt = by - 0.3 * s - (by - 0.3 * s - ty) * min(1, t1)
-        wdt = (1 - t0) * 0.85 * s + 3
-        pts = [(bx - wdt, yb), (bx + wdt, yb), (bx, yt)]
-        cv.poly(pts, (34, 78, 56))
-        cv.poly([(bx - wdt, yb), (bx, yb), (bx, yt)], (46, 96, 66))  # lit side
-        for j in range(int(wdt)):
-            xx = bx - wdt + j * 2
-            if xx < bx + wdt: cv.px(int(xx), int(yb), (28, 64, 46))
-    # snow tips, ornaments, lights, tinsel
-    for _ in range(60):
-        t = rnd.random(); yy = by - 0.3 * s - (by - 0.3 * s - ty) * t
-        wdt = (1 - t) * 0.8 * s
-        xx = bx + rnd.uniform(-wdt, wdt)
-        r = rnd.random()
-        if r < 0.3:
-            c = rnd.choice([(220, 40, 50), (240, 200, 80), (80, 140, 220), (240, 240, 250)])
-            cv.px(int(xx), int(yy), c); cv.px(int(xx) + 1, int(yy), tone(c, 0.7))
-        elif r < 0.65:
-            c = rnd.choice([(255, 220, 120), (255, 140, 120), (150, 210, 255), (170, 255, 180)])
-            cv.px(int(xx), int(yy), c, glow=c); cv.lights.append((xx, yy, 6, c, 0.25))
-        else:
-            cv.px(int(xx), int(yy), (226, 232, 240))
-    # star on top
-    for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (0, -2), (2, 0), (-2, 0), (1, 1), (-1, 1)):
-        cv.px(int(tx) + dx, int(ty) + dy - 2, (255, 226, 120), glow=(255, 220, 110))
-    cv.lights.append((tx, ty - 2, 26, (255, 210, 110), 0.6))
-    cv.lights.append((bx, (by + ty) / 2, 60, (255, 200, 150), 0.35))
+    G = [(16, 40, 30), (24, 58, 40), (34, 78, 50), (48, 100, 60), (70, 128, 72), (104, 150, 80)]
+    # pot (a wooden crate wrapped in red)
+    cv.rect([bx - s * 0.26, by - s * 0.34, bx + s * 0.26, by], (150, 40, 44))
+    cv.rect([bx - s * 0.26, by - s * 0.34, bx + s * 0.26, by - s * 0.3], (196, 62, 60))
+    cv.rect([bx - s * 0.03, by - s * 0.34, bx + s * 0.03, by], (236, 200, 110))
+    trunk_top = by - s * 0.34
+    cv.rect([bx - s * 0.06, trunk_top - s * 0.15, bx + s * 0.06, trunk_top], (90, 56, 36))
+    tiers = 7
+    h0 = trunk_top - s * 0.1
+    needles = []
+    for i in range(tiers):
+        t0 = i / tiers
+        yb = h0 - (h0 - ty) * t0 * 0.92                 # bottom of this tier
+        yt = h0 - (h0 - ty) * min(1, (i + 1.6) / tiers)   # its tip
+        wdt = (1 - t0) * 0.82 * s + 2
+        # a dark silhouette first, so gaps between clumps read as depth
+        cv.poly([(bx - wdt, yb), (bx + wdt, yb), (bx + wdt * 0.15, yt), (bx - wdt * 0.15, yt)], G[0])
+        # drooping branch tips along the bottom edge (scalloped)
+        n = max(3, int(wdt / 3))
+        for j in range(n + 1):
+            u = -1 + 2 * j / n
+            px_ = bx + u * wdt; py_ = yb - 1 + abs(u) * 2
+            needles.append((px_, py_, u, 1.0))
+        # needle clumps filling the tier; tone depends on side (fire on the right) and depth
+        for _ in range(int(wdt * (yb - yt) * 0.22) + 6):
+            v = rnd.random(); yy = yt + (yb - yt) * v
+            half = wdt * (0.15 + 0.85 * v)
+            u = rnd.uniform(-1, 1); xx = bx + u * half
+            needles.append((xx, yy, u, v))
+    for (xx, yy, u, v) in sorted(needles, key=lambda n: n[3]):
+        lit = 2 + int(v * 1.6) + (1 if u > 0.25 else 0) - (1 if u < -0.55 else 0)
+        c = G[max(1, min(5, lit))]
+        cv.px(int(xx), int(yy), c); cv.px(int(xx) + 1, int(yy), c)
+        cv.px(int(xx), int(yy) + 1, G[max(1, lit - 1)])
+        if v > 0.85 and rnd.random() < 0.5: cv.px(int(xx) + (1 if u > 0 else -1), int(yy) + 2, G[max(1, lit - 1)])  # hanging needles
+    # gold tinsel spiral
+    for i in range(160):
+        t = i / 160
+        yy = h0 - (h0 - ty) * t * 0.9
+        wdt = (1 - t * 0.95) * 0.78 * s
+        xx = bx + math.sin(t * math.pi * 7) * wdt
+        if math.cos(t * math.pi * 7) > -0.2:  # only the front of the spiral
+            cv.px(int(xx), int(yy), (230, 190, 80) if i % 3 else (255, 232, 150))
+    # ornaments (with a shine) and little lights
+    for _ in range(26):
+        t = rnd.uniform(0.05, 0.85); yy = h0 - (h0 - ty) * t
+        wdt = (1 - t) * 0.7 * s; xx = bx + rnd.uniform(-wdt, wdt)
+        c = rnd.choice([(210, 34, 44), (236, 190, 70), (70, 120, 210), (220, 220, 232), (150, 40, 120)])
+        cv.rect([xx - 1, yy - 1, xx + 1, yy + 1], c); cv.px(int(xx) - 1, int(yy) - 1, tone(c, 1.5)); cv.px(int(xx) + 1, int(yy) + 1, tone(c, 0.6))
+    for _ in range(44):
+        t = rnd.uniform(0.04, 0.92); yy = h0 - (h0 - ty) * t
+        wdt = (1 - t) * 0.8 * s; xx = bx + rnd.uniform(-wdt, wdt)
+        c = rnd.choice([(255, 220, 120), (255, 140, 120), (150, 210, 255), (170, 255, 180)])
+        cv.px(int(xx), int(yy), c, glow=c); cv.lights.append((xx, yy, 6, c, 0.22))
+    # star
+    for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (0, -2), (2, 0), (-2, 0), (1, 1), (-1, 1), (0, 2)):
+        cv.px(int(tx) + dx, int(ty) + dy - 3, (255, 226, 120), glow=(255, 220, 110))
+    cv.px(int(tx), int(ty) - 3, (255, 250, 220), glow=(255, 250, 200))
+    cv.lights.append((tx, ty - 3, 30, (255, 210, 110), 0.7))
+    cv.lights.append((bx, (by + ty) / 2, 70, (255, 200, 150), 0.38))
     # presents
-    for (dx, w_, h_, c, rib) in ((-0.55, 0.34, 0.26, (200, 50, 56), (246, 214, 120)), (0.1, 0.4, 0.32, (70, 130, 90), (220, 60, 60)),
-                                 (0.55, 0.3, 0.22, (240, 220, 180), (200, 50, 56)), (-0.2, 0.26, 0.18, (90, 120, 200), (246, 246, 246))):
-        box3(cv, x + dx - w_ / 2, x + dx + w_ / 2, 0, h_, z - 0.5, z - 0.5 + w_, tone(c, 1.15), c, tone(c, 0.8))
-        p0, p1 = P(x + dx, 0, z - 0.5), P(x + dx, h_, z - 0.5)
-        cv.line([p0, p1], rib); pt = P(x + dx, h_, z - 0.5 + w_ / 2)
+    for (dx, w_, h_, c, rib) in ((-0.62, 0.36, 0.26, (200, 50, 56), (246, 214, 120)), (0.12, 0.42, 0.34, (70, 130, 90), (220, 60, 60)),
+                                 (0.6, 0.3, 0.22, (240, 220, 180), (200, 50, 56)), (-0.22, 0.26, 0.18, (90, 120, 200), (246, 246, 246))):
+        box3(cv, x + dx - w_ / 2, x + dx + w_ / 2, 0, h_, z - 0.55, z - 0.55 + w_, tone(c, 1.15), c, tone(c, 0.78))
+        p0, p1 = P(x + dx, 0, z - 0.55), P(x + dx, h_, z - 0.55)
+        cv.line([p0, p1], rib); cv.line([(p0[0] + 1, p0[1]), (p1[0] + 1, p1[1])], tone(rib, 0.8))
+        q0, q1 = P(x + dx - w_ / 2, h_ * 0.5, z - 0.55), P(x + dx + w_ / 2, h_ * 0.5, z - 0.55)
+        cv.line([q0, q1], rib)
+        pt = P(x + dx, h_, z - 0.55 + w_ / 2)
         bow(cv, int(pt[0]), int(pt[1]) - 1)
 
 
 # ---------------------------------------------------------------- furniture
 def table(cv, x, z, candle=True):
     s = k(z)
-    disc3(cv, x, 0.01, z, 0.24, (90, 58, 38))
-    leg_top, leg_bot = P(x, 0.72, z), P(x, 0.02, z)
-    cv.rect([leg_top[0] - max(1, s * 0.03), leg_top[1], leg_top[0] + max(1, s * 0.03), leg_bot[1]], (90, 58, 38))
-    disc3(cv, x, 0.70, z, 0.48, (112, 70, 44))
-    disc3(cv, x, 0.74, z, 0.46, (176, 116, 72))
-    p = P(x, 0.74, z)
-    cv.line([(p[0] - s * 0.3, p[1] - s * 0.05), (p[0] + s * 0.1, p[1] - s * 0.07)], (200, 140, 92))  # varnish shine
+    # a cross-shaped iron foot, a thick pedestal, and a round top with a darker rim and a varnish shine
+    box3(cv, x - 0.32, x + 0.32, 0, 0.04, z - 0.04, z + 0.04, (70, 56, 50), (54, 44, 40), (46, 38, 34))
+    box3(cv, x - 0.04, x + 0.04, 0, 0.04, z - 0.32, z + 0.32, (70, 56, 50), (54, 44, 40), (46, 38, 34))
+    box3(cv, x - 0.05, x + 0.05, 0.04, 0.7, z - 0.05, z + 0.05, (70, 56, 50), (60, 48, 44), (48, 40, 36))
+    disc3(cv, x, 0.68, z, 0.5, (100, 62, 40))
+    disc3(cv, x, 0.735, z, 0.49, (132, 84, 54))
+    disc3(cv, x, 0.745, z, 0.47, (178, 118, 74))
+    p = P(x, 0.745, z)
+    cv.line([(p[0] - s * 0.34, p[1] - s * 0.05), (p[0] + s * 0.06, p[1] - s * 0.07)], (206, 146, 96))
     # a candle in a jar with holly, two mugs, a plate with a cookie
     cx, cy = int(p[0]), int(p[1])
     if candle:
@@ -378,16 +412,32 @@ def table(cv, x, z, candle=True):
 
 
 def chair(cv, x, z, facing):
-    """facing: +1 looks right (back on the left), -1 looks left, 0 looks at us, 2 back to us."""
-    c, cd, cl = (150, 96, 60), (108, 68, 44), (178, 120, 78)
-    for (dx, dz) in ((-0.17, -0.17), (0.17, -0.17), (-0.17, 0.17), (0.17, 0.17)):
-        cv.line([P(x + dx, 0, z + dz), P(x + dx, 0.44, z + dz)], cd)
-    if facing == 0: box3(cv, x - 0.19, x + 0.19, 0.44, 0.92, z + 0.16, z + 0.2, cl, c, cd)
-    if facing in (1, -1):
-        bx = x - 0.19 * facing
-        box3(cv, min(bx, bx - 0.04 * facing), max(bx, bx - 0.04 * facing), 0.44, 0.92, z - 0.19, z + 0.19, cl, cd, c)
-    box3(cv, x - 0.2, x + 0.2, 0.41, 0.46, z - 0.2, z + 0.2, cl, cd, cd)
-    if facing == 2: box3(cv, x - 0.19, x + 0.19, 0.44, 0.92, z - 0.2, z - 0.16, cl, c, cd)
+    """A sturdy café chair: square legs, a seat with a red cushion, two back posts, a top rail and a slat.
+    facing: +1 looks right (back on the left), -1 looks left, 0 looks at us (back behind), 2 back to us."""
+    wood, wd, wl = (150, 94, 58), (104, 64, 40), (190, 128, 82)
+    cush, cushd = (176, 46, 50), (130, 32, 38)
+    L, T = 0.05, 0.2  # leg thickness, half seat size
+    def back():
+        if facing in (0, 2):
+            bz = z + T - L if facing == 0 else z - T
+            for bx in (x - T, x + T - L):
+                box3(cv, bx, bx + L, 0.46, 0.98, bz, bz + L, wl, wood, wd)
+            box3(cv, x - T, x + T, 0.84, 0.98, bz, bz + L, wl, wood, wd)
+            box3(cv, x - T, x + T, 0.62, 0.68, bz, bz + L, wl, tone(wood, 0.95), wd)
+        else:
+            bx = x - T if facing == 1 else x + T - L
+            for bz in (z - T, z + T - L):
+                box3(cv, bx, bx + L, 0.46, 0.98, bz, bz + L, wl, wood, wd)
+            box3(cv, bx, bx + L, 0.84, 0.98, z - T, z + T, wl, wood, wd)
+            box3(cv, bx, bx + L, 0.62, 0.68, z - T, z + T, wl, tone(wood, 0.95), wd)
+    back_far = facing == 0 or (facing == 1 and x - T < 0 and abs(x - T) > abs(x)) or (facing == -1 and x + T > 0 and abs(x + T) > abs(x))
+    # legs (the back ones first)
+    for (lx, lz) in sorted(((x - T, z + T - L), (x + T - L, z + T - L), (x - T, z - T), (x + T - L, z - T)), key=lambda q: -q[1]):
+        box3(cv, lx, lx + L, 0, 0.42, lz, lz + L, wl, wood, wd)
+    if back_far: back()
+    box3(cv, x - T, x + T, 0.42, 0.47, z - T, z + T, wl, wood, wd)
+    box3(cv, x - T + 0.02, x + T - 0.02, 0.47, 0.52, z - T + 0.02, z + T - 0.02, cush, cushd, cushd)
+    if not back_far: back()
 
 
 def armchair(cv, x, z, facing=-1):
