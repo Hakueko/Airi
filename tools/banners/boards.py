@@ -202,52 +202,16 @@ def tall_light(im, glows, lights_y):
 
 
 def cafe_tall_bg(sky='night', seed=11, extra=300, hero=None):
-    """/cafe, taller: more wall above the window, and a tall chalkboard that holds everything."""
-    from lib import room, props, gradient, pixel
-    rnd = random.Random(seed)
-    base = room(rnd, sky)
-    props(base, rnd, candle=False, cookie=False, beans=True, pot=False)
-    W, H = base.size
-    im = gradient(W, H + extra, (92, 60, 44), (64, 42, 32)).convert('RGBA'); d = ImageDraw.Draw(im)
-    for x in range(0, W, 70):
-        d.line([(x, 0), (x, extra)], fill=(58, 38, 28, 255), width=5)
-    im.alpha_composite(base, (0, extra))
-    d = ImageDraw.Draw(im)
-    # a little shelf above the window: jars of beans and a trailing plant
-    sy = extra + 40
-    d.rectangle([140, sy, 800, sy + 22], fill=(120, 82, 56, 255)); d.rectangle([140, sy + 22, 800, sy + 30], fill=(84, 56, 38, 255))
-    for (x, c) in ((210, (110, 70, 40)), (300, (236, 220, 190)), (390, (90, 120, 70))):
-        d.rounded_rectangle([x - 34, sy - 110, x + 34, sy], radius=12, fill=(220, 232, 236, 150))
-        d.rounded_rectangle([x - 28, sy - 80, x + 28, sy - 4], radius=8, fill=c + (255,))
-        d.rounded_rectangle([x - 38, sy - 124, x + 38, sy - 106], radius=6, fill=(176, 120, 76, 255))
-    d.rounded_rectangle([600, sy - 90, 700, sy], radius=10, fill=(196, 110, 80, 255))
-    for i in range(9):
-        a = math.radians(200 + i * 18); r = 70
-        d.ellipse([650 + math.cos(a) * r - 26, sy - 90 + math.sin(a) * 50 - 18, 650 + math.cos(a) * r + 26, sy - 90 + math.sin(a) * 50 + 18], fill=(96, 150, 90, 255))
-    for k in range(6):
-        d.ellipse([690 + k * 6 - 16, sy + k * 40 - 12, 690 + k * 6 + 16, sy + k * 40 + 12], fill=(110, 166, 100, 255))
-    # the brass till on the counter (same as the short card)
-    reg = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    tmp = (hero or register_layer)(W, H)
-    im.alpha_composite(tmp, (0, extra))
-    d = ImageDraw.Draw(im)
-    glows = [(560, 330 + extra, 520, (255, 180, 100), 60)]
-    if sky != 'night': glows.append((470, 300 + extra, 500, (255, 240, 210), 40))
-    out = tall_light(im, glows, 60 + extra)
-    im = out.convert('RGBA'); d = ImageDraw.Draw(im)  # the board goes on after the lights, so they don't shine through it
-    # tall chalkboard
-    y0, y1 = 90, 586 + extra
-    d.rounded_rectangle([1040, y0, 1960, y1], radius=22, fill=(104, 70, 46, 255))
-    d.rounded_rectangle([1040, y0, 1960, y0 + 18], radius=10, fill=(140, 98, 66, 255))
-    d.rounded_rectangle([1066, y0 + 26, 1934, y1 - 26], radius=12, fill=(44, 52, 47, 255))
-    for _ in range(40):
-        x, y = rnd.randint(1090, 1900), rnd.randint(y0 + 50, y1 - 50)
-        d.ellipse([x - 60, y - 14, x + 60, y + 14], fill=(50, 59, 54, 255))
-    d.rectangle([1120, y1, 1880, y1 + 14], fill=(120, 82, 56, 255))
-    d.rounded_rectangle([1700, y1 - 16, 1760, y1], radius=6, fill=(240, 236, 226, 255))
-    d.rounded_rectangle([1780, y1 - 14, 1830, y1], radius=6, fill=(240, 170, 180, 255))
-    out = im.convert('RGB')
-    return pixel(out, size=(1000, (H + extra) // 2))
+    """/cafe and /start, taller: more wall with a shelf above the window, and a tall chalkboard that holds everything."""
+    from lib import props, W, H
+    from scene import Scene
+    sc = Scene(sky, seed, 'tall')
+    layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    props(layer, random.Random(seed), candle=False, cookie=False, beans=True, pot=False)
+    layer.alpha_composite((hero or register_layer)(W, H))
+    sc.add_layer(layer, y=sc.off)
+    sc.glow_at(112, 64 + sc.off, 150, (255, 180, 110), 0.7)
+    return sc.render()
 
 
 def settings_layer(W, H):

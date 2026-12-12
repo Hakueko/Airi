@@ -218,16 +218,20 @@ def pixel(img, px=2.5, colors=110, size=(1000, 400)):
     return q.resize(size, Image.NEAREST)
 
 def banner(heroes, board_text, sub='~ today ~', sky='night', seed=7, extras=(), candle=True, cookie=True, beans=True, pot=True, name_slot=False):
-    """heroes: list of (sprite, x, height, steam?)"""
+    """heroes: list of (sprite, x, height, steam?). The room comes from scene.py (pixel art + light pass)."""
+    from scene import Scene
     rnd = random.Random(seed)
-    im = room(rnd, sky)
-    props(im, rnd, candle=candle, cookie=cookie, beans=beans, pot=pot)
-    board(im, board_text, None if name_slot else sub, name_slot)
-    if 'bunting' in extras: bunting(im)
-    if 'ribbon' in extras: ribbon(im)
-    for (sp, x, h, st) in heroes: place(im, sp, x, h, st)
-    if 'confetti' in extras: confetti(im, rnd)
-    glows = [(1000, 330, 520, (255, 180, 100), 70)]
-    if candle: glows.append((1275, 480, 180, (255, 170, 80), 60))
-    if sky != 'night': glows.append((470, 300, 500, (255, 240, 210), 40 if sky != 'autumn' else 30))
-    return pixel(light(im, glows))
+    sc = Scene(sky, seed, 'banner')
+    layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    props(layer, rnd, candle=candle, cookie=cookie, beans=beans, pot=pot)
+    if 'bunting' in extras: bunting(layer)
+    if 'ribbon' in extras: ribbon(layer)
+    for (sp, x, h, st) in heroes: place(layer, sp, x, h, st)
+    if 'confetti' in extras: confetti(layer, rnd)
+    sc.add_layer(layer)
+    sc.glow_at(200, 60, 190, (255, 180, 110), 0.7)   # the warm lamp over the counter
+    if candle:
+        sc.glow_at(255, 96, 40, (255, 170, 80), 0.8); sc.e.rectangle([254, 96, 256, 99], fill=(255, 190, 90))
+    text = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    board(text, board_text, None if name_slot else sub, name_slot)
+    return sc.render(text)

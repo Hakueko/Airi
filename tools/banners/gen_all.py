@@ -43,3 +43,8 @@ if want('named'):
     banner([(cake(), 1000, 470, False)], 'Happy birthday', seed=21, extras=('bunting', 'confetti'), cookie=False, name_slot=True).save(f'{OUT}/birthday_named.png')
     banner([(latte_cup(), 850, 330, True), (matcha(), 1130, 430, True)], 'Welcome', seed=31, extras=('bunting',), candle=False, name_slot=True).save(f'{OUT}/welcome_named.png')
 print('done')
+if want('drinks_bg'):  # behind house drinks: the bot draws the drink on the counter and its name on the board
+    for season in SEASONS:
+        sky = 'night' if season == 'winter' else season
+        d = f'{OUT}/drinks' if season == 'winter' else f'{OUT}/drinks/{season}'
+        banner([], 'House drink', sky=sky, seed=17, name_slot=True).save(f'{d}/bg.png')

@@ -293,30 +293,20 @@ if __name__ == '__main__':
 
 # ---- the /pet card background: the pet on a cushion by the window, a big empty chalkboard for the bot ----
 def board_scene(sky='night', seed=5, beans=True):
-    """The room with a big empty chalkboard on the right (the bot writes on it). Returns (image, draw)."""
+    """A clear 2000×800 layer with the counter props; finish_board() puts it in the room (scene.py) with the big chalkboard."""
     import random
-    from lib import room, props
-    rnd = random.Random(seed)
-    im = room(rnd, sky)
-    props(im, rnd, candle=False, cookie=False, beans=beans, pot=False)
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle([1040, 92, 1960, 586], radius=22, fill=(104, 70, 46, 255))
-    d.rounded_rectangle([1040, 92, 1960, 110], radius=10, fill=(140, 98, 66, 255))
-    d.rounded_rectangle([1066, 118, 1934, 560], radius=12, fill=(44, 52, 47, 255))
-    for _ in range(26):                                    # old chalk smudges
-        x, y = rnd.randint(1090, 1900), rnd.randint(140, 540)
-        d.ellipse([x - 60, y - 14, x + 60, y + 14], fill=(50, 59, 54, 255))
-    d.rectangle([1120, 586, 1880, 600], fill=(120, 82, 56, 255))            # chalk ledge
-    d.rounded_rectangle([1700, 570, 1760, 586], radius=6, fill=(240, 236, 226, 255))
-    d.rounded_rectangle([1780, 572, 1830, 586], radius=6, fill=(240, 170, 180, 255))
+    from lib import props, W, H
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    props(im, random.Random(seed), candle=False, cookie=False, beans=beans, pot=False)
     return im
 
 
 def finish_board(im, sky):
-    from lib import light, pixel
-    glows = [(560, 330, 520, (255, 180, 100), 60)]
-    if sky != 'night': glows.append((470, 300, 500, (255, 240, 210), 40))
-    return pixel(light(im, glows))
+    from scene import Scene
+    sc = Scene(sky, 5, 'board')
+    sc.add_layer(im)
+    sc.glow_at(112, 64, 150, (255, 180, 110), 0.7)
+    return sc.render()
 
 
 def shadow(im, box, blur=12):
