@@ -1,12 +1,15 @@
-// Airi's café, as a Discord Activity: see who's sitting where and pick a seat.
+// Airi's café, as a Discord Activity: the Christmas café, where you click a free seat to sit down.
+// Outside Discord (no frame_id in the address) it runs a demo with sample guests, for previews.
 import { DiscordSDK } from '@discord/embedded-app-sdk';
 import { SCENE } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
-const COLORS = ['#6f8fb8', '#b0596a', '#7ea35e', '#efe6d6', '#e6b450', '#6f5aa0'];
-let sdk; let token; let guild; let me = null; let data = { people: [] };
+const DEMO = !new URLSearchParams(location.search).has('frame_id');
+const AREA = (a) => (a.startsWith('table') ? `Table ${a.slice(6)}` : a === 'the counter' ? 'the counter' : 'the fireside');
+let sdk; let token; let guild; let data = { people: [] }; let seen = new Set();
 
 const api = async (path, body) => {
+  if (DEMO) return demo(path, body);
   const r = await fetch(`/.proxy/api/${path}${body ? '' : `?guild=${guild}`}`, {
     method: body ? 'POST' : 'GET',
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -23,62 +26,59 @@ function toast(text) {
   clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 2600);
 }
 
-// Biggest whole-number zoom that fits, so the pixels stay crisp
+// Biggest zoom (in half steps) that fits, so the pixels stay crisp
 function fit() {
-  const z = Math.max(1, Math.floor(Math.min(window.innerWidth / SCENE.size[0], (window.innerHeight - 40) / SCENE.size[1]) * 2) / 2);
+  const z = Math.max(1, Math.floor(Math.min(window.innerWidth / SCENE.size[0], window.innerHeight / SCENE.size[1]) * 2) / 2);
   $('stage').style.transform = `scale(${z})`;
 }
 
-function sprite(key, x, y, z) {
-  const m = SCENE.sheet[key];
-  const el = document.createElement('div');
-  el.className = 'spr';
-  Object.assign(el.style, { left: `${x + m.dx}px`, top: `${y + m.dy}px`, width: `${m.w}px`, height: `${m.h}px`, backgroundPosition: `${-m.sx}px ${-m.sy}px`, zIndex: z });
-  return el;
+function tip(e, text) {
+  const t = $('tip'); t.textContent = text; t.hidden = false;
+  t.style.left = `${Math.min(e.clientX + 14, window.innerWidth - t.offsetWidth - 8)}px`; t.style.top = `${e.clientY + 16}px`;
 }
 
-function showTip(e, text) {
-  const t = $('tip'); t.textContent = text; t.hidden = false;
-  t.style.left = `${e.clientX + 12}px`; t.style.top = `${e.clientY + 12}px`;
+function avatar(p) {
+  const box = document.createElement('div'); box.className = 'av';
+  const ini = () => { box.textContent = ''; const d = document.createElement('div'); d.className = 'ini'; d.textContent = (p.name[0] || '?').toUpperCase(); box.append(d); };
+  if (p.av) {
+    const img = document.createElement('img');
+    img.src = p.av.startsWith('data:') ? p.av : `/.proxy/api/avatar?p=${encodeURIComponent(p.av)}`;
+    img.alt = ''; img.onerror = ini; box.append(img);
+  } else ini();
+  return box;
 }
 
 function draw() {
   const layer = $('layer');
   layer.textContent = '';
   const bySeat = Object.fromEntries(data.people.map((p) => [p.seat, p]));
-  for (const t of SCENE.tables) layer.append(sprite('table', t.x, t.y, t.y * 10 + 5));
-  for (const st of SCENE.seats) {
+  // far seats first, so nearer avatars sit on top
+  for (const st of [...SCENE.seats].sort((a, b) => b.z - a.z)) {
     const p = bySeat[st.id];
-    const base = `${st.style}_${st.orient}_`;
-    const el = sprite(p ? base + p.v : `${base}empty`, st.x, st.y, st.y * 10);
-    el.classList.add('seat');
-    if (!p) {
-      el.classList.add('free');
-      el.addEventListener('click', () => sit(st.id));
-      el.addEventListener('mousemove', (e) => showTip(e, `Sit at ${st.area}`));
+    const r = Math.min(8, Math.max(5.5, st.r * 0.5)); // avatar radius: a bit of depth, never huge
+    const el = document.createElement('div');
+    el.className = `seat ${p ? 'taken' : 'free'}${p?.me ? ' me' : ''}`;
+    Object.assign(el.style, { left: `${st.x - r}px`, top: `${st.y - r * 0.6}px`, width: `${r * 2}px`, height: `${r * 2}px` });
+    if (p) {
+      el.append(avatar(p));
+      if (p.me) { const y = document.createElement('div'); y.className = 'you'; y.textContent = 'you'; el.append(y); }
+      if (!seen.has(`${p.id}:${st.id}`)) el.classList.add('pop');
+      el.addEventListener('mousemove', (e) => tip(e, p.me ? `You · ${AREA(st.area)} · click to get up` : `${p.name} · ${AREA(st.area)}`));
+      if (p.me) el.addEventListener('click', leave);
     } else {
-      el.addEventListener('mousemove', (e) => showTip(e, p.me ? `You · ${st.area}` : `${p.name} · ${st.area}`));
+      el.addEventListener('mousemove', (e) => tip(e, `Free seat · ${AREA(st.area)}`));
+      el.addEventListener('click', () => sit(st.id));
     }
     el.addEventListener('mouseleave', () => { $('tip').hidden = true; });
     layer.append(el);
-    if (p) {
-      const m = SCENE.sheet[base + p.v];
-      const b = document.createElement('div');
-      b.className = `badge${p.me ? ' me' : ''}`;
-      Object.assign(b.style, { left: `${st.x + 1}px`, top: `${st.y + m.dy - (p.me ? 16 : 12)}px`, zIndex: p.me ? 6000 : st.y * 10 + 4000 });
-      const dot = document.createElement('div');
-      dot.className = 'dot'; dot.style.background = COLORS[p.v]; dot.textContent = (p.name[0] || '?').toUpperCase();
-      b.append(dot);
-      if (p.me) { const l = document.createElement('div'); l.className = 'label'; l.textContent = 'you'; b.append(l); }
-      layer.append(b);
-    }
   }
+  seen = new Set(data.people.map((p) => `${p.id}:${p.seat}`));
   const mine = data.people.find((p) => p.me);
-  const area = mine ? SCENE.seats.find((s) => s.id === mine.seat)?.area : null;
+  const area = mine && SCENE.seats.find((s) => s.id === mine.seat)?.area;
   const mates = mine ? data.people.filter((p) => !p.me && SCENE.seats.find((s) => s.id === p.seat)?.area === area) : [];
   $('me').textContent = mine
-    ? `You're at ${area}${mates.length ? ` with ${mates.map((p) => p.name).join(', ')} · +10% XP ✨` : ' · invite someone for +10% XP'}`
-    : 'Click a free seat to sit down';
+    ? `You're at ${AREA(area)}${mates.length ? ` with ${mates.map((p) => p.name).join(', ')} · +10% XP ✨` : ' · invite someone for +10% XP'}`
+    : 'Click a glowing seat to sit down ☕';
   $('leave').hidden = !mine;
   $('count').textContent = `${data.people.length} of ${SCENE.seats.length} seats taken`;
 }
@@ -92,16 +92,85 @@ async function refresh() {
 }
 
 async function sit(seat) {
-  try { data = await api('sit', { seat }); draw(); toast(`You sat down at ${data.area} ☕`); } catch (e) { toast(e.message); refresh(); }
+  $('tip').hidden = true;
+  try { data = await api('sit', { seat }); draw(); toast(`You sat down at ${AREA(data.area)} ☕`); } catch (e) { toast(e.message); refresh(); }
 }
 
-$('leave').addEventListener('click', async () => {
+async function leave() {
+  $('tip').hidden = true;
   try { data = await api('leave', {}); draw(); toast('You got up and stretched 🚶'); } catch (e) { toast(e.message); }
-});
+}
+
+// ---------------------------------------------------------------- living scene: snow, fire, candles, fairy lights
+const fx = $('fx').getContext('2d');
+const [WX0, WY0, WX1, WY1] = SCENE.window;
+const flakes = Array.from({ length: 70 }, () => ({ x: WX0 + Math.random() * (WX1 - WX0), y: WY0 + Math.random() * (WY1 - WY0), v: 0.08 + Math.random() * 0.14, s: Math.random() * 6 }));
+const tw = SCENE.twinkles.map(([x, y, c]) => ({ x: Math.round(x), y: Math.round(y), c, ph: Math.random() * 6.3, sp: 0.6 + Math.random() * 1.6 }));
+function glow(x, y, r, rgb, a) {
+  const g = fx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  fx.fillStyle = g; fx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+let last = 0;
+function tick(t) {
+  requestAnimationFrame(tick);
+  if (t - last < 66) return; // ~15 fps is plenty for pixel art
+  last = t; const s = t / 1000;
+  fx.clearRect(0, 0, 480, 270);
+  // snow outside the window
+  fx.fillStyle = 'rgba(235,240,255,0.85)';
+  for (const f of flakes) {
+    f.y += f.v * 4; f.x += Math.sin(s + f.s) * 0.15;
+    if (f.y > WY1 - 2) { f.y = WY0; f.x = WX0 + Math.random() * (WX1 - WX0); }
+    if (f.x > WX0 && f.x < WX1) fx.fillRect(Math.round(f.x), Math.round(f.y), 1, 1);
+  }
+  // fire and candles breathing
+  const fl = 0.16 + 0.08 * Math.sin(s * 9) * Math.sin(s * 5.3 + 1) + 0.05 * Math.random();
+  for (const [x, y] of SCENE.fire) { glow(x, y + 4, 70, '255,120,40', fl); glow(x, y + 6, 18, '255,200,90', fl * 1.6); }
+  for (const [x, y] of SCENE.candles) glow(x, y, 9, '255,190,100', 0.12 + 0.1 * Math.random());
+  // fairy lights twinkling, each at its own pace
+  for (const l of tw) {
+    const a = Math.max(0, Math.sin(s * l.sp + l.ph));
+    if (a < 0.4) continue;
+    fx.globalAlpha = (a - 0.4) * 1.6;
+    fx.fillStyle = l.c; fx.fillRect(l.x, l.y, 1, 1);
+    fx.globalAlpha = (a - 0.4) * 0.5; fx.fillRect(l.x - 1, l.y, 3, 1); fx.fillRect(l.x, l.y - 1, 1, 3);
+    fx.globalAlpha = 1;
+  }
+}
+
+// ---------------------------------------------------------------- demo mode (opened outside Discord)
+const COLORS = ['#c0504d', '#4f81bd', '#9bbb59', '#8064a2', '#f79646', '#4bacc6'];
+function dot(name, i) {
+  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d');
+  g.fillStyle = COLORS[i % COLORS.length]; g.fillRect(0, 0, 32, 32);
+  g.fillStyle = '#fff'; g.font = 'bold 18px sans-serif'; g.textAlign = 'center'; g.fillText(name[0], 16, 23);
+  return c.toDataURL();
+}
+const DEMO_PEOPLE = [['Mochi', 'T1l'], ['Yuki', 'T1r'], ['Bean', 'F2'], ['Latte', 'B2'], ['Kiri', 'T3f'], ['Pip', 'T4b'], ['Sora', 'F3']]
+  .map(([name, seat], i) => ({ id: String(i), name, seat, av: dot(name, i), me: false }));
+function demo(path, body) {
+  const out = (extra = {}) => ({ cafe: { name: "Airi's café", tagline: 'Merry Christmas ☕ (demo)' }, people: DEMO_PEOPLE, ...extra });
+  if (path === 'sit') {
+    if (DEMO_PEOPLE.some((p) => p.seat === body.seat && !p.me)) throw new Error('Someone is already sitting there.');
+    const me = DEMO_PEOPLE.find((p) => p.me) ?? DEMO_PEOPLE[DEMO_PEOPLE.push({ id: 'me', name: 'You', av: dot('Y', 5), me: true }) - 1];
+    me.seat = body.seat;
+    return out({ area: SCENE.seats.find((s) => s.id === body.seat).area });
+  }
+  if (path === 'leave') { const i = DEMO_PEOPLE.findIndex((p) => p.me); if (i >= 0) DEMO_PEOPLE.splice(i, 1); }
+  return out();
+}
+
+$('leave').addEventListener('click', leave);
 window.addEventListener('resize', fit);
 
 (async () => {
   fit();
+  requestAnimationFrame(tick);
+  if (DEMO) {
+    if (new URLSearchParams(location.search).has('sit')) demo('sit', { seat: new URLSearchParams(location.search).get('sit') });
+    return refresh();
+  }
   try {
     const { clientId } = await api('config');
     sdk = new DiscordSDK(clientId);
@@ -110,7 +179,7 @@ window.addEventListener('resize', fit);
     if (!guild) { $('me').textContent = 'Open the café from a server (not a DM) to sit down.'; return; }
     const { code } = await sdk.commands.authorize({ client_id: clientId, response_type: 'code', state: '', prompt: 'none', scope: ['identify', 'guilds'] });
     ({ access_token: token } = await api('token', { code }));
-    me = (await sdk.commands.authenticate({ access_token: token })).user;
+    await sdk.commands.authenticate({ access_token: token });
     await refresh();
     setInterval(refresh, 4000);
   } catch (e) {

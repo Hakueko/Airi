@@ -51,17 +51,40 @@ async function member(guildId, user) {
 
 const variant = (id) => Number(BigInt(id) % 6n);
 
+const missing = new Map(); // ids that aren't in the server (test guests, people who left): don't ask Discord every poll
 async function state(guild, me) {
   const rows = await seats.taken(guild.id);
   const people = [];
   for (const r of rows) {
-    const m = guild.members.cache.get(r.user_id) ?? await guild.members.fetch(r.user_id).catch(() => null);
-    people.push({ id: r.user_id, seat: r.seat, name: m?.displayName ?? 'Guest', v: variant(r.user_id), me: r.user_id === me });
+    let m = guild.members.cache.get(r.user_id);
+    if (!m && (missing.get(r.user_id) ?? 0) < Date.now()) {
+      m = await guild.members.fetch(r.user_id).catch(() => null);
+      if (!m) missing.set(r.user_id, Date.now() + 10 * 60e3);
+    }
+    const av = m ? new URL(m.displayAvatarURL({ extension: 'png', size: 64 })).pathname.slice(1) : `embed/avatars/${variant(r.user_id)}.png`;
+    people.push({ id: r.user_id, seat: r.seat, name: m?.displayName ?? 'Guest', av, me: r.user_id === me });
   }
   return { people, mySeat: people.find((p) => p.me)?.seat ?? null, areas: seats.AREAS.map((a) => a.name) };
 }
 
+// Avatars come through the bot, so the page needs no extra URL mapping. Only Discord's avatar paths are allowed.
+const avatars = new Map(); // path -> { buf, until }
+async function avatar(res, p) {
+  if (!/^(avatars|guilds|embed\/avatars)\/[\w/.-]+\.png$/.test(p ?? '') || p.includes('..')) return send(res, 400, 'bad avatar', 'text/plain');
+  let hit = avatars.get(p);
+  if (!hit || hit.until < Date.now()) {
+    const r = await fetch(`https://cdn.discordapp.com/${p}?size=64`);
+    if (!r.ok) return send(res, 404, 'no avatar', 'text/plain');
+    hit = { buf: Buffer.from(await r.arrayBuffer()), until: Date.now() + 60 * 60e3 };
+    if (avatars.size > 2000) avatars.clear();
+    avatars.set(p, hit);
+  }
+  res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=3600' });
+  return res.end(hit.buf);
+}
+
 async function api(req, res, url) {
+  if (url.pathname === '/api/avatar') return avatar(res, url.searchParams.get('p'));
   if (url.pathname === '/api/config') return send(res, 200, { clientId: process.env.CLIENT_ID });
 
   if (url.pathname === '/api/token' && req.method === 'POST') {

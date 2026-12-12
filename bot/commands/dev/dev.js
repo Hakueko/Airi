@@ -23,6 +23,9 @@ if (!process.env.DEV_GUILD_ID) {
       .addSubcommand((s) => s.setName('stamps').setDescription('Set your loyalty stamps (to test a full card)')
         .addIntegerOption((o) => o.setName('count').setDescription('0 to 9').setRequired(true).setMinValue(0).setMaxValue(9)))
       .addSubcommand((s) => s.setName('regular').setDescription('Pretend you have 25 served orders here (to unlock your mug)'))
+      .addSubcommand((s) => s.setName('seats').setDescription('Fill the café Activity with test guests, or clear every seat')
+        .addStringOption((o) => o.setName('do').setDescription('Fill or clear').setRequired(true).addChoices({ name: 'fill', value: 'fill' }, { name: 'clear', value: 'clear' }))
+        .addIntegerOption((o) => o.setName('count').setDescription('How many guests (default 8)').setMinValue(1).setMaxValue(23)))
       .addSubcommand((s) => s.setName('reset-daily').setDescription('Make /daily ready again (keeps your streak)'))
       .addSubcommand((s) => s.setName('mischief').setDescription('A pet visits your newest tray item right now'))
       .addSubcommand((s) => s.setName('sync').setDescription('Send the commands again to every server Airi Dev is in'))
@@ -80,6 +83,26 @@ if (!process.env.DEV_GUILD_ID) {
           [interaction.guildId, interaction.user.id, n],
         );
         return interaction.reply({ content: `🪙 Done! You now have **${r.rows[0].credits}** credits here.`, flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'seats') {
+        const seats = require('../../lib/seats');
+        if (interaction.options.getString('do') === 'clear') {
+          await query('DELETE FROM table_seats WHERE guild_id = $1', [interaction.guildId]);
+          return interaction.reply({ content: 'Every seat is free again 🧹', flags: MessageFlags.Ephemeral });
+        }
+        // real people from the server first (bots too), then made-up guests
+        const n = interaction.options.getInteger('count') ?? 8;
+        const real = [...interaction.guild.members.cache.values()].filter((m) => m.id !== interaction.user.id).map((m) => m.id);
+        const ids = [...real, ...Array.from({ length: 30 }, (_, i) => `90000000000000000${String(i).padStart(2, '0')}`)].slice(0, n);
+        const busy = new Set((await seats.taken(interaction.guildId)).map((r) => r.seat));
+        const free = Object.keys(seats.AREA_OF).filter((s) => !busy.has(s)).sort(() => Math.random() - 0.5);
+        let done = 0;
+        for (const id of ids) {
+          const seat = free.pop(); if (!seat) break;
+          const r = await seats.sit(interaction.guildId, id, { seat });
+          if (r.ok) done++;
+        }
+        return interaction.reply({ content: `${done} test guests sat down. Open the café to see them ☕\n-# \`/dev seats clear\` frees every seat.`, flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'reset-daily') {
         await query("UPDATE wallets SET daily_last = now() - interval '25 hours' WHERE guild_id = $1 AND user_id = $2", [interaction.guildId, interaction.user.id]);

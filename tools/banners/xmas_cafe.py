@@ -1,3 +1,4 @@
+import os
 """Airi's café at Christmas, for the Activity: real pixel art.
 Drawn pixel by pixel at its final size (480×270, shown ×4), in a little 3D room, then lit by a
 "shader" pass: lamps, fire, candles and moonlight add up into a light map, the light falls in
@@ -620,6 +621,7 @@ def render(path, preview_avatars=False):
     room(cv)
     rug(cv, -2.6, 2.0, 3.0, 6.0)
     X0, Y0, X1, Y1 = window(cv, -1.7, 1.4, 1.05, 2.55)
+    win = [X0, Y0, X1, Y1]
     garland_swag(cv, X0 - 6, X1 + 6, Y0 - 6, n=3)
     chalkboard(cv, 2.0, 3.6, 1.35, 2.4)
     frame(cv, int(P(-2.05, 2.75, BACK)[0]), int(P(-2.05, 2.75, BACK)[1]), 10, 8)
@@ -647,10 +649,32 @@ def render(path, preview_avatars=False):
     big_plant(cv, 2.35, 1.9, 1)
     img = shade_pass(cv)
     img.save(path.replace('.png', '_small.png'))
+    export(cv, win)
     big = img.resize((W * 4, H * 4), Image.NEAREST)
     big.save(path)
     return big
 
 
+def export(cv, win):
+    """What the Activity needs: seat spots, the window (snow), the fire and candles (flicker) and the little lights (twinkle)."""
+    import json
+    AREA_NAME = {'the fireside': 'the fireside', 'the counter': 'the counter'}
+    out_seats = []
+    for st in seats():
+        x, y, r = seat_screen(st, scale=1)
+        out_seats.append({'id': st['id'], 'area': st['area'], 'x': round(x, 1), 'y': round(y, 1), 'r': round(max(r, 4.5), 1), 'z': st['z']})
+    tw = [[round(l[0], 1), round(l[1], 1), '#%02x%02x%02x' % tuple(l[3])] for l in cv.lights if l[2] <= 9]
+    fire = [[round(l[0], 1), round(l[1], 1)] for l in cv.lights if l[2] >= 100][:1]
+    candles = [[round(l[0], 1), round(l[1], 1)] for l in cv.lights if 15 <= l[2] <= 26 and l[3][1] < 200]
+    scene = {'size': [W, H], 'seats': out_seats, 'window': win, 'fire': fire, 'candles': candles, 'twinkles': tw}
+    json.dump({'seats': [{'id': s_['id'], 'area': s_['area']} for s_ in out_seats]}, open(OUT_BOT, 'w'), indent=1)
+    open(OUT_JS, 'w').write('// Made by tools/banners/xmas_cafe.py: seat spots, window, fire, candles and fairy lights\nexport const SCENE = ' + json.dumps(scene) + ';\n')
+
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
+OUT_BOT = os.path.join(ROOT, 'bot', 'lib', 'scene.json')
+OUT_JS = os.path.join(ROOT, 'activity', 'src', 'scene.js')
+
 if __name__ == '__main__':
     render('/tmp/xmas.png')
+    import shutil; shutil.copy('/tmp/xmas_small.png', os.path.join(ROOT, 'activity', 'assets', 'cafe.png'))

@@ -1,4 +1,5 @@
-// The café's seats (the Cozy Corner design): 12 tables of 4, 6 counter stools and 6 fireside armchairs.
+// The café's seats (the Christmas café): 4 tables of 4, 5 counter stools and 3 fireside armchairs.
+// The seat list comes from scene.json, made by tools/banners/xmas_cafe.py together with the picture.
 // Shared by /table, coffee dates and the café Activity. A seat lasts 2 hours.
 const { query } = require('../db');
 const SCENE = require('./scene.json');
@@ -6,7 +7,7 @@ const SCENE = require('./scene.json');
 const AREAS = [
   { key: 'the fireside', name: 'Fireside armchairs', emoji: '🔥', vibe: 'warming their hands by the fire' },
   { key: 'the counter', name: 'Counter stools', emoji: '🪑', vibe: 'chatting with the baristas' },
-  ...Array.from({ length: 12 }, (_, i) => ({ key: `table ${i + 1}`, name: `Table ${i + 1}`, emoji: '☕', vibe: 'sharing stories over warm drinks' })),
+  ...Array.from({ length: new Set(SCENE.seats.filter((s) => s.area.startsWith('table')).map((s) => s.area)).size }, (_, i) => ({ key: `table ${i + 1}`, name: `Table ${i + 1}`, emoji: '☕', vibe: 'sharing stories over warm drinks' })),
 ];
 const AREA_OF = Object.fromEntries(SCENE.seats.map((s) => [s.id, AREAS.findIndex((a) => a.key === s.area)]));
 const SEATS_IN = AREAS.map((a) => SCENE.seats.filter((s) => s.area === a.key).map((s) => s.id));
