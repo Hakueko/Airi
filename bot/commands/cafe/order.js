@@ -168,10 +168,11 @@ async function serve(client, orderId, quality, baristaId = null) {
     if (b.p >= 10) await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'perfect_10'));
     if (b.n >= 100) await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'brews_100'));
     if (o.rush) await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'rush'));
+    const logCh = (await require('../../lib/cafelog').logChannel(client, o.guild_id)) ?? ch;
     const was = barista.rankFor(before);
     const now = barista.rankFor(before + 1);
     if (now !== was) {
-      await ch?.send({ content: `${now.emoji} <@${baristaId}> is now a **${now.name}**! ${now.bonus ? `They earn **+${Math.round(now.bonus * 100)}%** on every brew.` : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
+      await logCh?.send({ content: `${now.emoji} <@${baristaId}> is now a **${now.name}**! ${now.bonus ? `They earn **+${Math.round(now.bonus * 100)}%** on every brew.` : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
     }
     if (shift && shift.served + 1 >= 10) await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'shift'));
   }
@@ -185,14 +186,14 @@ async function serve(client, orderId, quality, baristaId = null) {
          cards_filled = cards_filled + CASE WHEN stamps + 1 >= $3 THEN 1 ELSE 0 END
        WHERE guild_id = $1 AND user_id = $2 RETURNING stamps, free_drinks`, [o.guild_id, o.user_id, STAMPS])).rows[0];
     if (st && st.stamps === 0) {
-      await ch?.send({ content: `-# 🎟️ <@${o.user_id}> filled their loyalty card! Their next drink is on the house: **/order** with **free: True**`, allowedMentions: { parse: [] } }).catch(() => {});
+      await ((await require('../../lib/cafelog').logChannel(client, o.guild_id)) ?? ch)?.send({ content: `-# 🎟️ <@${o.user_id}> filled their loyalty card! Their next drink is on the house: **/order** with **free: True**`, allowedMentions: { parse: [] } }).catch(() => {});
       await badges.announce(ch, o.user_id, await badges.award(o.guild_id, o.user_id, 'loyal'));
     }
   }
 
   // The food critic's verdict
   if (critic) {
-    await ch?.send({
+    await ((await require('../../lib/cafelog').logChannel(client, o.guild_id)) ?? ch)?.send({
       content: `🧐 **The food critic's review** of ${cafeNow.name}: ${'⭐'.repeat(critic.stars)}${'☆'.repeat(5 - critic.stars)}\n> *"${pick(critic.quotes).replace('{item}', it.name)}"*\n-# The café earned **${critic.xp}** extra XP`,
       allowedMentions: { parse: [] },
     }).catch(() => {});
@@ -394,7 +395,7 @@ module.exports = {
         const t = ok.rows[0];
         t.regular = (await servedCount(t.guild_id, t.user_id)) >= 5;
         const ch = await editTicket(interaction.client, t, `✅ **Served** by <@${t.barista_id}> · ${QUALITY[t.quality]}`, [tipRow(t)]);
-        await ch?.send({ content: `-# 💝 <@${t.user_id}> tipped <@${t.barista_id}> **${n}** credits. So sweet!`, allowedMentions: { users: [t.barista_id] } }).catch(() => {});
+        await require('../../lib/cafelog').log(interaction.client, t.guild_id, { content: `-# 💝 <@${t.user_id}> tipped <@${t.barista_id}> **${n}** credits. So sweet!`, allowedMentions: { users: [t.barista_id] } }).catch(() => {});
         await badges.announce(ch, t.user_id, await badges.award(t.guild_id, t.user_id, 'tipper'));
         return interaction.editReply({ content: `💝 You tipped **${n}** credits. Thank you!`, components: [] });
       }
@@ -475,8 +476,8 @@ module.exports = {
       const n = (await query(
         "SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND rush AND status = 'served' AND served_at > now() - interval '30 minutes'",
         [guildId])).rows[0].n;
-      const ch = await client.channels.fetch(channelId).catch(() => null);
-      await ch?.send({ content: `-# 🔥 Rush hour is over! **${n}** order${n === 1 ? '' : 's'} served. Great teamwork, baristas ☕` }).catch(() => {});
+      void channelId;
+      await require('../../lib/cafelog').log(client, guildId, { content: `-# 🔥 Rush hour is over! **${n}** order${n === 1 ? '' : 's'} served. Great teamwork, baristas ☕` }).catch(() => {});
     });
 
     // Every Monday: barista of the week in each café
@@ -494,8 +495,7 @@ module.exports = {
            GROUP BY o.guild_id, o.barista_id, c.channel_id ORDER BY o.guild_id, n DESC`);
         for (const row of r.rows) {
           await badges.award(row.guild_id, row.barista_id, 'barista_week');
-          const ch = await client.channels.fetch(row.channel_id).catch(() => null);
-          await ch?.send({ content: `👑 **Barista of the week:** <@${row.barista_id}> with **${row.n}** orders brewed! Thank you for keeping the café running ☕` }).catch(() => {});
+          await require('../../lib/cafelog').log(client, row.guild_id, { content: `👑 **Barista of the week:** <@${row.barista_id}> with **${row.n}** orders brewed! Thank you for keeping the café running ☕` }).catch(() => {});
         }
       } finally {
         await scheduler.schedule('barista.week', nextMonday());

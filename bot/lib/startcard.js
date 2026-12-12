@@ -27,8 +27,10 @@ function startCard(o) {
     val(L, 132, `${o.gift} credits`);
     b.text(R, 120, 'guests welcomed', 8, C.warm, 75);
     val(R, 132, String(o.guests));
-    b.text(L, 150, 'pet mischief', 8, C.warm, 150);
-    b.text(L, 162, o.mischief ? 'on · pets spill and steal now and then' : 'off · the pets behave', 9, C.chalk, 150);
+    b.text(L, 150, 'news channel', 8, C.warm, 75);
+    val(L, 162, o.log && `#${o.log}`, 'café channel');
+    b.text(R, 150, 'pet mischief', 8, C.warm, 75);
+    val(R, 162, o.mischief ? 'on' : 'off');
   }, 'start.png');
 }
 

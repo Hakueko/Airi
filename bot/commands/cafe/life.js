@@ -105,7 +105,7 @@ async function wander(client) {
     const pets = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = ANY($2)', [gid, users])).rows;
     if (!pets.length) continue;
     const pet = pick(pets);
-    const ch = await client.channels.fetch(cafe.channel_id).catch(() => null);
+    const ch = await require('../../lib/cafelog').logChannel(client, gid);
     await ch?.send({ content: `-# ${pick(WANDER)(pet.name, pick(users))}`, allowedMentions: { parse: [] } }).catch(() => {});
   }
 }

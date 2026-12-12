@@ -35,13 +35,13 @@ module.exports = {
     const rankLine = `-# ${rank.emoji} ${rank.name} · ${n} brews${next ? ` · ${next.min - n} more to ${next.emoji} ${next.name}` : ''}`;
     if (open) {
       const s = await endShift(gid, uid);
-      const ch = await interaction.client.channels.fetch(cafe.channel_id).catch(() => null);
+      const ch = await require('../../lib/cafelog').logChannel(interaction.client, gid);
       await ch?.send({ content: `-# 🔴 <@${uid}> clocked out`, allowedMentions: { parse: [] } }).catch(() => {});
       return interaction.editReply(`${summary(s)}\n${rankLine}`);
     }
     const s = (await query('INSERT INTO shifts (guild_id, user_id) VALUES ($1, $2) RETURNING *', [gid, uid])).rows[0];
     await scheduler.schedule('shift.end', new Date(Date.now() + barista.SHIFT.maxHours * 3600e3), { guildId: gid, userId: uid, id: s.id });
-    const ch = await interaction.client.channels.fetch(cafe.channel_id).catch(() => null);
+    const ch = await require('../../lib/cafelog').logChannel(interaction.client, gid);
     await ch?.send({ content: `-# 🟢 <@${uid}> clocked in · ${rank.emoji} ${rank.name} on duty`, allowedMentions: { parse: [] } }).catch(() => {});
     return interaction.editReply(`🟢 **You're on shift!** New orders ping you (instead of the whole role), and every brew pays **+${barista.SHIFT.brewBonus}** credits.\n-# Use **/shift** again to clock out (it ends by itself after ${barista.SHIFT.maxHours} hours).\n${rankLine}`);
   },

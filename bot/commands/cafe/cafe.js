@@ -94,7 +94,8 @@ module.exports = {
           if (r.rowCount) {
             note = `✅ ${d.emoji} **${d.name}** is up! It shows in every order picture and on **/cafe**.`;
             const c = await getCafe(gid);
-            const ch = await interaction.client.channels.fetch(c.channel_id).catch(() => null);
+            const ch = await require('../../lib/cafelog').logChannel(interaction.client, gid);
+            void c;
             await ch?.send({ content: `-# ${d.emoji} The café just got a new **${d.name.toLowerCase()}**, paid from the till. Cozier already!` }).catch(() => {});
           } else {
             note = `${emoji.coins} The till needs \`${d.price}\` credits for that.`;

@@ -20,6 +20,7 @@ async function panel(guild, cafe, note = '') {
     channel: cafe.channel_id ? guild.channels.cache.get(cafe.channel_id)?.name ?? 'café' : null,
     role: cafe.barista_role ? guild.roles.cache.get(cafe.barista_role)?.name ?? 'baristas' : null,
     gift: cafe.welcome_gift, guests, mischief: cafe.mischief !== false,
+    log: cafe.log_channel_id ? guild.channels.cache.get(cafe.log_channel_id)?.name ?? 'news' : null,
   });
   const embed = card(colors.dark)
     .setAuthor({ name: guild.name, iconURL: guild.iconURL() ?? undefined })
@@ -41,6 +42,8 @@ async function panel(guild, cafe, note = '') {
   const rows = [
     new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId('start:channel')
       .setPlaceholder('Pick the café channel…').setChannelTypes(ChannelType.GuildText)),
+    new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId('start:logchannel')
+      .setPlaceholder('Café news channel (optional): badges, seats, upgrades…').setChannelTypes(ChannelType.GuildText).setMinValues(0).setMaxValues(1)),
     new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId('start:role')
       .setPlaceholder('Barista role (optional)…').setMinValues(0).setMaxValues(1)),
     new ActionRowBuilder().addComponents(
@@ -144,6 +147,18 @@ module.exports = {
         return interaction.editReply(await panel(g, cafe, note));
       }
 
+      if (action === 'logchannel') {
+        const ch = interaction.channels.first();
+        if (!ch) {
+          cafe = await saveCafe(g.id, { log_channel_id: null });
+          return interaction.editReply(await panel(g, cafe, '✅ Café news goes to the café channel again.'));
+        }
+        if (!ch.permissionsFor(g.members.me)?.has([P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles])) {
+          return interaction.editReply(await panel(g, cafe, `⚠️ I can't post in ${ch} yet. Please give me **Send Messages**, **Embed Links** and **Attach Files** there.`));
+        }
+        cafe = await saveCafe(g.id, { log_channel_id: ch.id });
+        return interaction.editReply(await panel(g, cafe, `✅ Café news (badges, seats, upgrades, level ups…) goes to ${ch} now. Orders stay in the café channel.`));
+      }
       if (action === 'channel') {
         const ch = interaction.channels.first();
         if (!ch.permissionsFor(g.members.me)?.has([P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles])) {

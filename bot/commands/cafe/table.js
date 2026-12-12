@@ -53,8 +53,7 @@ async function view(guildId, userId, note = '') {
 // Says hi in the café channel when you join someone
 async function joined(client, guildId, userId, res) {
   if (!res.ok || !res.others.length) return;
-  const cafe = await getCafe(guildId);
-  const ch = cafe.channel_id ? await client.channels.fetch(cafe.channel_id).catch(() => null) : null;
+  const ch = await require('../../lib/cafelog').logChannel(client, guildId);
   await ch?.send({ content: `-# ${res.area.emoji} <@${userId}> joined ${res.others.map((u) => `<@${u}>`).join(' and ')} at ${res.area.name.toLowerCase()}`, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
@@ -66,7 +65,7 @@ async function ambient(client) {
      WHERE s.seat IS NOT NULL AND s.sat_at > now() - interval '1 hour' GROUP BY s.guild_id, s.table_no, c.channel_id HAVING count(*) >= 2`);
   for (const t of r.rows) {
     if (Math.random() > 0.25) continue;
-    const ch = await client.channels.fetch(t.channel_id).catch(() => null);
+    const ch = await require('../../lib/cafelog').logChannel(client, t.guild_id);
     const T = seats.AREAS[t.table_no];
     if (!T) continue;
     await ch?.send({ content: `-# ${T.emoji} At ${T.name.toLowerCase()}, ${t.users.map((u) => `<@${u}>`).join(' and ')} are ${T.vibe}`, allowedMentions: { parse: [] } }).catch(() => {});

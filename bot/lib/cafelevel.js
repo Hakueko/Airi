@@ -55,7 +55,7 @@ async function gain(guildId, amount, { served = true } = {}) {
 // Small café-wide line when the café grows
 async function announce(client, cafe, up) {
   if (!up.length || !cafe.channel_id) return;
-  const ch = await client.channels.fetch(cafe.channel_id).catch(() => null);
+  const ch = await require('./cafelog').logChannel(client, cafe.guild_id);
   if (!ch) return;
   const lv = up[up.length - 1];
   const got = up.filter((l) => UNLOCKS[l]).map((l) => UNLOCKS[l].text);

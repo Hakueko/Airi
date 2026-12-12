@@ -36,7 +36,8 @@ async function progress(guildId) {
 }
 
 // After each served order: announce a new goal, or celebrate a reached one
-async function onServe(guildId, channel) {
+async function onServe(guildId, cafeChannel) {
+  const channel = cafeChannel?.client ? (await require('./cafelog').logChannel(cafeChannel.client, guildId)) ?? cafeChannel : cafeChannel;
   const p = await progress(guildId);
   if (!p) return;
   if (p.isNew) {

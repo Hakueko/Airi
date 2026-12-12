@@ -40,7 +40,8 @@ async function list(guildId, userId) {
 // A small line in the channel when someone earns one
 async function announce(channel, userId, badge) {
   if (!badge || !channel) return;
-  await channel.send({ content: `-# ${badge.emoji} <@${userId}> earned the **${badge.name}** badge!`, allowedMentions: { parse: [] } }).catch(() => {});
+  const ch = channel?.guildId ? (await require('./cafelog').logChannel(channel.client, channel.guildId)) ?? channel : channel;
+  await ch?.send({ content: `-# ${badge.emoji} <@${userId}> earned the **${badge.name}** badge!`, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
 module.exports = { BADGES, award, list, announce };
