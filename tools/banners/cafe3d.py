@@ -479,25 +479,16 @@ def render(path, people=None, seed=4, you='T11yb'):
     im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(14))); d = ImageDraw.Draw(im)
 
     items = []  # (depth, drawer); far first
-    items.append((9.9, lambda: (person(d, 5.5, 1.0, 7.8, 0, 1, barista=True), person(d, 5.5, 1.0, 6.0, 0, 5, barista=True))))
     items.append((9.7, lambda: counter(d, rnd)))
     for s in seats:
         def draw_seat(s=s):
             v = people.get(s['id'])
             if s['face'] == 3:
                 stool(d, s['x'], s['z'])
-                if v is not None: person(d, s['x'], 0.76, s['z'], 1, v, back=False)
             elif s['area'] == 'the fireside':
                 armchair(d, s['x'], s['z'], -1)
-                if v is not None: person(d, s['x'] - 0.05, 0.5, s['z'], -1, v)
             else:
                 chair(d, s['x'], s['z'], s['face'])
-                if v is not None:
-                    person(d, s['x'], 0.47, s['z'], {0: 0, 1: 1, -1: -1, 2: 0}[s['face']], v, back=s['face'] == 2)
-            if s['id'] == you and v is not None:
-                p = P(s['x'], 1.5, s['z']); kk = k(s['z'])
-                d.rounded_rectangle([p[0] - kk * 0.2, p[1] - kk * 0.13, p[0] + kk * 0.2, p[1]], radius=8, fill=A((46, 32, 25)), outline=A((230, 180, 80)), width=4)
-                d.text((p[0], p[1] - kk * 0.065), 'you', font=ImageFont.truetype(FONT, int(kk * 0.09)), fill=(246, 214, 138), anchor='mm')
         depth = s['z'] + (0.05 if s['face'] == 0 else 0)
         items.append((depth, draw_seat))
     for tz in TABLE_Z:
@@ -529,9 +520,20 @@ def render(path, people=None, seed=4, you='T11yb'):
     v = 1 - 0.42 * (((xx - W / 2) / (W / 1.7)) ** 2 + ((yy - H / 2.2) / (H / 1.4)) ** 2)
     rgb = Image.fromarray(np.clip(np.array(rgb, dtype=float) * np.clip(v, 0.45, 1)[..., None], 0, 255).astype('uint8'))
     # pixelate: 4 px cells → 900×500 cells, shown at 1800×1000
-    cells = rgb.resize((W // 4, H // 4), Image.LANCZOS).quantize(colors=180, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
-    cells.resize((W // 2, H // 2), Image.NEAREST).crop((0, 90, W // 2, H // 2 - 20)).save(path)
+    cells = rgb.resize((W // 8, H // 8), Image.LANCZOS).quantize(colors=72, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
+    out = cells.resize((W // 2, H // 2), Image.NEAREST).crop((0, CROP_TOP, W // 2, H // 2 - 20))
+    out.save(path)
     return seats
+
+
+CROP_TOP = 88  # in display pixels (multiple of 4, so cells stay whole)
+
+
+def seat_screen(s):
+    """Where an avatar goes for a seat, in the final picture: centre and size (display px)."""
+    y = 0.62 if s['area'] == 'the fireside' else 0.95 if s['face'] == 3 else 0.85
+    x, yy = P(s['x'], y + 0.25, s['z'])
+    return x / 2, yy / 2 - CROP_TOP, k(s['z']) * 0.42 / 2
 
 
 if __name__ == '__main__':
