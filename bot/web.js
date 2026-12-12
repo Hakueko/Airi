@@ -1,4 +1,5 @@
 // A small web server for the café Activity (the page that opens in a voice channel) and Render's health check.
+// No framework: Node's http module. Pictures are cached for a day, so a new picture needs a new file name.
 // No framework: Node's http module. The page talks to /api/* (through Discord's proxy at /.proxy/api/*).
 const http = require('node:http');
 const fs = require('node:fs');

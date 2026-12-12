@@ -677,4 +677,4 @@ OUT_JS = os.path.join(ROOT, 'activity', 'src', 'scene.js')
 
 if __name__ == '__main__':
     render('/tmp/xmas.png')
-    import shutil; shutil.copy('/tmp/xmas_small.png', os.path.join(ROOT, 'activity', 'assets', 'cafe.png'))
+    import shutil; shutil.copy('/tmp/xmas_small.png', os.path.join(ROOT, 'activity', 'assets', 'cafe-xmas.png'))
