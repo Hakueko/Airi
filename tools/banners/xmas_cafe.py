@@ -636,17 +636,27 @@ def render(path, preview_avatars=False):
             cv.px(int(pts[i][0]), int(pts[i][1]) + 1, c, glow=c); cv.lights.append((pts[i][0], pts[i][1] + 1, 8, c, 0.3))
     counter(cv)
     items = []
-    items.append((3.4, lambda: xmas_tree(cv, -3.75, 3.4, 2.55)))
-    for s in seats():
-        if s['area'] == 'the counter': items.append((s['z'], lambda s=s: stool(cv, s['x'], s['z'])))
-        elif s['area'] == 'the fireside': items.append((s['z'], lambda s=s: armchair(cv, s['x'], s['z'], s['face'])))
-        else: items.append((s['z'] + (0.05 if s['face'] == 0 else 0), lambda s=s: chair(cv, s['x'], s['z'], s['face'])))
-    for (tx, tz) in TABLES: items.append((tz - 0.01, lambda tx=tx, tz=tz: table(cv, tx, tz)))
-    for _, f in sorted(items, key=lambda t: -t[0]): f()
-    for (tx, tz) in TABLES: pendant(cv, tx, tz, y=2.45 if tz > 5 else 2.7)
-    pendant(cv, 3.9, 4.6, y=2.3); pendant(cv, 3.9, 3.2, y=2.5)
-    hanging_plant(cv, 0.3, 6.1); hanging_plant(cv, -2.7, 4.4)
-    big_plant(cv, 2.35, 1.9, 1)
+    items.append((3.4, lambda: xmas_tree(cv, -3.75, 3.4, 2.55), 0))
+    for n, st in enumerate(seats()):
+        sid = n + 1
+        if st['area'] == 'the counter': items.append((st['z'], lambda st=st: stool(cv, st['x'], st['z']), sid))
+        elif st['area'] == 'the fireside': items.append((st['z'], lambda st=st: armchair(cv, st['x'], st['z'], st['face']), sid))
+        else: items.append((st['z'] + (0.05 if st['face'] == 0 else 0), lambda st=st: chair(cv, st['x'], st['z'], st['face']), sid))
+    for (tx, tz) in TABLES: items.append((tz - 0.01, lambda tx=tx, tz=tz: table(cv, tx, tz), 0))
+    # an id map: which seat owns each pixel you can actually see (nearer things drawn later cover it)
+    ids = np.zeros((H, W), dtype=np.uint8)
+    def run(f, sid):
+        before = np.asarray(cv.al).copy(); f(); after = np.asarray(cv.al)
+        ids[np.any(before != after, axis=2)] = sid
+    for _, f, sid in sorted(items, key=lambda t: -t[0]): run(f, sid)
+    def rest():
+        for (tx, tz) in TABLES: pendant(cv, tx, tz, y=2.45 if tz > 5 else 2.7)
+        pendant(cv, 3.9, 4.6, y=2.3); pendant(cv, 3.9, 3.2, y=2.5)
+        hanging_plant(cv, 0.3, 6.1); hanging_plant(cv, -2.7, 4.4)
+        big_plant(cv, 2.35, 1.9, 1)
+    run(rest, 0)
+    m = np.zeros((H, W, 4), dtype=np.uint8); m[..., 0] = ids; m[..., 3] = np.where(ids > 0, 255, 0)
+    Image.fromarray(m, 'RGBA').save(os.path.join(ROOT, 'activity', 'assets', 'seats-xmas.png'))
     img = shade_pass(cv)
     img.save(path.replace('.png', '_small.png'))
     export(cv, win)

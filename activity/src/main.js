@@ -55,20 +55,16 @@ function draw() {
   // far seats first, so nearer avatars sit on top
   for (const st of [...SCENE.seats].sort((a, b) => b.z - a.z)) {
     const p = bySeat[st.id];
+    if (!p) continue; // free seats glow on the canvas instead
     const r = Math.min(8, Math.max(5.5, st.r * 0.5)); // avatar radius: a bit of depth, never huge
     const el = document.createElement('div');
-    el.className = `seat ${p ? 'taken' : 'free'}${p?.me ? ' me' : ''}`;
+    el.className = `seat taken${p.me ? ' me' : ''}`;
     Object.assign(el.style, { left: `${st.x - r}px`, top: `${st.y - r * 0.6}px`, width: `${r * 2}px`, height: `${r * 2}px` });
-    if (p) {
-      el.append(avatar(p));
-      if (p.me) { const y = document.createElement('div'); y.className = 'you'; y.textContent = 'you'; el.append(y); }
-      if (!seen.has(`${p.id}:${st.id}`)) el.classList.add('pop');
-      el.addEventListener('mousemove', (e) => tip(e, p.me ? `You · ${AREA(st.area)} · click to get up` : `${p.name} · ${AREA(st.area)}`));
-      if (p.me) el.addEventListener('click', leave);
-    } else {
-      el.addEventListener('mousemove', (e) => tip(e, `Free seat · ${AREA(st.area)}`));
-      el.addEventListener('click', () => sit(st.id));
-    }
+    el.append(avatar(p));
+    if (p.me) { const y = document.createElement('div'); y.className = 'you'; y.textContent = 'you'; el.append(y); }
+    if (!seen.has(`${p.id}:${st.id}`)) el.classList.add('pop');
+    el.addEventListener('mousemove', (e) => { e.stopPropagation(); hover = 0; $('stage').classList.toggle('point', p.me); tip(e, p.me ? `You · ${AREA(st.area)} · click to get up` : `${p.name} · ${AREA(st.area)}`); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); if (p.me) leave(); });
     el.addEventListener('mouseleave', () => { $('tip').hidden = true; });
     layer.append(el);
   }
@@ -78,7 +74,7 @@ function draw() {
   const mates = mine ? data.people.filter((p) => !p.me && SCENE.seats.find((s) => s.id === p.seat)?.area === area) : [];
   $('me').textContent = mine
     ? `You're at ${AREA(area)}${mates.length ? ` with ${mates.map((p) => p.name).join(', ')} · +10% XP ✨` : ' · invite someone for +10% XP'}`
-    : 'Click a glowing seat to sit down ☕';
+    : 'Click a glowing chair to sit down ☕';
   $('leave').hidden = !mine;
   $('count').textContent = `${data.people.length} of ${SCENE.seats.length} seats taken`;
 }
@@ -101,6 +97,73 @@ async function leave() {
   try { data = await api('leave', {}); draw(); toast('You got up and stretched 🚶'); } catch (e) { toast(e.message); }
 }
 
+// ---------------------------------------------------------------- glowing seats
+// seats-xmas.png says which seat owns each pixel (red channel = seat number, 0 = none).
+const gl = $('glow').getContext('2d');
+let ids = null; let shapes = []; let hover = 0;
+const idImg = new Image();
+idImg.src = 'assets/seats-xmas.png';
+idImg.onload = () => {
+  const c = document.createElement('canvas'); c.width = 480; c.height = 270;
+  const g = c.getContext('2d'); g.drawImage(idImg, 0, 0);
+  const px = g.getImageData(0, 0, 480, 270).data;
+  ids = new Uint8Array(480 * 270);
+  for (let i = 0; i < ids.length; i++) ids[i] = px[i * 4 + 3] > 0 ? px[i * 4] : 0;
+  // per seat: its filled shape and a 1px outline around it
+  shapes = SCENE.seats.map((_, n) => {
+    const id = n + 1; const fill = new ImageData(480, 270); const edge = new ImageData(480, 270);
+    for (let y = 1; y < 269; y++) for (let x = 1; x < 479; x++) {
+      const i = y * 480 + x;
+      if (ids[i] === id) { fill.data.set([255, 214, 140, 255], i * 4); continue; }
+      if (ids[i - 1] === id || ids[i + 1] === id || ids[i - 480] === id || ids[i + 480] === id) edge.data.set([255, 226, 150, 255], i * 4);
+    }
+    const mk = (d) => { const k = document.createElement('canvas'); k.width = 480; k.height = 270; k.getContext('2d').putImageData(d, 0, 0); return k; };
+    return { fill: mk(fill), edge: mk(edge) };
+  });
+};
+
+function seatAt(e) {
+  if (!ids) return 0;
+  const r = $('stage').getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * 480); const y = Math.floor((e.clientY - r.top) / r.height * 270);
+  for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
+    const xx = x + dx; const yy = y + dy;
+    if (xx >= 0 && xx < 480 && yy >= 0 && yy < 270 && ids[yy * 480 + xx]) return ids[yy * 480 + xx];
+  }
+  return 0;
+}
+const takenBy = (st) => data.people.find((p) => p.seat === st.id);
+
+$('stage').addEventListener('mousemove', (e) => {
+  const id = seatAt(e); const st = SCENE.seats[id - 1];
+  hover = id;
+  if (!st) { $('tip').hidden = true; $('stage').classList.remove('point'); return; }
+  const p = takenBy(st);
+  $('stage').classList.toggle('point', !p || p.me);
+  tip(e, p ? (p.me ? `You · ${AREA(st.area)} · click to get up` : `${p.name} · ${AREA(st.area)}`) : `Free seat · ${AREA(st.area)} · click to sit`);
+});
+$('stage').addEventListener('mouseleave', () => { hover = 0; $('tip').hidden = true; });
+$('stage').addEventListener('click', (e) => {
+  const st = SCENE.seats[seatAt(e) - 1]; if (!st) return;
+  const p = takenBy(st);
+  if (!p) sit(st.id); else if (p.me) leave();
+});
+
+function drawGlow(s) {
+  gl.clearRect(0, 0, 480, 270);
+  if (!shapes.length) return;
+  const pulse = 0.5 + 0.5 * Math.sin(s * 2.4);
+  SCENE.seats.forEach((st, n) => {
+    if (takenBy(st)) return;
+    const on = hover === n + 1; const sh = shapes[n];
+    gl.globalAlpha = on ? 0.55 : 0.10 + 0.12 * pulse; gl.drawImage(sh.fill, 0, 0);
+    gl.shadowColor = '#ffc860'; gl.shadowBlur = on ? 6 : 3;
+    gl.globalAlpha = on ? 1 : 0.45 + 0.35 * pulse; gl.drawImage(sh.edge, 0, 0);
+    gl.shadowBlur = 0;
+  });
+  gl.globalAlpha = 1;
+}
+
 // ---------------------------------------------------------------- living scene: snow, fire, candles, fairy lights
 const fx = $('fx').getContext('2d');
 const [WX0, WY0, WX1, WY1] = SCENE.window;
@@ -116,6 +179,7 @@ function tick(t) {
   requestAnimationFrame(tick);
   if (t - last < 66) return; // ~15 fps is plenty for pixel art
   last = t; const s = t / 1000;
+  drawGlow(s);
   fx.clearRect(0, 0, 480, 270);
   // snow outside the window
   fx.fillStyle = 'rgba(235,240,255,0.85)';
