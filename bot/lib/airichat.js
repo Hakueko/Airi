@@ -127,7 +127,7 @@ async function history(message) {
 }
 // Mentions as names, so the model sees "@Haku" instead of <@123>
 // Make her reply look like a chat message: no name prefix, no blank-line gaps in short replies, emojis kept rare
-const EMOJI = /\s*(\p{Extended_Pictographic}\uFE0F?(\u200D\p{Extended_Pictographic}\uFE0F?)*)/gu;
+const EMOJI = /\s*(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*(\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*)*)/gu;
 function tidy(text, rand = Math.random) {
   let t = String(text).trim().replace(/^airi\s*:\s*/i, '');
   if (t.length < 500 && !/^\s*([-*•]|\d+\.)\s/m.test(t)) t = t.replace(/\s*\n+\s*/g, ' ');  // short chat: one line
