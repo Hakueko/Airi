@@ -637,9 +637,12 @@ def render(path, preview_avatars=False):
             cv.px(int(pts[i][0]), int(pts[i][1]) + 1, c, glow=c); cv.lights.append((pts[i][0], pts[i][1] + 1, 8, c, 0.3))
     # an id map: which seat owns each pixel you can actually see (nearer things drawn later cover it)
     ids = np.zeros((H, W), dtype=np.uint8)
-    def run(f, sid):
+    depth = np.zeros((H, W), dtype=np.uint8)  # how far the furniture seen at each pixel is (metres × 30, 0 = only room behind)
+    def run(f, sid, z=None):
         before = np.asarray(cv.al).copy(); f(); after = np.asarray(cv.al)
-        ids[np.any(before != after, axis=2)] = sid
+        changed = np.any(before != after, axis=2)
+        ids[changed] = sid
+        depth[changed] = 0 if z is None else max(1, min(255, round(z * 30)))
     run(lambda: counter(cv), 200)  # the counter: click it to order
     yy_, xx_ = np.mgrid[0:H, 0:W]
     ids[(ids == 200) & ((yy_ < 128) | (xx_ > 418))] = 0  # only the counter itself, not the shelves and plant behind it
@@ -651,15 +654,15 @@ def render(path, preview_avatars=False):
         elif st['area'] == 'the fireside': items.append((st['z'], lambda st=st: armchair(cv, st['x'], st['z'], st['face']), sid))
         else: items.append((st['z'] + (0.05 if st['face'] == 0 else 0), lambda st=st: chair(cv, st['x'], st['z'], st['face']), sid))
     for (tx, tz) in TABLES: items.append((tz - 0.01, lambda tx=tx, tz=tz: table(cv, tx, tz), 0))
-    for _, f, sid in sorted(items, key=lambda t: -t[0]): run(f, sid)
-    def rest():
+    for z, f, sid in sorted(items, key=lambda t: -t[0]): run(f, sid, z)
+    def above():
         for (tx, tz) in TABLES: pendant(cv, tx, tz, y=2.45 if tz > 5 else 2.7)
         pendant(cv, 3.9, 4.6, y=2.3); pendant(cv, 3.9, 3.2, y=2.5)
         hanging_plant(cv, 0.3, 6.1); hanging_plant(cv, -2.7, 4.4)
-        big_plant(cv, 2.35, 1.9, 1)
-    run(rest, 0)
-    m = np.zeros((H, W, 4), dtype=np.uint8); m[..., 0] = ids; m[..., 3] = np.where(ids > 0, 255, 0)
-    Image.fromarray(m, 'RGBA').save(os.path.join(ROOT, 'activity', 'assets', 'seats-xmas-2.png'))
+    run(above, 0)  # up near the ceiling: never in front of a pet
+    run(lambda: big_plant(cv, 2.35, 1.9, 1), 0, 1.9)
+    m = np.zeros((H, W, 4), dtype=np.uint8); m[..., 0] = ids; m[..., 1] = depth; m[..., 3] = 255  # red: seat or counter, green: furniture depth
+    Image.fromarray(m, 'RGBA').save(os.path.join(ROOT, 'activity', 'assets', 'seats-xmas-3.png'))
     img = shade_pass(cv)
     img.save(path.replace('.png', '_small.png'))
     export(cv, win)

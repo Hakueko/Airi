@@ -91,14 +91,7 @@ function draw() {
     el.append(avatar(p));
     if (p.me) { const y = document.createElement('div'); y.className = 'you'; y.textContent = 'you'; el.append(y); }
     if (!seen.has(`${p.id}:${st.id}`)) el.classList.add('pop');
-    if (p.pet) {
-      const k = st.r / 0.34; // pixels per metre at this seat
-      const img = document.createElement('img'); img.className = `pet${seen.has(`${p.id}:${st.id}`) ? '' : ' pop'}`;
-      img.src = `assets/pets/${p.pet.type}.png`; img.alt = '';
-      const h = Math.max(7, Math.min(16, k * 0.36));
-      Object.assign(img.style, { height: `${h}px`, left: `${st.x + k * 0.22}px`, top: `${st.y + k * 0.98 - h}px` });
-      petEls.push(img);
-    }
+    if (p.pet) petEls.push(petAt(p, st));
     el.addEventListener('mousemove', (e) => { e.stopPropagation(); hover = 0; $('stage').classList.toggle('point', p.me); tip(e, p.me ? `You · ${AREA(st.area)} · click to get up` : `${p.name} · ${AREA(st.area)}`); });
     el.addEventListener('mouseleave', () => { $('tip').hidden = true; });
     layer.append(el);
@@ -135,6 +128,59 @@ async function sit(seat) {
 async function leave() {
   $('tip').hidden = true;
   try { data = await api('leave', {}); draw(); toast('You got up and stretched 🚶'); } catch (e) { toast(e.message); }
+}
+
+// ---------------------------------------------------------------- pets beside their owner's chair
+// The pet sits on the floor next to the chair. Furniture nearer to us than the pet hides it (depth from seats-xmas-3.png),
+// and it takes whichever side of the chair shows more of it.
+const RATIO = {}; // pet picture width / height
+function petAt(p, st) {
+  const type = p.pet.type;
+  const k = st.r / 0.34; // pixels per metre at this seat
+  const h = Math.max(7, Math.min(16, k * 0.36));
+  const w = h * (RATIO[type] ?? 0.8);
+  const bottom = st.y + k * 0.98;
+  const sides = [st.x + k * 0.22, st.x - k * 0.22 - w];
+  let best = null;
+  for (const x of sides) {
+    const m = petMask(x, bottom - h, w, h, st.z);
+    if (!best || m.seen > best.seen) best = { x, ...m };
+  }
+  const img = document.createElement('img');
+  img.className = `pet${seen.has(`${p.id}:${st.id}`) ? '' : ' pop'}`;
+  img.src = `assets/pets/${type}.png`; img.alt = '';
+  if (!RATIO[type]) img.onload = () => { RATIO[type] = img.naturalWidth / img.naturalHeight; draw(); };
+  Object.assign(img.style, { height: `${h}px`, width: `${w}px`, left: `${best.x}px`, top: `${bottom - h}px` });
+  if (best.url) Object.assign(img.style, { maskImage: `url(${best.url})`, webkitMaskImage: `url(${best.url})`, maskSize: '100% 100%', webkitMaskSize: '100% 100%' });
+  if (best.seen < 0.15) img.style.display = 'none'; // almost fully behind furniture: let it hide
+  return img;
+}
+const masks = new Map();
+function petMask(x0, y0, w, h, z) {
+  if (!depth) return { seen: 1, url: null };
+  const key = [Math.round(x0), Math.round(y0), Math.ceil(w), Math.ceil(h), z].join(',');
+  if (masks.has(key)) return masks.get(key);
+  const X = Math.floor(x0); const Y = Math.floor(y0); const W = Math.ceil(x0 + w) - X; const H = Math.ceil(y0 + h) - Y;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); const im = g.createImageData(W, H);
+  let open = 0; let hidden = 0;
+  for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
+    const sx = X + xx; const sy = Y + yy;
+    const d = sx >= 0 && sx < 480 && sy >= 0 && sy < 270 ? depth[sy * 480 + sx] : 0;
+    const behind = d > 0 && d / 30 < z - 0.1; // something nearer than the pet is drawn here
+    if (behind) hidden++; else { open++; im.data[(yy * W + xx) * 4 + 3] = 255; }
+  }
+  g.putImageData(im, 0, 0);
+  // the picture is shown at its own size, so the mask has to line up with the element box, not the pixel grid
+  const out = { seen: open / (open + hidden), url: hidden ? c.toDataURL() : null, ox: x0 - X, oy: y0 - Y };
+  if (hidden) {
+    const c2 = document.createElement('canvas'); const sc = 8; c2.width = Math.ceil(w * sc); c2.height = Math.ceil(h * sc);
+    const g2 = c2.getContext('2d'); g2.imageSmoothingEnabled = false;
+    g2.drawImage(c, -out.ox * sc, -out.oy * sc, W * sc, H * sc);
+    out.url = c2.toDataURL();
+  }
+  masks.set(key, out);
+  return out;
 }
 
 // ---------------------------------------------------------------- the chalkboard on the wall
@@ -193,17 +239,20 @@ async function order(id) {
 $('orderbtn').addEventListener('click', openMenu);
 
 // ---------------------------------------------------------------- glowing seats
-// seats-xmas-2.png says which seat owns each pixel (red channel = seat number, 0 = none).
+// seats-xmas-3.png says which seat owns each pixel (red channel = seat number, 0 = none, 200 = counter)
+// and how far away the furniture at that pixel is (green channel = metres × 30, 0 = just the room).
 const gl = $('glow').getContext('2d');
-let ids = null; let shapes = []; let hover = 0;
+let ids = null; let depth = null; let shapes = []; let hover = 0;
 const idImg = new Image();
-idImg.src = 'assets/seats-xmas-2.png';
+idImg.src = 'assets/seats-xmas-3.png';
 idImg.onload = () => {
   const c = document.createElement('canvas'); c.width = 480; c.height = 270;
   const g = c.getContext('2d'); g.drawImage(idImg, 0, 0);
   const px = g.getImageData(0, 0, 480, 270).data;
   ids = new Uint8Array(480 * 270);
-  for (let i = 0; i < ids.length; i++) ids[i] = px[i * 4 + 3] > 0 ? px[i * 4] : 0;
+  depth = new Uint8Array(480 * 270);
+  for (let i = 0; i < ids.length; i++) { ids[i] = px[i * 4 + 3] > 0 ? px[i * 4] : 0; depth[i] = px[i * 4 + 1]; }
+  masks.clear(); draw();
   // per seat: its filled shape and a 1px outline around it
   shapes = [...SCENE.seats.map((_, n) => n + 1), COUNTER].map((id) => {
     const fill = new ImageData(480, 270); const edge = new ImageData(480, 270);
@@ -228,7 +277,7 @@ function seatAt(e) {
   return 0;
 }
 const takenBy = (st) => data.people.find((p) => p.seat === st.id);
-const COUNTER = 200; // the counter's pixels in seats-xmas-2.png
+const COUNTER = 200; // the counter's pixels in seats-xmas-3.png
 
 $('stage').addEventListener('mousemove', (e) => {
   const id = seatAt(e); const st = SCENE.seats[id - 1];
@@ -371,7 +420,7 @@ function demo(path, body) {
   }
   if (path === 'sit') {
     if (DEMO_PEOPLE.some((p) => p.seat === body.seat && !p.me)) throw new Error('Someone is already sitting there.');
-    const me = DEMO_PEOPLE.find((p) => p.me) ?? DEMO_PEOPLE[DEMO_PEOPLE.push({ id: 'me', name: 'You', av: dot('Y', 5), me: true }) - 1];
+    const me = DEMO_PEOPLE.find((p) => p.me) ?? DEMO_PEOPLE[DEMO_PEOPLE.push({ id: 'me', name: 'You', av: dot('Y', 5), me: true, pet: { type: 'blackcat' } }) - 1];
     me.seat = body.seat;
     return out({ area: SCENE.seats.find((s) => s.id === body.seat).area });
   }
