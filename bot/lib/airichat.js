@@ -82,8 +82,18 @@ async function why(message) {
   const where = require('./chatchannels').kind(message.channel, message.member, cafe.rules);
   if (where === 'closed') return null; // news, rules, roles, info…: never
   if (mentioned) return 'mention';
+  // Talking TO her by name ("hey airi, …", "airi what's…?", "…, airi?") counts as asking her: she always answers
+  if (mode !== 'shy' && addressed(message.content)) return 'mention';
   if (where === 'quiet' || mode === 'shy') return null; // art, counting, bot commands…: only when asked
   return noticed(message, mode);
+}
+
+function addressed(text) {
+  const t = String(text ?? '').trim();
+  if (!/\bairi\b/i.test(t)) return false;
+  return /^\W*((hey|hi|hii+|hello|heya|hiya|yo|oi|ok|okay|so|dear|morning|evening|thanks|thank you|ty)\W+)*airi\b(?!['’]s\b)/i.test(t) // starts with her name
+    || /\bairi\W*$/i.test(t) || /\bairi\W*\?/i.test(t)                                                                  // ends with it ("thanks airi", "right airi?")
+    || (/\?/.test(t) && /\b(airi)\b\s*[,!:]/i.test(t));                                                                    // "airi, …?" anywhere in a question
 }
 
 // Reading the room: how many messages and people in the last minute
@@ -258,4 +268,4 @@ async function comment(guildId, event) {
   }
 }
 
-module.exports = { tidy, brief, MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
+module.exports = { addressed, tidy, brief, MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
