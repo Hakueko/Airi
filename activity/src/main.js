@@ -88,7 +88,11 @@ function draw() {
     const el = document.createElement('div');
     el.className = `seat taken${p.me ? ' me' : ''}`; el.dataset.seat = st.id;
     Object.assign(el.style, { left: `${st.x - r}px`, top: `${st.y - r * 0.6}px`, width: `${r * 2}px`, height: `${r * 2}px` });
-    el.append(avatar(p));
+    const av = avatar(p);
+    // nearer furniture hides part of the avatar too, unless that would hide most of it (people must stay findable)
+    const m = petMask(st.x - r, st.y - r * 0.6, r * 2, r * 2, st.z);
+    if (m.url && m.seen >= 0.4) Object.assign(av.style, { maskImage: `url(${m.url})`, webkitMaskImage: `url(${m.url})`, maskSize: '100% 100%', webkitMaskSize: '100% 100%' });
+    el.append(av);
     if (p.me) { const y = document.createElement('div'); y.className = 'you'; y.textContent = 'you'; el.append(y); }
     if (!seen.has(`${p.id}:${st.id}`)) el.classList.add('pop');
     if (p.pet) petEls.push(petAt(p, st));
@@ -131,7 +135,8 @@ async function leave() {
 }
 
 // ---------------------------------------------------------------- pets beside their owner's chair
-// The pet sits on the floor next to the chair. Furniture nearer to us than the pet hides it (depth from seats-xmas-3.png),
+// The pet sits on the floor next to the chair. Furniture nearer to us than the pet hides it (depth from seats-xmas-3.png;
+// avatars use the same masks),
 // and it takes whichever side of the chair shows more of it.
 const RATIO = {}; // pet picture width / height
 function petAt(p, st) {
