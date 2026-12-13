@@ -407,3 +407,18 @@ def gen_activity(out_dir):
     for k in PETS:
         sp = PETS[k](); sp = sp.crop(sp.getbbox())
         h = 64; sp.resize((round(sp.width * h / sp.height), h), Image.LANCZOS).save(f'{out_dir}/{k}.png')
+
+
+def gen_mini(out_dir, height=34):
+    """Little pixel pets for the /profile card (cell-sized, the card's grid draws them as they are)."""
+    import os
+    os.makedirs(out_dir, exist_ok=True)
+    for k in PETS:
+        for a in (None,) + ACCESSORIES:
+            sp = PETS[k]()
+            if a: sp = wear(sp, a, k)
+            sp = sp.crop(sp.getbbox())
+            small = sp.resize((round(sp.width * height / sp.height), height), Image.LANCZOS)
+            al = small.split()[-1].point(lambda v: 255 if v > 110 else 0)
+            rgb = small.convert('RGB').quantize(colors=32, method=Image.Quantize.MEDIANCUT).convert('RGB'); rgb.putalpha(al)
+            rgb.save(f"{out_dir}/{k}{'-' + a if a else ''}.png")

@@ -164,6 +164,7 @@ module.exports = {
         const sh = r.rows[0];
         await touchWallet(gid, uid);
         await query('UPDATE wallets SET xp = xp + $3 WHERE guild_id = $1 AND user_id = $2', [gid, uid, P.biteXp]);
+        await require('../../lib/levels').check(interaction.client, gid, uid).catch(() => {});
         await interaction.editReply({ components: [shareRow(Number(id), sh.max_takers - sh.n)] });
         return interaction.followUp({ content: `🍴 Yum! A bite of ${ITEM[sh.item].name} from <@${sh.user_id}>: **+${P.biteXp} XP**.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       }

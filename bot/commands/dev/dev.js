@@ -23,6 +23,8 @@ if (!process.env.DEV_GUILD_ID) {
       .addSubcommand((s) => s.setName('stamps').setDescription('Set your loyalty stamps (to test a full card)')
         .addIntegerOption((o) => o.setName('count').setDescription('0 to 9').setRequired(true).setMinValue(0).setMaxValue(9)))
       .addSubcommand((s) => s.setName('regular').setDescription('Pretend you have 25 served orders here (to unlock your mug)'))
+      .addSubcommand((s) => s.setName('xp').setDescription('Give yourself XP to test levels and level-ups')
+        .addIntegerOption((o) => o.setName('amount').setDescription('How much XP').setRequired(true).setMinValue(1).setMaxValue(100000)))
       .addSubcommand((s) => s.setName('pet-show').setDescription('A pet with tricks shows one off right now'))
       .addSubcommand((s) => s.setName('pet-lesson').setDescription('Skip the hour between pet lessons (and play time) for you'))
       .addSubcommand((s) => s.setName('festival').setDescription('Put the festival goal one drink away from done'))
@@ -86,6 +88,14 @@ if (!process.env.DEV_GUILD_ID) {
           [interaction.guildId, interaction.user.id, n],
         );
         return interaction.reply({ content: `🪙 Done! You now have **${r.rows[0].credits}** credits here.`, flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'xp') {
+        const n = interaction.options.getInteger('amount');
+        await require('../../lib/economy').touchWallet(interaction.guildId, interaction.user.id);
+        await require('../../lib/levels').check(interaction.client, interaction.guildId, interaction.user.id); // sets the start level quietly the first time
+        await query('UPDATE wallets SET xp = xp + $3 WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id, n]);
+        const r = await require('../../lib/levels').check(interaction.client, interaction.guildId, interaction.user.id);
+        return interaction.reply({ content: `+${n} XP ✨${r ? ` Level **${r.level}** (+${r.credits} credits${r.roles.length ? `, role ${r.roles.join(', ')}` : ''})` : ' No new level yet.'}`, flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'pet-show') {
         const line = await require('../../lib/petshop').maybeShow(interaction.client, interaction.guildId, { force: true });

@@ -27,6 +27,7 @@ async function onMessage(message) {
   await earn(message.guildId, message.author.id, 'chat', {
     credits: half(RULES.chat.credits, message.author), xp: RULES.chat.xp, message: true,
   });
+  await require('../../lib/levels').check(message.client, message.guildId, message.author.id);
 }
 
 // Every 5 minutes: reward people actually hanging out in voice
@@ -45,7 +46,7 @@ async function voiceTick(client) {
         if (!open) break;
         await earn(guild.id, m.id, 'voice', {
           credits: half(RULES.voice.credits, m.user), xp: RULES.voice.xp, minutes: RULES.voice.everyMs / 60_000,
-        }).catch((e) => console.error('[voice]', e.message));
+        }).then(() => require('../../lib/levels').check(client, guild.id, m.id)).catch((e) => console.error('[voice]', e.message));
       }
     }
   }

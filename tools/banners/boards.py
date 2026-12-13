@@ -285,6 +285,56 @@ def passport_bg(sky='night', seed=19):
     return finish_board(im, sky)
 
 
+# The profile card: the bot puts the avatar in the frame (cells 62..126 × 48..112) and the pet on the cushion (centre x 172)
+PHOTO = (310, 240, 630, 560)  # 2000-wide coordinates of the photo inside the frame
+
+
+def profile_bg(sky='night', seed=29):
+    im = board_scene(sky, seed, beans=True)
+    x0, y0, x1, y1 = PHOTO
+    shadow(im, [x0 - 70, TOP - 20, x1 + 70, TOP + 24])
+    shadow(im, [760, TOP - 20, 960, TOP + 24])
+    d = ImageDraw.Draw(im)
+    # a standing wooden photo frame with a little gold plaque
+    d.rounded_rectangle([x0 - 44, y0 - 44, x1 + 44, y1 + 44], radius=10, fill=(120, 74, 46, 255))
+    d.rounded_rectangle([x0 - 32, y0 - 32, x1 + 32, y1 + 32], radius=6, fill=(160, 104, 64, 255))
+    d.rectangle([x0 - 10, y0 - 10, x1 + 10, y1 + 10], fill=(96, 60, 38, 255))
+    d.rectangle([x0, y0, x1, y1], fill=(236, 226, 206, 255))
+    d.polygon([(x0 + 40, y1 + 44), (x1 - 40, y1 + 44), (x1 - 10, TOP), (x0 + 10, TOP)], fill=(100, 62, 40, 255))
+    d.rounded_rectangle([(x0 + x1) // 2 - 50, y1 + 18, (x0 + x1) // 2 + 50, y1 + 38], radius=4, fill=(220, 180, 90, 255))
+    # a round cushion for the pet
+    cx = 860
+    d.ellipse([cx - 110, TOP - 46, cx + 110, TOP + 10], fill=(150, 64, 60, 255))
+    d.ellipse([cx - 104, TOP - 52, cx + 104, TOP - 8], fill=(190, 88, 80, 255))
+    d.ellipse([cx - 70, TOP - 48, cx + 40, TOP - 30], fill=(214, 116, 104, 255))
+    return finish_board(im, sky)
+
+
+def leaderboard_bg(sky='night', seed=31):
+    """/leaderboard: a gold trophy on a small podium, and ribbons."""
+    im = board_scene(sky, seed, beans=True)
+    shadow(im, [250, TOP - 20, 900, TOP + 26])
+    d = ImageDraw.Draw(im)
+    # podium 2-1-3
+    for (x, h, c, n) in ((330, 110, (170, 176, 186), '2'), (470, 170, (226, 186, 80), '1'), (610, 80, (196, 130, 80), '3')):
+        d.rectangle([x, TOP - h, x + 140, TOP], fill=c + (255,)); d.rectangle([x, TOP - h, x + 140, TOP - h + 12], fill=tuple(min(255, v + 30) for v in c) + (255,))
+        d.ellipse([x + 46, TOP - h + 30, x + 94, TOP - h + 78], fill=(250, 246, 236, 255))
+    # trophy on the top step
+    tx, ty = 540, TOP - 170
+    d.rectangle([tx - 40, ty - 24, tx + 40, ty], fill=(150, 100, 50, 255))
+    d.rectangle([tx - 10, ty - 80, tx + 10, ty - 24], fill=(214, 170, 60, 255))
+    d.chord([tx - 80, ty - 250, tx + 80, ty - 70], 0, 180, fill=(236, 190, 70, 255))
+    d.rectangle([tx - 80, ty - 200, tx + 80, ty - 160], fill=(236, 190, 70, 255))
+    d.arc([tx - 130, ty - 200, tx - 50, ty - 120], 90, 270, fill=(214, 170, 60, 255), width=14)
+    d.arc([tx + 50, ty - 200, tx + 130, ty - 120], 270, 90, fill=(214, 170, 60, 255), width=14)
+    d.ellipse([tx - 52, ty - 192, tx - 20, ty - 150], fill=(255, 236, 160, 255))
+    # ribbons
+    for (x, c) in ((780, (200, 60, 70)), (860, (70, 110, 190))):
+        d.ellipse([x - 30, TOP - 120, x + 30, TOP - 60], fill=c + (255,)); d.ellipse([x - 16, TOP - 106, x + 16, TOP - 74], fill=(250, 230, 160, 255))
+        d.polygon([(x - 20, TOP - 70), (x - 34, TOP - 6), (x - 8, TOP - 20)], fill=c + (255,)); d.polygon([(x + 20, TOP - 70), (x + 34, TOP - 6), (x + 8, TOP - 20)], fill=c + (255,))
+    return finish_board(im, sky)
+
+
 if __name__ == '__main__':
     out = '../../bot/assets/cards'
     for se in ('winter', 'spring', 'summer', 'autumn'):
@@ -293,5 +343,7 @@ if __name__ == '__main__':
         wallet_bg('night' if se == 'winter' else se).save(f'{d}/wallet.png')
         loyalty_bg('night' if se == 'winter' else se).save(f'{d}/loyalty.png')
         passport_bg('night' if se == 'winter' else se).save(f'{d}/passport.png')
+        profile_bg('night' if se == 'winter' else se).save(f'{d}/profile.png')
+        leaderboard_bg('night' if se == 'winter' else se).save(f'{d}/leaderboard.png')
         cafe_tall_bg('night' if se == 'winter' else se).save(f'{d}/cafe.png')
         cafe_tall_bg('night' if se == 'winter' else se, hero=settings_layer).save(f'{d}/start.png')

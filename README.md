@@ -42,3 +42,9 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 - `/passport`: a stamp for every server café you order at; rewards at 3, 5, 10 and 20 cafés.
 - `/festival`: Christmas, Valentine's, Blossom, Summer and Halloween, each with its own drinks, a badge (3 drinks) and a café goal. Defined in `bot/lib/festival.js`.
 - Test helpers: `/dev pet-show`, `/dev pet-lesson`, `/dev festival`, `/dev seats`.
+
+## Profile & levels
+- Levels ("Regulars"): XP from chatting, voice and treats; level n → n+1 needs 100 + 75 × (n − 1) XP. Ranks: New face, Familiar face (3), Regular (5), Café friend (10), Local favourite (15), Part of the furniture (20), Café legend (30). Each level gives level × 5 credits; levels set before this existed are recorded quietly. `bot/lib/levels.js`.
+- `/profile view` (pixel card: avatar in a frame, pet on a cushion, level, credits, orders, badges, place, bio, coffee buddy) and `/profile bio`.
+- `/leaderboard` (levels, credits, baristas, pets) and `/levels` (admins: role rewards at levels).
+- Test: `/dev xp`.

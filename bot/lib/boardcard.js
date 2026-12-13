@@ -94,6 +94,27 @@ async function boardCard(bg, write, name) {
         if (!images.has(p)) images.set(p, await loadImage(p));
         g.drawImage(images.get(p), x, y);
       },
+      // a picture from bot/assets, centred on x and standing on y
+      async imageOn(rel, cx, bottom) {
+        const p = path.join(__dirname, '..', 'assets', rel);
+        if (!images.has(p)) images.set(p, await loadImage(p));
+        const im = images.get(p);
+        g.drawImage(im, Math.round(cx - im.width / 2), bottom - im.height);
+      },
+      // someone's avatar (a URL), shrunk onto the grid so it turns into pixel art like the rest
+      async avatar(url, x, y, size) {
+        const r = await fetch(url).catch(() => null);
+        if (!r?.ok) return false;
+        const im = await loadImage(Buffer.from(await r.arrayBuffer()));
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.drawImage(im, x, y, size, size);
+        return true;
+      },
+      // ends at x
+      right(x, y, s, size, color) {
+        g.font = `${size}px Chalk`; g.fillStyle = color;
+        g.fillText(s, x - g.measureText(s).width, y);
+      },
       icon(x, y, name, color) {
         g.fillStyle = color;
         ICONS[name].forEach((r, j) => [...r].forEach((c, i) => { if (c === '1') g.fillRect(x + i, y + j, 1, 1); }));
