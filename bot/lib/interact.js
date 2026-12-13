@@ -130,4 +130,18 @@ async function onButton(interaction, [action, kind, a, b, at]) {
   return interaction.editReply(await perform(interaction, kind, asker, interaction.user));
 }
 
-module.exports = { ACTIONS, record, card, command, onButton, who };
+// /ship: both avatars, a heart, and a love percentage on the board
+function shipCard(a, b, pct, line) {
+  return boardCard(seasonal('cards', 'interact.png'), async (g) => {
+    const { LEFT: L, C } = g;
+    await g.avatar(a.avatar, 34, 58, 48);
+    await g.avatar(b.avatar, 104, 58, 48);
+    await g.imageOn('interact/hug.png', 93, 74);
+    g.text(L, 30, `${clean(a.name, 14)} + ${clean(b.name, 14)}`, 11, C.chalk, 154);
+    g.text(L, 52, `${pct}%`, 26, pct >= 70 ? C.pink : pct >= 40 ? C.warm : C.dim, 100);
+    g.bar(L, 70, 150, 8, pct / 100, C.pink);
+    wrap(line, 30).slice(0, 2).forEach((l, i) => g.text(L, 88 + i * 10, l, 8, C.warm, 154));
+  }, 'ship.png');
+}
+
+module.exports = { ACTIONS, record, card, command, onButton, who, shipCard };

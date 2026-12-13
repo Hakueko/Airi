@@ -4,12 +4,13 @@ const { query } = require('../db');
 const RULES = {
   chat: { credits: 2, xp: 10, cooldownMs: 60_000, dailyCap: 60 }, // one reward per minute of chatting
   voice: { credits: 1, xp: 5, everyMs: 5 * 60_000, dailyCap: 60 }, // per 5 minutes in a voice channel
+  game: { credits: 3, xp: 15, dailyCap: 45 }, // per game won (trivia, flags, brewdle, tic-tac-toe…)
   daily: { base: 10, perStreak: 2, maxStreakBonus: 20, weekBonus: 25, graceHours: 48 },
   newAccountDays: 7, // accounts younger than this earn half from chat and voice
   perk: { minutes: 60, xp: 10, perfectXp: 20, biteXp: 15, shareBites: 3 }, // enjoying something from your tray
 };
 
-const COL = { chat: 'chat_today', voice: 'voice_today' }; // fixed names, never user input
+const COL = { chat: 'chat_today', voice: 'voice_today', game: 'game_today' }; // fixed names, never user input
 
 // Makes sure the wallet exists and today's counters are fresh.
 async function touchWallet(guildId, userId) {
@@ -18,6 +19,7 @@ async function touchWallet(guildId, userId) {
      ON CONFLICT (guild_id, user_id) DO UPDATE SET
        chat_today  = CASE WHEN wallets.earn_day = CURRENT_DATE THEN wallets.chat_today  ELSE 0 END,
        voice_today = CASE WHEN wallets.earn_day = CURRENT_DATE THEN wallets.voice_today ELSE 0 END,
+       game_today  = CASE WHEN wallets.earn_day = CURRENT_DATE THEN wallets.game_today  ELSE 0 END,
        earn_day = CURRENT_DATE`,
     [guildId, userId],
   );

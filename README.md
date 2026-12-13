@@ -53,3 +53,9 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 - `/hug`, `/pat`, `/poke`, `/bonk` (with a baguette), `/kiss` (asks first), `/cheers`, `/latteart`: a picture card with both avatars in photo frames on the counter, a pixel prop, and the counts on the board; a button to answer back. To yourself: Airi does it to you. All in `bot/lib/interact.js` (props and background: `tools/banners/interact.py`).
 - `/hearts` (was /lovebalance): got and gave per action, and how sweet or cheeky it all is.
 - `/marry` (propose with a 100-credit ring, status, divorce) and `/bestie` (up to 3; ask, list, remove). A partner shows on `/profile` instead of the coffee buddy. `bot/lib/bonds.js`.
+
+## Fun
+- `/tord` solo or versus (lobby, turns, 2 skips each, Answer form, host ends; PG / PG-13). Questions from api.truthordarebot.xyz with our own backups (`bot/lib/games.js`).
+- `/wyr` and `/nhie`: live vote buttons. `/trivia` (Open Trivia DB, 30 s, streaks). `/guessflag play|top` (easy, normal, hard = type it). `/brewdle guess|board`: a daily café word per server; the channel only sees squares.
+- `/tictactoe` vs a friend (accept first) or Airi, optional bet (taken when the game starts; against Airi the café till matches it). `/8ball` (coffee cup fortune), `/ship` (love percentage card).
+- Wins give credits and XP from a separate daily game cap (`RULES.game` in economy.js).
