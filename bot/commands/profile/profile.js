@@ -20,7 +20,9 @@ async function gather(guild, user) {
   const xp = w.rows[0]?.xp ?? 0;
   const lv = levels.fromXp(xp);
   const p = pet.rows[0];
-  const friendId = buddy.rows[0]?.friend;
+  // married? then the partner shows instead of the coffee buddy
+  const partner = await require('../../lib/bonds').partnerOf(gid, uid);
+  const friendId = partner?.id ?? buddy.rows[0]?.friend;
   const friend = friendId ? await guild.members.fetch(friendId).catch(() => null) : null;
   const member = await guild.members.fetch(uid).catch(() => null);
   return {
@@ -30,7 +32,7 @@ async function gather(guild, user) {
     credits: w.rows[0]?.credits ?? 0, orders: orders.rows[0].n, badges: badges.rows[0].n,
     position: await levels.position(gid, uid), bio: bio.rows[0]?.bio ?? '',
     pet: p && PETS[p.type] ? { file: `${p.type}${p.wearing ? `-${p.wearing}` : ''}`, name: p.name, species: PETS[p.type].name } : null,
-    buddy: friend?.displayName ?? null, rankEmoji: levels.rankOf(lv.level).emoji,
+    buddy: friend?.displayName ?? null, married: Boolean(partner), rankEmoji: levels.rankOf(lv.level).emoji,
   };
 }
 

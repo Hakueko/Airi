@@ -48,3 +48,8 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 - `/profile view` (pixel card: avatar in a frame, pet on a cushion, level, credits, orders, badges, place, bio, coffee buddy) and `/profile bio`.
 - `/leaderboard` (levels, credits, baristas, pets) and `/levels` (admins: role rewards at levels).
 - Test: `/dev xp`.
+
+## Interaction
+- `/hug`, `/pat`, `/poke`, `/bonk` (with a baguette), `/kiss` (asks first), `/cheers`, `/latteart`: a picture card with both avatars in photo frames on the counter, a pixel prop, and the counts on the board; a button to answer back. To yourself: Airi does it to you. All in `bot/lib/interact.js` (props and background: `tools/banners/interact.py`).
+- `/hearts` (was /lovebalance): got and gave per action, and how sweet or cheeky it all is.
+- `/marry` (propose with a 100-credit ring, status, divorce) and `/bestie` (up to 3; ask, list, remove). A partner shows on `/profile` instead of the coffee buddy. `bot/lib/bonds.js`.
