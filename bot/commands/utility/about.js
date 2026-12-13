@@ -34,7 +34,7 @@ function buttons(client) {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('about:refresh').setLabel('Refresh').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setLabel('Invite Airi').setEmoji('💌').setStyle(ButtonStyle.Link)
-      .setURL(`https://discord.com/oauth2/authorize?client_id=${client.user.id}&scope=bot+applications.commands`),
+      .setURL(`https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=${require('../../lib/register').INVITE_PERMISSIONS}&scope=bot+applications.commands`),
     new ButtonBuilder().setLabel('Vote').setEmoji('⭐').setStyle(ButtonStyle.Link)
       .setURL(`https://top.gg/bot/${client.user.id}/vote`),
   );

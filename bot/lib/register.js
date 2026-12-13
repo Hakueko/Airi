@@ -17,10 +17,21 @@ async function registerCommands(client, commands) {
       }
     }
   } else {
+    // Keep the Activity's "Launch" command (Entry Point, type 4): Discord refuses an overwrite that drops it
+    const old = await client.application.commands.fetch().catch(() => null);
+    for (const c of old?.values() ?? []) {
+      if (c.type === 4 && !body.some((b) => b.name === c.name)) {
+        body.push({ id: c.id, name: c.name, description: c.description, type: 4, handler: c.handler ?? 2,
+          integration_types: c.integrationTypes ?? [0, 1], contexts: c.contexts ?? [0, 1, 2] });
+      }
+    }
     await client.application.commands.set(body);
     console.log(`[commands] ${body.length} registered globally`);
   }
   return results;
 }
 
-module.exports = { registerCommands };
+// What Airi needs in a server: view, send (also in threads), embeds, files, history, reactions, external emojis, manage roles (level rewards)
+const INVITE_PERMISSIONS = String(1024 + 2048 + 16384 + 32768 + 65536 + 64 + 262144 + 268435456 + 274877906944);
+
+module.exports = { registerCommands, INVITE_PERMISSIONS };
