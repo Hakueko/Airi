@@ -126,6 +126,7 @@ async function boardCard(bg, write, name) {
         g.fillStyle = color;
         ICONS[name].forEach((r, j) => [...r].forEach((c, i) => { if (c === '1') g.fillRect(x + i, y + j, 1, 1); }));
       },
+      rect(x, y, w, h, color) { g.fillStyle = color; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); },
       circle(x, y, r, fill, stroke) {
         g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
         if (fill) { g.fillStyle = fill; g.fill(); }

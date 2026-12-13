@@ -393,6 +393,11 @@ def leaderboard_bg(sky='night', seed=31):
     return finish_board(im, sky)
 
 
+def vote_bg(sky='night', seed=41):
+    """/wyr and /nhie: an empty counter in front of the window; the bot draws two mugs that fill with votes."""
+    return finish_board(board_scene(sky, seed, beans=True), sky)
+
+
 if __name__ == '__main__':
     out = '../../bot/assets/cards'
     for se in ('winter', 'spring', 'summer', 'autumn'):
@@ -402,6 +407,7 @@ if __name__ == '__main__':
         loyalty_bg('night' if se == 'winter' else se).save(f'{d}/loyalty.png')
         passport_bg('night' if se == 'winter' else se).save(f'{d}/passport.png')
         profile_bg('night' if se == 'winter' else se).save(f'{d}/profile.png')
+        vote_bg('night' if se == 'winter' else se).save(f'{d}/vote.png')
         leaderboard_bg('night' if se == 'winter' else se).save(f'{d}/leaderboard.png')
         cafe_tall_bg('night' if se == 'winter' else se).save(f'{d}/cafe.png')
         cafe_tall_bg('night' if se == 'winter' else se, hero=settings_layer).save(f'{d}/start.png')
