@@ -10,9 +10,12 @@ const PAGES = [
   { id: 'interaction', name: 'Friends', emoji: '💕', icon: 'heart', color: 'pink', from: ['interaction'], intro: 'Hugs, pats and cheers with picture cards, plus besties and café weddings.' },
   { id: 'profile', name: 'Profile', emoji: '⭐', icon: 'star', color: 'green', from: ['profile'], intro: 'Your café card, levels and the regulars\' leaderboard.' },
   { id: 'chat', name: 'Talk to Airi', emoji: '💬', icon: 'chat', color: 'warm', from: ['chat'], intro: 'Mention Airi or say her name and she answers. She can even place orders for you: "airi, get Mochi a latte, it\'s on me".' },
-  { id: 'utility', name: 'Tools', emoji: '⚙️', icon: 'gear', color: 'dim', from: ['utility'], intro: 'Handy extras: reminders, polls, birthdays, study timers and more.' },
+  { id: 'utility', name: 'Tools', emoji: '🧰', icon: 'note', color: 'dim', from: ['utility'], intro: 'Handy extras: reminders, polls, birthdays, study timers and more.' },
 ];
+// The admins' page: every command that needs a permission, with the first steps on top
+const SETUP = { id: 'setup', name: 'Setup', emoji: '🛠️', icon: 'gear', color: 'gold', intro: 'For server admins (these commands are hidden for everyone else). Open your café and set Airi up your way.' };
 const HIDDEN = new Set(['help']);
+const isAdmin = (j) => j.default_member_permissions != null;
 
 // Command ids, for clickable </name:id> mentions (refreshed every 10 minutes)
 let ids = { at: 0, map: new Map(), guild: null };
@@ -29,8 +32,9 @@ async function commandIds(interaction) {
 
 function listFor(client, page) {
   return [...client.commands.values()]
-    .filter((c) => page.from.includes(c.category) && !HIDDEN.has(c.data.name))
+    .filter((c) => (page.id === 'setup' ? c.category !== 'dev' : page.from.includes(c.category)) && !HIDDEN.has(c.data.name))
     .map((c) => c.data.toJSON())
+    .filter((j) => (page.id === 'setup' ? isAdmin(j) : !isAdmin(j)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -40,11 +44,17 @@ const SUB = 1; const GROUP = 2;
 // descriptions without their trailing emojis: a page full of them gets noisy
 const plainDesc = (d) => String(d ?? '').replace(/(\s*(\p{Extended_Pictographic}|\p{Regional_Indicator})[\uFE0F\u200D\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*)+\s*$/u, '').trim();
 
+const STEPS = (map) => [
+  `**1.** ${mention(map, 'start')} · Open your Coffee Shop: give it a name, pick the café channel and (optionally) a barista role, then press **Open the café**`,
+  `**2.** ${mention(map, 'settings')} · Welcome cards, birthday wishes, suggestions and the café favourites wall`,
+  `**3.** ${mention(map, 'airi', 'mode')} · How chatty Airi is (she starts shy: she answers when mentioned)`,
+];
+const FIRST = new Set(['start', 'settings']);
+
 function pageText(page, cmds, map, compact = false) {
   const lines = [`## ${page.emoji} ${page.name}`, `-# ${page.intro}`];
-  const admin = [];
+  if (page.id === 'setup') { lines.push('**First steps**', ...STEPS(map), '', '**More for admins**'); cmds = cmds.filter((c) => !FIRST.has(c.name)); }
   for (const c of cmds) {
-    if (c.default_member_permissions != null && c.default_member_permissions !== undefined) { admin.push(c); continue; }
     const subs = (c.options ?? []).flatMap((o) => (o.type === SUB ? [o.name] : o.type === GROUP ? (o.options ?? []).map((s) => `${o.name} ${s.name}`) : []));
     if (!subs.length) { lines.push(`${mention(map, c.name)} · ${plainDesc(c.description)}`); continue; }
     if (compact) { lines.push(`${mention(map, c.name, subs[0])} · ${plainDesc(c.description)} -# (+${subs.length - 1} more)`); continue; }
@@ -52,10 +62,7 @@ function pageText(page, cmds, map, compact = false) {
     lines.push(`-# ${subs.map((s) => mention(map, c.name, s)).join(' ')}`);
   }
   if (page.id === 'chat') lines.push('-# She answers when mentioned or replied to; admins pick how chatty she is.');
-  if (admin.length) lines.push('', `-# 🔒 For admins: ${admin.map((c) => {
-    const sub = (c.options ?? []).find((o) => o.type === SUB || o.type === GROUP);
-    return mention(map, c.name, sub ? (sub.type === GROUP ? `${sub.name} ${sub.options?.[0]?.name}` : sub.name) : null);
-  }).join(' ')}`);
+  if (page.id !== 'setup') lines.push('', `-# 🛠️ Admin commands are on the **Setup** page.`);
   const text = lines.join('\n');
   return text.length > 1900 && !compact ? pageText(page, cmds, map, true) : text.slice(0, 1990);
 }
@@ -67,24 +74,33 @@ function menu(current) {
     .addOptions([
       { label: 'Café guide', value: 'home', emoji: '📖', description: 'Back to the overview', default: current === 'home' },
       ...PAGES.map((p) => ({ label: p.name, value: p.id, emoji: p.emoji, default: current === p.id })),
+      { label: 'Setup (admins)', value: 'setup', emoji: SETUP.emoji, description: 'Open the café, /settings and more', default: current === 'setup' },
     ]));
 }
 
-async function home(interaction) {
-  const counts = PAGES.map((p) => listFor(interaction.client, p).length);
-  const total = counts.reduce((a, b) => a + b, 0);
-  const pic = await boardCard(seasonal('cards', 'help.png'), (b) => {
+async function guideCard(client) {
+  const counts = PAGES.map((p) => listFor(client, p).length);
+  const total = counts.reduce((a, b) => a + b, 0) + listFor(client, SETUP).length;
+  return boardCard(seasonal('cards', 'help.png'), (b) => {
     const { LEFT: L, C } = b;
     b.text(L, 31, 'Airi\'s café guide', 12, C.warm, 120);
     b.right(L + 156, 31, `${total} commands`, 7, C.dim);
     PAGES.forEach((p, i) => {
-      const x = L + (i % 2) * 82; const y = 48 + Math.floor(i / 2) * 20;
+      const x = L + (i % 2) * 82; const y = 46 + Math.floor(i / 2) * 18;
       b.icon(x, y - 4, p.icon, C[p.color]);
       b.text(x + 12, y - 1, p.name, 9, C.chalk, 66);
-      b.text(x + 12, y + 8, p.id === 'chat' ? 'just say hi' : `${counts[i]} commands`, 7, C.dim, 66);
+      b.text(x + 12, y + 7, p.id === 'chat' ? 'just say hi' : `${counts[i]} commands`, 7, C.dim, 66);
     });
-    b.text(L, 108, 'Pick a page in the menu below', 7, C.dim, 150);
+    b.dots(L, 96, 156);
+    b.icon(L, 100, SETUP.icon, C.gold);
+    b.text(L + 12, 103, 'Setup', 9, C.warm, 40);
+    b.text(L + 44, 103, 'for admins: /start, /settings', 7, C.dim, 112);
   }, 'help.png');
+}
+
+async function home(interaction) {
+  const counts = PAGES.map((p) => listFor(interaction.client, p).length);
+  const pic = await guideCard(interaction.client);
   const map = await commandIds(interaction);
   const content = `-# New here? Start with ${mention(map, 'daily')}, then ${mention(map, 'order')} your first drink ☕`;
   if (pic) return { content, files: [pic], components: [menu('home')] };
@@ -93,7 +109,7 @@ async function home(interaction) {
 }
 
 async function page(interaction, id) {
-  const p = PAGES.find((x) => x.id === id);
+  const p = id === 'setup' ? SETUP : PAGES.find((x) => x.id === id);
   if (!p) return home(interaction);
   return { content: pageText(p, listFor(interaction.client, p), await commandIds(interaction)), files: [], attachments: [], components: [menu(p.id)] };
 }
@@ -102,7 +118,7 @@ module.exports = {
   data: new SlashCommandBuilder()
     .setName('help')
     .setDescription('Airi\'s café guide: every command, page by page 📖')
-    .addStringOption((o) => o.setName('page').setDescription('Open a page right away').addChoices(...PAGES.map((p) => ({ name: p.name, value: p.id })))),
+    .addStringOption((o) => o.setName('page').setDescription('Open a page right away').addChoices(...PAGES.map((p) => ({ name: p.name, value: p.id })), { name: 'Setup (admins)', value: 'setup' })),
 
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -119,5 +135,45 @@ module.exports = {
     },
   },
 
-  PAGES, pageText, listFor,
+  // When Airi joins a server: a welcome DM to the owner (or the server's system channel if DMs are closed)
+  setup(client) {
+    client.on('guildCreate', (guild) => welcomeOwner(guild).catch((e) => console.warn('[welcome dm]', e.message)));
+  },
+
+  PAGES, SETUP, pageText, listFor, welcomeOwner,
 };
+
+async function idsFor(guild) {
+  const map = new Map();
+  const add = (list) => list?.forEach((c) => { if (!map.has(c.name)) map.set(c.name, c.id); });
+  add(await guild.client.application.commands.fetch().catch(() => null));
+  add(await guild.commands.fetch().catch(() => null));
+  return map;
+}
+
+function welcomeText(guild, owner, map) {
+  return [
+    `☕ Hi ${owner ? owner.displayName ?? owner.user?.username : 'there'}! Thanks for inviting me to **${guild.name}**.`,
+    'I\'m Airi, a cozy café bot. Your members order drinks, earn credits, raise café pets, play little games and chat with me.',
+    '',
+    '**Open your café in 3 steps** (use these in your server)',
+    ...STEPS(map),
+    '',
+    `Everything else is in ${mention(map, 'help')}, and the setup commands are on its **Setup** page.`,
+    '-# Only admins can see and use the setup commands.',
+  ].join('\n');
+}
+
+async function welcomeOwner(guild, to = null) {
+  const owner = to ?? await guild.fetchOwner().catch(() => null);
+  const map = await idsFor(guild);
+  const pic = await guideCard(guild.client).catch(() => null);
+  const msg = { content: welcomeText(guild, owner, map), files: pic ? [pic] : [], allowedMentions: { parse: [] } };
+  if (owner && await owner.send(msg).then(() => true).catch(() => false)) return 'dm';
+  // DMs closed: a short note in the server instead
+  const me = guild.members.me;
+  const ch = [guild.systemChannel, ...guild.channels.cache.filter((c) => c.isTextBased?.() && !c.isThread?.()).values()]
+    .find((c) => c && c.permissionsFor?.(me)?.has?.(['ViewChannel', 'SendMessages']) && c.type !== 5);
+  if (ch) { await ch.send(msg); return 'channel'; }
+  return null;
+}

@@ -33,6 +33,7 @@ if (!process.env.DEV_GUILD_ID) {
         .addIntegerOption((o) => o.setName('count').setDescription('How many guests (default 8)').setMinValue(1).setMaxValue(23)))
       .addSubcommand((s) => s.setName('reset-daily').setDescription('Make /daily ready again (keeps your streak)'))
       .addSubcommand((s) => s.setName('mischief').setDescription('A pet visits your newest tray item right now'))
+      .addSubcommand((s) => s.setName('welcome-dm').setDescription('Send yourself the welcome DM a server owner gets when Airi joins'))
       .addSubcommand((s) => s.setName('sync').setDescription('Send the commands again to every server Airi Dev is in'))
       .addSubcommand((s) => s.setName('reset-birthday-tests').setDescription('Allow the birthday DM and the owner nudge to happen again')),
     async execute(interaction) {
@@ -144,6 +145,11 @@ if (!process.env.DEV_GUILD_ID) {
         const why = await require('../cafe/mischief').strike(interaction.client, { trayId: t.id, test: true });
         if (why) return interaction.editReply(`🐾 Nothing happened: ${why}`);
         return interaction.editReply('🐾 Done! Check the café channel (and DMs, if it was someone else\'s pet).');
+      }
+      if (interaction.options.getSubcommand() === 'welcome-dm') {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const where = await require('../utility/help').welcomeOwner(interaction.guild, interaction.member);
+        return interaction.editReply(where === 'dm' ? '📬 Sent! Check your DMs.' : where === 'channel' ? '📭 Your DMs are closed, so it went to a channel here.' : '⚠️ Couldn\'t send it anywhere.');
       }
       if (interaction.options.getSubcommand() === 'sync') {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
