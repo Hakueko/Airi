@@ -2,18 +2,28 @@
 //   airi give xp @user 500          → XP (level-ups and role rewards work as usual)
 //   airi give credits @user 500     → credits
 //   airi take credits @user 200     → removes credits (never below 0)
+//   airi cafe max / airi cafe level 12 → sets this server's café level (20 = every unlock)
 const { query } = require('../../db');
 
 const LINE = /^airi,?\s+(give|take)\s+(xp|credits?)\s+<@!?(\d+)>\s+(\d{1,7})\s*$/i;
+const CAFE = /^airi,?\s+caf[eé]\s+(?:level\s+)?(max|\d{1,2})\s*$/i;
+const isOwnerLine = (t) => LINE.test(t) || CAFE.test(t);
 
 module.exports = {
-  LINE,
+  LINE, CAFE, isOwnerLine,
   setup(client) {
     client.on('messageCreate', async (message) => {
-      const t = message.content?.trim(); const m = t && LINE.exec(t);
-      if (!message.guild || message.author.bot || !m) return;
+      const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t);
+      if (!message.guild || message.author.bot || (!m && !c)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
+      if (c) {
+        const lv = c[1].toLowerCase() === 'max' ? 20 : Math.max(1, Math.min(99, Number(c[1])));
+        await query('INSERT INTO cafes (guild_id) VALUES ($1) ON CONFLICT DO NOTHING', [message.guild.id]);
+        await query('UPDATE cafes SET level = $2, xp = 0 WHERE guild_id = $1', [message.guild.id, lv]);
+        const p = require('../../lib/cafelevel').perks(lv);
+        return message.reply({ content: `☕ This café is now **level ${lv}**: ${p.customDrinks} house drink${p.customDrinks === 1 ? '' : 's'}, trays hold ${p.trayMax}, rush hours last ${p.rushMinutes} min.${p.customDrinks ? '\n-# Design the drinks with /house-drinks.' : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
+      }
       const [, verb, what, uid, num] = m; const n = Number(num); const gid = message.guild.id;
       const take = verb.toLowerCase() === 'take';
       const member = await message.guild.members.fetch(uid).catch(() => null);
