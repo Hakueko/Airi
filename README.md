@@ -59,3 +59,9 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 - `/wyr` and `/nhie`: live vote buttons. `/trivia` (Open Trivia DB, 30 s, streaks). `/guessflag play|top` (easy, normal, hard = type it). `/brewdle guess|board`: a daily café word per server; the channel only sees squares.
 - `/tictactoe` vs a friend (accept first) or Airi, optional bet (taken when the game starts; against Airi the café till matches it). `/8ball` (coffee cup fortune), `/ship` (love percentage card).
 - Wins give credits and XP from a separate daily game cap (`RULES.game` in economy.js).
+
+## Airi chat
+- Airi answers as the café's barista using Claude (Anthropic API, `claude-haiku-5-5`, thinking off, low effort). `bot/lib/airichat.js`.
+- `/airi mode` (off · shy: mentions and replies · normal: also everything in her chat channel · chatty: also joins in now and then), `/airi channel`, `/airi status`.
+- Limits: 100 replies per server per day, 4 s per person, 8 s per channel, a join-in at most every 20 min.
+- Render → Environment: `ANTHROPIC_API_KEY` (never anywhere else). Optional: `AIRI_CHAT_MODEL`, `MESSAGE_CONTENT_INTENT=true` (needs the Message Content intent turned on in the Developer Portal; without it Airi only sees mentions).

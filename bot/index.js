@@ -17,6 +17,8 @@ const intents = [
 ];
 // Privileged: only after Discord approves it for the real Airi.
 if (process.env.MEMBERS_INTENT === 'true') intents.push(GatewayIntentBits.GuildMembers);
+// Privileged too: lets Airi chat read every message in her chat channel (mentions work without it).
+if (process.env.MESSAGE_CONTENT_INTENT === 'true') intents.push(GatewayIntentBits.MessageContent);
 
 // Partials let Airi see reactions on old messages it hasn't cached (Café favorites)
 const client = new Client({ intents, partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.User] });
