@@ -13,7 +13,7 @@ function loadCommands() {
     for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.js'))) {
       const mod = require(path.join(dir, file));
       modules.push(mod);
-      if (mod.data) commands.set(mod.data.name, mod);
+      if (mod.data) { mod.category = category; commands.set(mod.data.name, mod); }
       for (const [prefix, fn] of Object.entries(mod.components ?? {})) {
         if (components.has(prefix)) throw new Error(`Duplicate component prefix: ${prefix}`);
         components.set(prefix, fn);

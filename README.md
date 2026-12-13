@@ -70,3 +70,6 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 - Café news (level-ups, festival, pet tricks, weddings) gets a short comment from her: `cafelog.log(..., { airi: 'what happened' })`.
 - Limits: 100 replies per server per day, 4 s per person, 8 s per channel, a join-in at most every 20 min.
 - Render → Environment: `ANTHROPIC_API_KEY` (never anywhere else). Optional: `AIRI_CHAT_MODEL`, `MESSAGE_CONTENT_INTENT=true` (needs the Message Content intent turned on in the Developer Portal; without it Airi only sees mentions).
+
+## Help
+- `/help` (ephemeral): a café guide card (guidebook and chalkboard, `cards/help.png` from `boards.py help_bg`) with a page menu: Café, Games, Friends, Profile, Talk to Airi, Tools. Pages are built from the loaded commands (folder = page, `PAGES` in `bot/commands/utility/help.js`), with clickable command mentions; admin-only commands go in a 🔒 line. New commands appear by themselves.

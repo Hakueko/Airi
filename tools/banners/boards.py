@@ -393,6 +393,49 @@ def leaderboard_bg(sky='night', seed=31):
     return finish_board(im, sky)
 
 
+def help_bg(sky='night', seed=53):
+    """/help: an open café guidebook on a little stand, a service bell and a mug by the window."""
+    im = board_scene(sky, seed, beans=False)
+    shadow(im, [150, TOP - 16, 960, TOP + 26])
+    d = ImageDraw.Draw(im)
+    # mug with steam
+    mx = 240
+    d.rectangle([mx - 50, TOP - 110, mx + 50, TOP], fill=(214, 120, 110, 255)); d.rectangle([mx - 50, TOP - 110, mx + 50, TOP - 96], fill=(236, 150, 136, 255))
+    d.arc([mx + 30, TOP - 92, mx + 90, TOP - 28], 270, 90, fill=(214, 120, 110, 255), width=14)
+    d.rectangle([mx - 40, TOP - 106, mx + 40, TOP - 98], fill=(120, 76, 50, 255))
+    for i, sx in enumerate((mx - 22, mx + 14)):
+        for k in range(5):
+            y = TOP - 140 - k * 22; x = sx + (8 if (k + i) % 2 else -8)
+            d.rectangle([x, y, x + 10, y + 14], fill=(240, 236, 228, 150 - k * 22))
+    # book stand
+    bx = 520
+    d.polygon([(bx - 150, TOP), (bx - 120, TOP - 40), (bx + 120, TOP - 40), (bx + 150, TOP)], fill=(120, 78, 46, 255))
+    d.rectangle([bx - 150, TOP - 8, bx + 150, TOP], fill=(96, 60, 36, 255))
+    # open book: cover, then two pages
+    d.polygon([(bx - 200, TOP - 52), (bx - 186, TOP - 262), (bx, TOP - 236), (bx + 186, TOP - 262), (bx + 200, TOP - 52), (bx, TOP - 30)], fill=(150, 56, 60, 255))
+    d.polygon([(bx - 184, TOP - 64), (bx - 172, TOP - 254), (bx - 6, TOP - 232), (bx - 6, TOP - 44)], fill=(246, 238, 218, 255))
+    d.polygon([(bx + 184, TOP - 64), (bx + 172, TOP - 254), (bx + 6, TOP - 232), (bx + 6, TOP - 44)], fill=(238, 228, 204, 255))
+    d.rectangle([bx - 6, TOP - 236, bx + 6, TOP - 38], fill=(200, 186, 160, 255))
+    # page contents: a little cup drawing and text lines
+    d.rectangle([bx - 140, TOP - 216, bx - 90, TOP - 176], fill=(196, 140, 96, 255)); d.rectangle([bx - 140, TOP - 216, bx - 90, TOP - 208], fill=(236, 220, 190, 255))
+    for k in range(6):
+        y = TOP - 160 + k * 18; w = (120, 140, 100, 130, 90, 120)[k]
+        d.rectangle([bx - 150, y, bx - 150 + w, y + 6], fill=(170, 150, 130, 255))
+    for k in range(9):
+        y = TOP - 222 + k * 18; w = (130, 100, 140, 120, 90, 136, 110, 80, 124)[k]
+        d.rectangle([bx + 30, y, bx + 30 + w, y + 6], fill=(170, 150, 130, 255))
+    # ribbon bookmark
+    d.polygon([(bx + 120, TOP - 254), (bx + 140, TOP - 254), (bx + 140, TOP - 20), (bx + 130, TOP - 34), (bx + 120, TOP - 20)], fill=(200, 60, 70, 255))
+    # service bell
+    sx = 820
+    d.rectangle([sx - 70, TOP - 18, sx + 70, TOP], fill=(120, 80, 46, 255))
+    d.chord([sx - 60, TOP - 110, sx + 60, TOP + 10], 180, 360, fill=(226, 186, 80, 255))
+    d.rectangle([sx - 64, TOP - 26, sx + 64, TOP - 18], fill=(200, 160, 64, 255))
+    d.rectangle([sx - 8, TOP - 70 - 22, sx + 8, TOP - 70 + 2], fill=(200, 160, 64, 255)); d.rectangle([sx - 18, TOP - 100, sx + 18, TOP - 90], fill=(236, 200, 100, 255))
+    d.ellipse([sx - 40, TOP - 84, sx - 16, TOP - 60], fill=(255, 240, 180, 255))
+    return finish_board(im, sky)
+
+
 def vote_bg(sky='night', seed=41):
     """/wyr and /nhie: an empty counter in front of the window; the bot draws two mugs that fill with votes."""
     return finish_board(board_scene(sky, seed, beans=True), sky)
@@ -408,6 +451,7 @@ if __name__ == '__main__':
         passport_bg('night' if se == 'winter' else se).save(f'{d}/passport.png')
         profile_bg('night' if se == 'winter' else se).save(f'{d}/profile.png')
         vote_bg('night' if se == 'winter' else se).save(f'{d}/vote.png')
+        help_bg('night' if se == 'winter' else se).save(f'{d}/help.png')
         leaderboard_bg('night' if se == 'winter' else se).save(f'{d}/leaderboard.png')
         cafe_tall_bg('night' if se == 'winter' else se).save(f'{d}/cafe.png')
         cafe_tall_bg('night' if se == 'winter' else se, hero=settings_layer).save(f'{d}/start.png')
