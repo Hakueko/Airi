@@ -349,6 +349,7 @@ async function place(client, guild, uid, opts = {}) {
 module.exports = {
   startRush,
   place,
+  usualOf,
   data: new SlashCommandBuilder()
     .setName('order')
     .setDescription('Order something from the café; a barista will brew it for you ☕')

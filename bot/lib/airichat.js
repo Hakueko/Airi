@@ -45,7 +45,7 @@ How you type:
 - Reply in the language the person writes in.
 
 What you can do:
-- You can't take actions yourself (serve, pay, ban, change settings); point people to the right command instead: /order, /menu, /pet, /profile, /trivia, /brewdle, /tord, /wyr, /table (the café in voice), /festival, /marry, /hug, /help.
+- When the place_order tool is offered, you can really place café orders: when someone clearly asks you to make, get or buy something (for themselves or as a treat for a friend), use it, then answer in one short line. Only the person asking pays, from their own credits. If it fails, tell them why, kindly. Anything else (paying people, banning, settings) you can't do; point people to the right command instead: /order, /menu, /pet, /profile, /trivia, /brewdle, /tord, /wyr, /table (the café in voice), /festival, /marry, /hug, /help.
 - What you know about people is background, not a script. Bring up at most one thing, only when it fits what they said, and often nothing at all. Don't recite numbers unless asked.\n- Biscotti is your cat. Never mix your own story up with a regular's pet or life.
 
 Rules:
@@ -162,23 +162,123 @@ function clean(text, message) {
     .replace(/<#(\d+)>/g, (_, id) => `#${message.guild.channels.cache.get(id)?.name ?? 'channel'}`).replace(/<a?:(\w+):\d+>/g, ':$1:');
 }
 
-async function ask(system, user, maxTokens = 700) {
+async function call(body) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw Object.assign(new Error('no key'), { code: 'NOKEY' });
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     signal: AbortSignal.timeout(20000),
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({
-      model: MODEL, max_tokens: maxTokens, system,
-      thinking: { type: 'disabled' }, output_config: { effort: 'low' }, // quick replies, no thinking first
-      messages: [{ role: 'user', content: user }],
-    }),
+    body: JSON.stringify({ model: MODEL, thinking: { type: 'disabled' }, output_config: { effort: 'low' }, ...body }), // quick replies, no thinking first
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Anthropic ${res.status}: ${j?.error?.message ?? 'error'}`);
-  const text = (j.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
-  return { text, usage: j.usage ?? {} };
+  return j;
+}
+
+// Ask Claude. With tools + run(name, input), Airi can act (max 3 rounds) and then answer.
+async function ask(system, user, maxTokens = 700, tools = null, run = null) {
+  const messages = [{ role: 'user', content: user }];
+  const usage = { input_tokens: 0, output_tokens: 0 }; const done = [];
+  for (let round = 0; ; round++) {
+    const j = await call({ max_tokens: maxTokens, system, messages, ...(tools && round < 3 ? { tools } : {}) });
+    usage.input_tokens += j.usage?.input_tokens ?? 0; usage.output_tokens += j.usage?.output_tokens ?? 0;
+    const text = (j.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    const uses = (j.content ?? []).filter((b) => b.type === 'tool_use');
+    if (j.stop_reason !== 'tool_use' || !uses.length || !run || round >= 3) return { text, usage, done };
+    messages.push({ role: 'assistant', content: j.content });
+    const results = [];
+    for (const u of uses) {
+      const r = await run(u.name, u.input ?? {}).catch((e) => ({ ok: false, why: e.message }));
+      done.push(r);
+      results.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(r.forAiri ?? r) });
+    }
+    messages.push({ role: 'user', content: results });
+  }
+}
+
+// --- Airi's actions ---
+// Words that may mean "please make/buy something" (only then she gets the tool, to keep normal chat cheap)
+const ACTION = /\b(order|get|buy|grab|make|bring|brew|serve|treat|pour|whip|i('| wi)ll pay|i('m| am)? (paying|offer\w*)|on me|my usual|one more|another)\b/i;
+const TOOLS = [{
+  name: 'place_order',
+  description: 'Place a real café order, paid with the credits of the person talking to you, and put it on the order board. Use it only when they clearly ask you to make, get or buy something now: for themselves, or as a treat for someone else (then they pay, the other person gets it). Not for questions, maybes or jokes. Never let someone pay with another person\'s credits.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      item: { type: 'string', description: 'The exact menu item name. If they didn\'t say which one, leave it out: a treat becomes the friend\'s usual, an order for themselves their own usual. If the result asks which one, ask them (suggest one or two).' },
+      for: { type: 'string', description: 'Only if it is a treat for someone else: that person\'s name as they wrote it.' },
+      note: { type: 'string', description: 'Optional short note for the barista (e.g. "extra foam").' },
+    },
+  },
+}];
+
+function menuFor(guildId) {
+  const { ITEMS, priceFor, dailySpecial } = require('./cafe');
+  const fest = require('./festival').current();
+  const special = dailySpecial(guildId);
+  return [...(fest?.items ?? []), ...require('./housedrinks').listFor(guildId), ...ITEMS]
+    .map((i) => ({ id: i.id, name: i.name, price: priceFor(i, guildId), special: i.id === special }));
+}
+
+async function findMember(message, name) {
+  const n = String(name).replace(/^@/, '').trim().toLowerCase();
+  const me = message.client.user.id;
+  const mentioned = [...message.mentions.users.values()].filter((u) => u.id !== me);
+  const byMention = mentioned.find((u) => [u.username, u.globalName, message.guild.members.cache.get(u.id)?.displayName].some((x) => x?.toLowerCase() === n));
+  if (byMention) return byMention;
+  if (mentioned.length === 1) return mentioned[0];
+  const list = await message.guild.members.fetch({ query: n, limit: 10 }).catch(() => null);
+  const all = [...(list?.values() ?? []), ...message.guild.members.cache.values()];
+  const hit = all.find((m) => [m.displayName, m.user.username, m.user.globalName].some((x) => x?.toLowerCase() === n))
+    ?? all.find((m) => [m.displayName, m.user.username, m.user.globalName].some((x) => x?.toLowerCase().startsWith(n)));
+  return hit?.user ?? null;
+}
+
+// Runs one action for the person who wrote `message`. One order per message.
+function actionsFor(message) {
+  let ordered = false;
+  return async (name, input) => {
+    if (name !== 'place_order') return { ok: false, why: 'unknown action' };
+    if (ordered) return { ok: false, why: 'Only one order per message.' };
+    const gid = message.guild.id;
+    let forUser = null;
+    if (input.for) {
+      forUser = await findMember(message, input.for);
+      if (!forUser) return { ok: false, why: `Couldn't find anyone called "${input.for}" in this server.` };
+      if (forUser.id === message.author.id) forUser = null;
+    }
+    let item;
+    const menu = menuFor(gid);
+    if (input.item) {
+      const want = String(input.item).toLowerCase().trim();
+      const exact = menu.find((i) => i.name.toLowerCase() === want || i.id.toLowerCase() === want || want.includes(i.name.toLowerCase()));
+      const close = menu.filter((i) => i.name.toLowerCase().includes(want));
+      const it = exact ?? (close.length === 1 ? close[0] : null);
+      if (!it) {
+        return { ok: false, why: close.length ? `Not sure which one. Ask them: ${close.slice(0, 4).map((i) => `${i.name} (${i.price})`).join(', ')}.`
+          : `"${input.item}" isn't on the menu. Ask them to pick something from the menu.` };
+      }
+      item = it.id;
+    } else {
+      const order = require('../commands/cafe/order');
+      item = (forUser && await order.usualOf(gid, forUser.id)) || await order.usualOf(gid, message.author.id) || undefined;
+      if (!item) return { ok: false, why: `No drink named and no usual yet. Ask them which one (suggest one or two from the menu).` };
+    }
+    const r = await require('../commands/cafe/order').place(message.client, message.guild, message.author.id,
+      { item, forUser, note: input.note ? String(input.note).slice(0, 100) : undefined });
+    const plainText = (t) => String(t ?? '').replace(/\*\*/g, '').replace(/<[@#&]?!?\d+>/g, '').replace(/^-# /gm, '').replace(/ ?Watch it here: \S+/, '').replace(/<t:\d+:\w>/g, 'soon').trim();
+    if (!r.ok) return { ok: false, why: plainText(r.text) };
+    ordered = true;
+    const { ITEM } = require('./cafe');
+    const it = ITEM[r.order.item] ?? menuFor(gid).find((i) => i.id === r.order.item) ?? { name: r.order.item };
+    const forName = forUser ? (message.guild.members.cache.get(forUser.id)?.displayName ?? forUser.username) : null;
+    return {
+      ok: true,
+      receipt: `-# 🔔 [Order #${r.order.id}](${r.url}): ${it.emoji ? `${it.emoji} ` : ''}${it.name}${forName ? ` for ${forName}` : ''} · ${r.order.price} credits · you have ${r.credits} left`,
+      forAiri: { ok: true, ordered: it.name, for: forName ?? 'the person asking', price: r.order.price, their_credits_left: r.credits, note: 'It is on the order board now; a barista (or you) will brew it soon.' },
+    };
+  };
 }
 
 // Handle one message (called for every message the bot sees)
@@ -215,7 +315,8 @@ async function onMessage(message) {
   ].filter(Boolean).join('\n');
   const recent = await history(message);
   const said = clean(message.content, message);
-  const small = reason === 'join' || (said.length < 120 && !REAL_ASK.test(said));
+  const canAct = reason === 'mention' && ACTION.test(said);
+  const small = reason === 'join' || (!canAct && said.length < 120 && !REAL_ASK.test(said));
   const user = [
     recent ? `Recent messages in #${message.channel.name}:\n${recent}\n` : '',
     reason === 'join' ? `Nobody asked you directly, but ${message.member?.displayName ?? 'someone'} just said: "${clean(message.content, message).slice(0, 500)}". Chime in with one short sentence, like a barista overhearing from behind the counter. Don't say you were listening.`
@@ -226,10 +327,14 @@ async function onMessage(message) {
   ].join('\n');
   await message.channel.sendTyping().catch(() => {});
   try {
-    const { text, usage } = await ask(`${PERSONA}\n\n${context}`, user, small ? 160 : 700);
+    const menuLine = canAct ? `\nCafé menu (credits): ${menuFor(gid).map((i) => `${i.name} ${i.price}${i.special ? ' (today\'s special)' : ''}`).join(', ')}.` : '';
+    const { text, usage, done } = await ask(`${PERSONA}\n\n${context}${menuLine}`, user, small ? 160 : canAct ? 300 : 700,
+      canAct ? TOOLS : null, canAct ? actionsFor(message) : null);
+    const receipts = done.filter((d) => d.receipt).map((d) => d.receipt);
     await query('UPDATE chat_usage SET in_tokens = in_tokens + $2, out_tokens = out_tokens + $3 WHERE guild_id = $1 AND day = CURRENT_DATE',
       [gid, usage.input_tokens ?? 0, usage.output_tokens ?? 0]).catch(() => {});
-    const out = (small ? brief(tidy(text)) : tidy(text)).replace(/@(everyone|here)/g, '@​$1').slice(0, LIMITS.maxReply);
+    const said2 = (small || receipts.length ? brief(tidy(text)) : tidy(text)).replace(/@(everyone|here)/g, '@​$1').slice(0, LIMITS.maxReply);
+    const out = [said2, ...receipts].filter(Boolean).join('\n');
     if (!out) return;
     if (reason === 'join') await message.channel.send({ content: out, allowedMentions: { parse: [] } });
     else await message.reply({ content: out, allowedMentions: { parse: [], repliedUser: false } });
