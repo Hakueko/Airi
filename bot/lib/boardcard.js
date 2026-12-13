@@ -1,5 +1,7 @@
-// Chalkboard cards: a pre-drawn café picture with an empty chalkboard on the right, and the bot
-// writes on it in the same chunky pixels (2.5px cells). Used by /pet and /wallet.
+// Chalkboard cards: a pre-drawn café picture with an empty chalkboard on the right, and the bot writes on it.
+// Everything is placed in cells (the art is 400 cells wide). Icons, bars and pictures are drawn on the cell grid
+// (chunky pixels like the art); text is written at full resolution on top, so it stays sharp and readable.
+// Cards come out 2000px wide (5px per cell).
 // Returns null if drawing fails, so the caller can fall back to a text card.
 const path = require('node:path');
 const { AttachmentBuilder } = require('discord.js');
@@ -20,7 +22,7 @@ function getCanvas() {
   return canvas;
 }
 
-const CELL = 2.5;
+const OUT_W = 2000; // the card's width in pixels (400 cells × 5)
 const LEFT = 226; // first chalk column on the board
 const C = {
   chalk: 'rgb(236, 232, 220)', warm: 'rgb(240, 200, 140)', dim: 'rgb(190, 200, 190)',
@@ -62,13 +64,20 @@ async function boardCard(bg, write, name) {
     const { createCanvas, loadImage } = cv;
     if (!images.has(bg)) images.set(bg, await loadImage(bg));
     const img = images.get(bg);
-    const out = createCanvas(img.width, img.height);
+    const cell = img.width / 400; // the background's own cell size (5 for 2000-wide art, 2.5 for older 1000-wide art)
+    const W = OUT_W; const H = Math.round(img.height / cell * (OUT_W / 400));
+    const px = OUT_W / 400;
+    const out = createCanvas(W, H);
     const ctx = out.getContext('2d');
-    ctx.drawImage(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0, W, H);
 
-    const grid = createCanvas(Math.round(img.width / CELL), Math.round(img.height / CELL));
+    const grid = createCanvas(400, Math.round(H / px));
     const g = grid.getContext('2d');
     g.textBaseline = 'middle';
+    // text is measured in cells on the grid, but written later at full size (queued so it lands on top)
+    const writes = [];
+    const write = (s, x, y, size, color) => writes.push({ s, x, y, size, color });
     const b = {
       LEFT, C,
       // returns the x where the text ends
@@ -76,8 +85,7 @@ async function boardCard(bg, write, name) {
         let px = size;
         g.font = `${px}px Chalk`;
         while (maxw && g.measureText(s).width > maxw && px > 6) { px -= 0.5; g.font = `${px}px Chalk`; }
-        g.fillStyle = color;
-        g.fillText(s, x, y);
+        write(s, x, y, px, color);
         return x + g.measureText(s).width;
       },
       // centered on x
@@ -85,8 +93,7 @@ async function boardCard(bg, write, name) {
         let px = size;
         g.font = `${px}px Chalk`;
         while (maxw && g.measureText(s).width > maxw && px > 6) { px -= 0.5; g.font = `${px}px Chalk`; }
-        g.fillStyle = color;
-        g.fillText(s, x - g.measureText(s).width / 2, y);
+        write(s, x - g.measureText(s).width / 2, y, px, color);
       },
       // a picture from bot/assets, drawn on the grid as it is (it's already pixel art at cell size)
       async image(rel, x, y) {
@@ -112,8 +119,8 @@ async function boardCard(bg, write, name) {
       },
       // ends at x
       right(x, y, s, size, color) {
-        g.font = `${size}px Chalk`; g.fillStyle = color;
-        g.fillText(s, x - g.measureText(s).width, y);
+        g.font = `${size}px Chalk`;
+        write(s, x - g.measureText(s).width, y, size, color);
       },
       icon(x, y, name, color) {
         g.fillStyle = color;
@@ -139,7 +146,16 @@ async function boardCard(bg, write, name) {
     await write(b);
 
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(grid, 0, 0, img.width, img.height);
+    ctx.drawImage(grid, 0, 0, W, H);
+    // the text, sharp: a soft dark edge so it reads on any board colour
+    ctx.textBaseline = 'middle';
+    for (const t of writes) {
+      ctx.font = `${t.size * px}px Chalk`;
+      ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, t.size * px * 0.12); ctx.strokeStyle = 'rgba(20, 26, 24, 0.55)';
+      ctx.strokeText(t.s, t.x * px, t.y * px);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.s, t.x * px, t.y * px);
+    }
     return new AttachmentBuilder(await out.encode('png'), { name });
   } catch (err) {
     console.warn('[boardcard]', err.message);

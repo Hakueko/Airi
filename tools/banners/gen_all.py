@@ -22,7 +22,7 @@ for season in SEASONS:
 if want('birthday'):
     b = banner([(cake(), 1000, 470, False)], 'Happy birthday', sub='~ make a wish ~', seed=21, extras=('bunting', 'confetti'), cookie=False)
     b.save(f'{OUT}/birthday.png')
-    b.crop((370, 30, 650, 300)).resize((280, 270), Image.NEAREST).save(f'{OUT}/cake.png')
+    b.crop((740, 60, 1300, 600)).save(f'{OUT}/cake.png')
 if want('welcome'):
     b = banner([(latte_cup(), 850, 330, True), (matcha(), 1130, 430, True)], 'Welcome', sub='~ pull up a chair ~', seed=31, extras=('bunting',), candle=False)
     b.save(f'{OUT}/welcome.png')

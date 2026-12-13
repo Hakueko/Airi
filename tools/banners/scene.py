@@ -312,7 +312,7 @@ class Scene:
         self.lights.append((x, y, r, rgb, strength))
 
     # ------------------------------------------------------------ the light pass
-    def render(self, text=None, out_w=1000):
+    def render(self, text=None, out_w=2000):
         H = self.H
         al = np.asarray(self.al, dtype=float) / 255
         yy, xx = np.mgrid[0:H, 0:GW]
@@ -339,8 +339,8 @@ class Scene:
         col = np.floor(col * 255 / 6 + dith * 0.8 + 0.5) * 6 / 255
         self.out = Image.fromarray((np.clip(col, 0, 1) * 255).astype('uint8'))
         for f in self.post: f()
-        if text is not None:  # chalk text, drawn smooth at 2000 wide
-            k = GW / text.width
-            small = text.resize((GW, round(text.height * k)), Image.LANCZOS)
-            o = self.out.convert('RGBA'); o.alpha_composite(small); self.out = o.convert('RGB')
-        return self.out.resize((out_w, round(H * out_w / GW)), Image.NEAREST)
+        big = self.out.resize((out_w, round(H * out_w / GW)), Image.NEAREST)  # 5px per cell at 2000 wide
+        if text is not None:  # chalk text, laid on at full size so it stays sharp
+            t = text if text.width == out_w else text.resize((out_w, round(text.height * out_w / text.width)), Image.LANCZOS)
+            o = big.convert('RGBA'); o.alpha_composite(t, (0, 0)); big = o.convert('RGB')
+        return big

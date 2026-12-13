@@ -22,7 +22,7 @@ function getCanvas() {
 }
 
 const bases = new Map(); // file -> loaded image
-const CELL = 2.5; // the banners are pixel art with 2.5px cells (1000px wide = 400 cells)
+const OUT_W = 2000; // banners come out 2000px wide; boxes below are given for a 1000px-wide banner
 
 // Keep letters the chalk font can draw; very long names get shortened
 function clean(name) {
@@ -44,27 +44,26 @@ async function namedBanner(base, text, box, name) {
     const { createCanvas, loadImage } = cv;
     if (!bases.has(base)) bases.set(base, await loadImage(path.join(__dirname, '..', 'assets', base)));
     const img = bases.get(base);
-    const out = createCanvas(img.width, img.height);
+    const W = OUT_W; const H = Math.round(img.height * OUT_W / img.width); const k = OUT_W / 1000;
+    const out = createCanvas(W, H);
     const ctx = out.getContext('2d');
-    ctx.drawImage(img, 0, 0);
-
-    // Draw the text small, on the pixel grid, then blow it up without smoothing
-    const grid = createCanvas(Math.round(img.width / CELL), Math.round(img.height / CELL));
-    const g = grid.getContext('2d');
-    const label = clean(text);
-    let size = box.h / CELL;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    do {
-      g.font = `${size}px Chalk`;
-      if (g.measureText(label).width <= box.w / CELL) break;
-      size -= 0.5;
-    } while (size > 5);
-    g.fillStyle = 'rgb(240, 200, 140)';
-    g.fillText(label, box.x / CELL, box.y / CELL);
-
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(grid, 0, 0, img.width, img.height);
+    ctx.drawImage(img, 0, 0, W, H);
+
+    // The name, written sharp at full size
+    const label = clean(text);
+    let size = box.h * k;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    do {
+      ctx.font = `${size}px Chalk`;
+      if (ctx.measureText(label).width <= box.w * k) break;
+      size -= 1;
+    } while (size > 12);
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, size * 0.12); ctx.strokeStyle = 'rgba(20, 26, 24, 0.55)';
+    ctx.strokeText(label, box.x * k, box.y * k);
+    ctx.fillStyle = 'rgb(240, 200, 140)';
+    ctx.fillText(label, box.x * k, box.y * k);
     return new AttachmentBuilder(await out.encode('png'), { name });
   } catch (err) {
     console.warn('[namecard]', err.message);

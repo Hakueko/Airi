@@ -152,9 +152,9 @@ def board(im, text, sub='~ today ~', name_slot=False):
     y = 440 - (len(lines) * lh) / 2 + lh / 2 - (14 if sub else 0)
     if name_slot: y = 366 + lh / 2  # text sits high; the bot writes the name below it
     for l in lines:
-        d.text((1670, y), l, font=f, fill=(236, 232, 220, 255), anchor='mm'); y += lh
+        d.text((1670, y), l, font=f, fill=(236, 232, 220, 255), anchor='mm', stroke_width=3, stroke_fill=(20, 26, 24, 140)); y += lh
     if sub:
-        d.text((1670, y + 2), sub, font=ImageFont.truetype(GF + 'ComicRelief-Regular.ttf', 30), fill=(240, 200, 140, 255), anchor='mm')
+        d.text((1670, y + 2), sub, font=ImageFont.truetype(GF + 'ComicRelief-Regular.ttf', 30), fill=(240, 200, 140, 255), anchor='mm', stroke_width=2, stroke_fill=(20, 26, 24, 140))
 
 def rim_y(sp):
     """Top of the cup body (first row that's mostly filled), to start the steam there."""
