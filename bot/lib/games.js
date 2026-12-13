@@ -14,13 +14,14 @@ async function reward(client, guildId, userId, { mult = 1 } = {}) {
 
 // Played (and won?) a game: returns { streak, best, won, played }
 async function played(guildId, userId, game, won) {
+  const w = won ? 1 : 0; // plain numbers: the database gets every value as text
   const r = await query(
-    `INSERT INTO game_stats (guild_id, user_id, game, played, won, streak, best) VALUES ($1, $2, $3, 1, $4::int, $4::int, $4::int)
+    `INSERT INTO game_stats (guild_id, user_id, game, played, won, streak, best) VALUES ($1, $2, $3, 1, $4, $4, $4)
      ON CONFLICT (guild_id, user_id, game) DO UPDATE SET
-       played = game_stats.played + 1, won = game_stats.won + $4::int,
-       streak = CASE WHEN $4 THEN game_stats.streak + 1 ELSE 0 END,
-       best = GREATEST(game_stats.best, CASE WHEN $4 THEN game_stats.streak + 1 ELSE 0 END)
-     RETURNING streak, best, won, played`, [guildId, userId, game, won]);
+       played = game_stats.played + 1, won = game_stats.won + $4,
+       streak = CASE WHEN $4 = 1 THEN game_stats.streak + 1 ELSE 0 END,
+       best = GREATEST(game_stats.best, CASE WHEN $4 = 1 THEN game_stats.streak + 1 ELSE 0 END)
+     RETURNING streak, best, won, played`, [guildId, userId, game, w]);
   return r.rows[0];
 }
 
