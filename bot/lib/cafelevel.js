@@ -59,9 +59,10 @@ async function announce(client, cafe, up) {
   if (!ch) return;
   const lv = up[up.length - 1];
   const got = up.filter((l) => UNLOCKS[l]).map((l) => UNLOCKS[l].text);
-  await ch.send({
+  await require('./cafelog').log(client, cafe.guild_id, {
     content: [`🎉 **${cafe.name ?? 'The café'}** grew to **level ${lv}**! Thank you for every cup ☕`, ...got.map((t) => `-# Unlocked: ${t}`)].join('\n'),
     allowedMentions: { parse: [] },
+    airi: `Your café just grew to level ${lv}${got.length ? ` and unlocked: ${got.join('; ')}` : ''}.`,
   }).catch(() => {});
 }
 

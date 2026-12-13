@@ -142,7 +142,7 @@ async function maybeShow(client, guildId, { force = false } = {}) {
     if (g.up.length) await levels.announce(client, await require('./cafe').getCafe(guildId), g.up);
   }
   const line = `-# ${TRICKS[trick].emoji} **${p.name}** ${s.text}! <@${p.user_id}> got **${s.credits}** credits${s.cafeXp ? ` and the café +${s.cafeXp} XP` : ''}.`;
-  await require('./cafelog').log(client, guildId, { content: line, allowedMentions: { parse: [] } }).catch(() => {});
+  await require('./cafelog').log(client, guildId, { content: line, allowedMentions: { parse: [] }, airi: `${p.name}, a regular's ${PETS[p.type].name.toLowerCase()}, just ${s.text} (the trick: ${TRICKS[trick].name}).` }).catch(() => {});
   return line;
 }
 

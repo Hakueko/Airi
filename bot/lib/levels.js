@@ -42,7 +42,7 @@ async function check(client, guildId, userId) {
   const before = rankOf(w.level); const now = rankOf(level);
   const name = await displayName(client, guildId, userId);
   const line = `-# 🎉 **${name}** reached **level ${level}**${now !== before ? ` and is now a ${now.emoji} **${now.name}**` : ''}! +${credits} credits${roles.length ? ` · new role: ${roles.map((r) => `**${r}**`).join(', ')}` : ''}`;
-  await require('./cafelog').log(client, guildId, { content: line, allowedMentions: { parse: [] } }).catch(() => {});
+  await require('./cafelog').log(client, guildId, { content: line, allowedMentions: { parse: [] }, airi: `${name}, one of your regulars, just reached level ${level}${now !== before ? ` and is now a "${now.name}"` : ''}.` }).catch(() => {});
   return { level, credits, roles };
 }
 

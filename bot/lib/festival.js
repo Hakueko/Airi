@@ -121,6 +121,7 @@ async function goalReached(client, guildId, f) {
   await require('./cafelog').log(client, guildId, {
     content: `🎆 **${f.emoji} ${f.name} goal reached!** ${f.goal} festival drinks served. The **${people.length}** people who helped get **${REWARD.credits}** credits and the 🎆 Festival helper badge, and the café gets +${REWARD.cafeXp} XP!`,
     allowedMentions: { parse: [] },
+    airi: `The café just reached its ${f.name} festival goal: ${f.goal} festival drinks served, and the ${people.length} regulars who helped get a reward.`,
   }).catch(() => {});
   if (g.up.length) await levels.announce(client, await require('./cafe').getCafe(guildId), g.up);
 }
@@ -149,6 +150,7 @@ async function announceStart(client) {
     await require('./cafelog').log(client, g, {
       content: `${f.emoji} **The ${f.name} festival has started!** ${f.intro}\n-# ${f.items.map((i) => `${i.emoji} ${i.name}`).join(' · ')} · see **/festival**`,
       allowedMentions: { parse: [] },
+      airi: `The ${f.name} festival just started in your café. Festival drinks: ${f.items.map((i) => i.name).join(', ')}.`,
     }).catch(() => {});
   }
 }

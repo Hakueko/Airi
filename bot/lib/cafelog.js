@@ -8,9 +8,15 @@ async function logChannel(client, guildId) {
   return id ? client.channels.fetch(id).catch(() => null) : null;
 }
 
+// payload.airi (optional): what happened, in words. Airi then adds a short comment in her own voice (if her chat is on).
 async function log(client, guildId, payload) {
   const ch = await logChannel(client, guildId);
-  return ch?.send({ allowedMentions: { parse: [] }, ...(typeof payload === 'string' ? { content: payload } : payload) }).catch(() => null);
+  const { airi, ...msg } = typeof payload === 'string' ? { content: payload } : payload;
+  const sent = await ch?.send({ allowedMentions: { parse: [] }, ...msg }).catch(() => null);
+  if (sent && airi) {
+    require('./airichat').comment(guildId, airi).then((c) => c && ch.send({ content: c, allowedMentions: { parse: [] } })).catch(() => {});
+  }
+  return sent;
 }
 
 module.exports = { logChannel, log };

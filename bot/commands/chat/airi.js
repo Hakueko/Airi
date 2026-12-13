@@ -15,7 +15,7 @@ module.exports = {
         { name: 'Off: Airi doesn\'t chat', value: 'off' },
         { name: 'Shy: answers when mentioned or replied to', value: 'shy' },
         { name: 'Normal: also answers everything in her chat channel', value: 'normal' },
-        { name: 'Chatty: also joins in now and then', value: 'chatty' })))
+        { name: 'Chatty: also reacts and joins in when something fits', value: 'chatty' })))
     .addSubcommand((s) => s.setName('channel').setDescription('Airi\'s chat channel (empty to remove it)')
       .addChannelOption((o) => o.setName('channel').setDescription('Where Airi answers every message').addChannelTypes(ChannelType.GuildText)))
     .addSubcommand((s) => s.setName('status').setDescription('Airi\'s chat settings and today\'s replies')),

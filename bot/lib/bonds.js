@@ -73,7 +73,7 @@ async function onButton(interaction, [answer, kind, asker, target, at]) {
     kind === 'partner' ? 'Congratulations, you two!' : 'Besties now!');
   const text = kind === 'partner' ? `💍 <@${asker}> and <@${target}> are married! Congratulations!` : `🫶 <@${asker}> and <@${target}> are besties now!`;
   await interaction.editReply(pic ? { content: `-# ${text}`, files: [pic], components: [], allowedMentions: { parse: [] } } : { content: text, components: [], allowedMentions: { parse: [] } });
-  if (kind === 'partner') require('./cafelog').log(interaction.client, gid, { content: `-# 💍 **${ua?.displayName ?? 'Someone'}** and **${ub?.displayName ?? 'someone'}** just got married at the café! 🎉`, allowedMentions: { parse: [] } }).catch(() => {});
+  if (kind === 'partner') require('./cafelog').log(interaction.client, gid, { content: `-# 💍 **${ua?.displayName ?? 'Someone'}** and **${ub?.displayName ?? 'someone'}** just got married at the café! 🎉`, allowedMentions: { parse: [] }, airi: `${ua?.displayName ?? 'Two regulars'} and ${ub?.displayName ?? 'their sweetheart'} just got married right here in the café.` }).catch(() => {});
 }
 
 async function end(guildId, x, y, kind) {
