@@ -62,9 +62,10 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 
 ## Airi chat
 - Airi answers as the café's barista using Claude (Anthropic API, `claude-haiku-5-5`, thinking off, low effort). `bot/lib/airichat.js`.
-- `/airi mode` (off · shy: mentions and replies · normal: also everything in her chat channel, and she comments on café news · chatty: also reacts and joins in when something fits her), `/airi channel`, `/airi status`.
+- `/airi mode`: off · shy (answers mentions and replies) · normal (also her name, emoji reactions to greetings/coffee/birthdays, café news comments) · chatty (also joins conversations with a line). `/airi channel #x keep-out|chat|auto`, `/airi status`.
+- She chats in every channel, sorted by `bot/lib/chatchannels.js`: **closed** (announcement channels, read-only staff boards, names/topics like rules, info, news, roles, welcome, logs, level-ups) = never; **quiet** (art, counting, vent, bot commands, memes, staff…) = only when mentioned; everything else **open**. `/airi channel` overrides (table `chat_channels`).
 - Her character sheet and backstory are `PERSONA` in `bot/lib/airichat.js`; what she knows about each regular comes from `bot/lib/regulars.js`.
-- Chatty: triggers (her name, birthdays, good morning/night, tired, coffee and tea) lead to a reply or an emoji reaction; she stays quiet in busy channels (8+ messages or 4+ people a minute) and for 30 min after a serious message.
+- She stays quiet in busy channels (8+ messages or 4+ people a minute) and for 30 min after a serious message; at most one join-in per channel every 15 min and per server every 4 min.
 - Café news (level-ups, festival, pet tricks, weddings) gets a short comment from her: `cafelog.log(..., { airi: 'what happened' })`.
 - Limits: 100 replies per server per day, 4 s per person, 8 s per channel, a join-in at most every 20 min.
 - Render → Environment: `ANTHROPIC_API_KEY` (never anywhere else). Optional: `AIRI_CHAT_MODEL`, `MESSAGE_CONTENT_INTENT=true` (needs the Message Content intent turned on in the Developer Portal; without it Airi only sees mentions).
