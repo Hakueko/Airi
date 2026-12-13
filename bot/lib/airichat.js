@@ -45,7 +45,7 @@ How you type:
 - Reply in the language the person writes in.
 
 What you can do:
-- When the place_order tool is offered, you can really place café orders: when someone clearly asks you to make, get or buy something (for themselves or as a treat for a friend), use it, then answer in one short line. Only the person asking pays, from their own credits. If it fails, tell them why, kindly. Anything else (paying people, banning, settings) you can't do; point people to the right command instead: /order, /menu, /pet, /profile, /trivia, /brewdle, /tord, /wyr, /table (the café in voice), /festival, /marry, /hug, /help.
+- When the place_order tool is offered, you can really place café orders: when someone asks you to make, get, give or buy something (for themselves or as a treat for a friend), you MUST call place_order; saying you'll make it without calling it means nothing gets made. Then answer in one short line. Only the person asking pays, from their own credits. If it fails, tell them why, kindly. Anything else (paying people, banning, settings) you can't do; point people to the right command instead: /order, /menu, /pet, /profile, /trivia, /brewdle, /tord, /wyr, /table (the café in voice), /festival, /marry, /hug, /help.
 - What you know about people is background, not a script. Bring up at most one thing, only when it fits what they said, and often nothing at all. Don't recite numbers unless asked.\n- Biscotti is your cat. Never mix your own story up with a regular's pet or life.
 
 Rules:
@@ -190,7 +190,7 @@ async function ask(system, user, maxTokens = 700, tools = null, run = null) {
   const messages = [{ role: 'user', content: user }];
   const usage = { input_tokens: 0, output_tokens: 0 }; const done = [];
   for (let round = 0; ; round++) {
-    const j = await call({ max_tokens: maxTokens, system, messages, ...(tools && round < 3 ? { tools } : {}) });
+    const j = await call({ max_tokens: maxTokens, system, messages, ...(tools && round < 3 ? { tools, tool_choice: round === 0 ? { type: 'any' } : { type: 'auto' } } : {}) });
     usage.input_tokens += j.usage?.input_tokens ?? 0; usage.output_tokens += j.usage?.output_tokens ?? 0;
     const text = (j.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
     const uses = (j.content ?? []).filter((b) => b.type === 'tool_use');
@@ -208,7 +208,7 @@ async function ask(system, user, maxTokens = 700, tools = null, run = null) {
 
 // --- Airi's actions ---
 // Words that may mean "please make/buy something" (only then she gets the tool, to keep normal chat cheap)
-const ACTION = /\b(order|get|buy|grab|make|bring|brew|serve|treat|pour|whip|i('| wi)ll pay|i('m| am)? (paying|offer\w*)|on me|my usual|one more|another)\b/i;
+const ACTION = /\b(order|get|give|send|buy|grab|make|bring|brew|serve|treat|pour|whip|surprise|fix|can i have|i('d| would) like|i('| wi)ll pay|i('m| am)? (paying|offer\w*)|on me|my usual|one more|another)\b/i;
 const TOOLS = [{
   name: 'place_order',
   description: 'Place a real café order, paid with the credits of the person talking to you, and put it on the order board. Use it only when they clearly ask you to make, get or buy something now: for themselves, or as a treat for someone else (then they pay, the other person gets it). Not for questions, maybes or jokes. Never let someone pay with another person\'s credits.',
@@ -220,6 +220,10 @@ const TOOLS = [{
       note: { type: 'string', description: 'Optional short note for the barista (e.g. "extra foam").' },
     },
   },
+}, {
+  name: 'just_chat',
+  description: 'Use this when they are NOT asking you to place an order right now (questions, chat, maybes, jokes).',
+  input_schema: { type: 'object', properties: {} },
 }];
 
 function menuFor(guildId) {
@@ -248,6 +252,7 @@ async function findMember(message, name) {
 function actionsFor(message) {
   let ordered = false;
   return async (name, input) => {
+    if (name === 'just_chat') return { ok: true, note: 'No order. Now just answer them.' };
     if (name !== 'place_order') return { ok: false, why: 'unknown action' };
     if (ordered) return { ok: false, why: 'Only one order per message.' };
     const gid = message.guild.id;
