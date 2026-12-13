@@ -137,12 +137,22 @@ function tidy(text, rand = Math.random) {
   return t.replace(/ {2,}/g, ' ').trim();
 }
 
+// Small talk: keep the first two sentences at most
+function brief(t) {
+  const parts = t.match(/[^.!?]+[.!?]+["')]*\s*|[^.!?]+$/g) ?? [t];
+  let out = parts.slice(0, 2).join('').trim();
+  if (out.length > 280) out = out.slice(0, 280).replace(/\s+\S*$/, '') + '…';
+  return out;
+}
+// Is this a real question or a request for help (long answer allowed), or small talk?
+const REAL_ASK = /\b(how (do|can|does|to)|what('s| is| are| does)|why|explain|help|tell me (about|a|more)|can you|could you|story|recommend|advice)\b/i;
+
 function clean(text, message) {
   return text.replace(/<@!?(\d+)>/g, (_, id) => (id === message.client.user.id ? '@Airi' : `@${message.guild.members.cache.get(id)?.displayName ?? 'someone'}`))
     .replace(/<#(\d+)>/g, (_, id) => `#${message.guild.channels.cache.get(id)?.name ?? 'channel'}`).replace(/<a?:(\w+):\d+>/g, ':$1:');
 }
 
-async function ask(system, user) {
+async function ask(system, user, maxTokens = 700) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw Object.assign(new Error('no key'), { code: 'NOKEY' });
   const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -150,7 +160,7 @@ async function ask(system, user) {
     signal: AbortSignal.timeout(20000),
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: MODEL, max_tokens: 700, system,
+      model: MODEL, max_tokens: maxTokens, system,
       thinking: { type: 'disabled' }, output_config: { effort: 'low' }, // quick replies, no thinking first
       messages: [{ role: 'user', content: user }],
     }),
@@ -194,18 +204,22 @@ async function onMessage(message) {
     `What you know about your regulars here:\n${about.join('\n')}`,
   ].filter(Boolean).join('\n');
   const recent = await history(message);
+  const said = clean(message.content, message);
+  const small = reason === 'join' || (said.length < 120 && !REAL_ASK.test(said));
   const user = [
     recent ? `Recent messages in #${message.channel.name}:\n${recent}\n` : '',
     reason === 'join' ? `Nobody asked you directly, but ${message.member?.displayName ?? 'someone'} just said: "${clean(message.content, message).slice(0, 500)}". Chime in with one short sentence, like a barista overhearing from behind the counter. Don't say you were listening.`
       : `${message.member?.displayName ?? message.author.username} says to you: ${clean(message.content, message).slice(0, 1500)}`,
-    '\nReply as Airi (just the message, no name in front).',
+    small
+      ? '\nThis is small talk. Reply as Airi in one or two short sentences (under 200 characters). Answer only what they just said: don\'t bring up their games, orders, pet or what others said earlier unless they did. No emojis.'
+      : '\nReply as Airi to what they asked: as long as it needs, no longer. Answer only this message; the earlier chat is just context.',
   ].join('\n');
   await message.channel.sendTyping().catch(() => {});
   try {
-    const { text, usage } = await ask(`${PERSONA}\n\n${context}`, user);
+    const { text, usage } = await ask(`${PERSONA}\n\n${context}`, user, small ? 160 : 700);
     await query('UPDATE chat_usage SET in_tokens = in_tokens + $2, out_tokens = out_tokens + $3 WHERE guild_id = $1 AND day = CURRENT_DATE',
       [gid, usage.input_tokens ?? 0, usage.output_tokens ?? 0]).catch(() => {});
-    const out = tidy(text).replace(/@(everyone|here)/g, '@​$1').slice(0, LIMITS.maxReply);
+    const out = (small ? brief(tidy(text)) : tidy(text)).replace(/@(everyone|here)/g, '@​$1').slice(0, LIMITS.maxReply);
     if (!out) return;
     if (reason === 'join') await message.channel.send({ content: out, allowedMentions: { parse: [] } });
     else await message.reply({ content: out, allowedMentions: { parse: [], repliedUser: false } });
@@ -244,4 +258,4 @@ async function comment(guildId, event) {
   }
 }
 
-module.exports = { tidy, MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
+module.exports = { tidy, brief, MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
