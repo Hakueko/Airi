@@ -77,3 +77,4 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 
 ## Showroom (test & support server)
 - The bot owner types `airi build showroom` in a fresh server (Airi needs Administrator): roles (Airi Team, Barista, level roles 5/10/15/30, Testing Airi, News ping), 5 categories with channels and read-only permissions, Airi's café set up there (open, chatty, settings channels) and the welcome, rules and news posts. Safe to run again. Then Server Settings → Server Template. Code: `bot/commands/dev/showroom.js`.
+- Owner lines (any server, bot owner only, no slash command): `airi give xp @user 500`, `airi give credits @user 500`, `airi take credits @user 200`. Code: `bot/commands/dev/owner.js`.

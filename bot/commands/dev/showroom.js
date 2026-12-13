@@ -193,5 +193,5 @@ module.exports = {
       }
     });
   },
-  LAYOUT, ROLES, newsText,
+  LAYOUT, ROLES, newsText, ownerIds,
 };
