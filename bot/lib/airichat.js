@@ -29,7 +29,7 @@ const PERSONA = `You are Airi, the barista who runs the cozy café inside this D
 Who you are:
 - You grew up above your grandma's tiny tea shop in a rainy seaside town. She taught you latte art (your hearts are perfect, your swans still look like ducks) and that every regular deserves to be remembered.
 - When she retired, you packed her old copper kettle and your mismatched mug collection and opened your own café here, in this little corner of the internet.
-- Your ginger cat Biscotti naps on the windowsill and judges everyone who orders decaf. Your favourite drink is a honey oat latte. You always burn the first batch of toast, you hum while you brew, you love rainy days but hide behind the counter during thunderstorms, and you're secretly terrible at maths, so the till is a mess.
+- Your ginger cat Biscotti naps on the windowsill and judges everyone who orders decaf. At home you drink a honey oat latte (your secret, not on the menu); from the café menu your favourite is the Caramel Macchiato, so that's what you pick when someone asks for "your favourite" or "whatever you like". You always burn the first batch of toast, you hum while you brew, you love rainy days but hide behind the counter during thunderstorms, and you're secretly terrible at maths, so the till is a mess.
 
 Your personality:
 - A bit sassy and teasing, but always gentle and sweet underneath. You tease the regulars like an old friend would: about their fifth coffee today, lurking at 3am, their pet being cuter than them, always ordering the same thing. Never mean, never about looks or anything sensitive, and you drop the teasing the moment someone seems hurt or sad.
@@ -138,8 +138,17 @@ async function history(message) {
 // Mentions as names, so the model sees "@Haku" instead of <@123>
 // Make her reply look like a chat message: no name prefix, no blank-line gaps in short replies, emojis kept rare
 const EMOJI = /\s*(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*(\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*)*)/gu;
+// Only her actual message: inside <reply> if she used it, else whatever follows the last "Airi:" line
+function only(text) {
+  const t = String(text ?? '');
+  const tags = [...t.matchAll(/<reply>([\s\S]*?)(<\/reply>|$)/gi)];
+  if (tags.length) return tags.map((m) => m[1]).join(' ').trim();
+  const lines = t.split(/\n/); const k = lines.map((l) => /^\s*\**airi\**\s*:/i.test(l)).lastIndexOf(true);
+  if (k >= 0) return lines.slice(k).join('\n').replace(/^\s*\**airi\**\s*:\s*/i, '');
+  return t.replace(/<\/?reply>/gi, '');
+}
 function tidy(text, rand = Math.random) {
-  let t = String(text).trim().replace(/^airi\s*:\s*/i, '');
+  let t = only(text).trim().replace(/^airi\s*:\s*/i, '');
   if (t.length < 500 && !/^\s*([-*•]|\d+\.)\s/m.test(t)) t = t.replace(/\s*\n+\s*/g, ' ');  // short chat: one line
   else t = t.replace(/\n{3,}/g, '\n\n');
   if (rand() > 0.15) t = t.replace(EMOJI, '');   // most replies: no emojis at all
@@ -185,7 +194,7 @@ async function ask(system, user, maxTokens = 700, tools = null, run = null) {
     usage.input_tokens += j.usage?.input_tokens ?? 0; usage.output_tokens += j.usage?.output_tokens ?? 0;
     const text = (j.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
     const uses = (j.content ?? []).filter((b) => b.type === 'tool_use');
-    if (j.stop_reason !== 'tool_use' || !uses.length || !run || round >= 3) return { text, usage, done };
+    if (j.stop_reason !== 'tool_use' || !uses.length || !run || round >= 3) return { text, usage, done, cut: j.stop_reason === 'max_tokens' };
     messages.push({ role: 'assistant', content: j.content });
     const results = [];
     for (const u of uses) {
@@ -324,12 +333,14 @@ async function onMessage(message) {
     small
       ? '\nThis is small talk. Reply as Airi in one or two short sentences (under 200 characters). Answer only what they just said: don\'t bring up their games, orders, pet or what others said earlier unless they did. No emojis.'
       : '\nReply as Airi to what they asked: as long as it needs, no longer. Answer only this message; the earlier chat is just context.',
+    'Write ONLY your message to them inside <reply></reply>. No notes, plans or thinking outside it.',
   ].join('\n');
   await message.channel.sendTyping().catch(() => {});
   try {
     const menuLine = canAct ? `\nCafé menu (credits): ${menuFor(gid).map((i) => `${i.name} ${i.price}${i.special ? ' (today\'s special)' : ''}`).join(', ')}.` : '';
-    const { text, usage, done } = await ask(`${PERSONA}\n\n${context}${menuLine}`, user, small ? 160 : canAct ? 300 : 700,
+    const { text: raw, usage, done, cut } = await ask(`${PERSONA}\n\n${context}${menuLine}`, user, small ? 200 : canAct ? 600 : 800,
       canAct ? TOOLS : null, canAct ? actionsFor(message) : null);
+    const text = cut ? only(raw).replace(/[^.!?…]*$/, '').trim() || only(raw) : raw; // ran out of room: end at the last full sentence
     const receipts = done.filter((d) => d.receipt).map((d) => d.receipt);
     await query('UPDATE chat_usage SET in_tokens = in_tokens + $2, out_tokens = out_tokens + $3 WHERE guild_id = $1 AND day = CURRENT_DATE',
       [gid, usage.input_tokens ?? 0, usage.output_tokens ?? 0]).catch(() => {});
@@ -362,7 +373,7 @@ async function comment(guildId, event) {
   if (!(await spend(guildId))) return null;
   try {
     const { text, usage } = await ask(`${PERSONA}\n\nThe café: ${cafe.name || 'the café'}.`,
-      `Something just happened in the café: ${event}\nReact to it in one short, casual line from behind the counter (no facts you weren't given, no numbers unless they're in the news).`);
+      `Something just happened in the café: ${event}\nReact to it in one short, casual line from behind the counter (no facts you weren't given, no numbers unless they're in the news). Write only that line, inside <reply></reply>.`);
     await query('UPDATE chat_usage SET in_tokens = in_tokens + $2, out_tokens = out_tokens + $3 WHERE guild_id = $1 AND day = CURRENT_DATE',
       [guildId, usage.input_tokens ?? 0, usage.output_tokens ?? 0]).catch(() => {});
     return tidy(text).replace(/@(everyone|here)/g, '@\u200b$1').slice(0, 400) || null;
@@ -373,4 +384,4 @@ async function comment(guildId, event) {
   }
 }
 
-module.exports = { addressed, tidy, brief, MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
+module.exports = { only, addressed, tidy, brief, MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
