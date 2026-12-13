@@ -201,6 +201,64 @@ def tall_light(im, glows, lights_y):
     return Image.fromarray(np.clip(a, 0, 255).astype('uint8'))
 
 
+def espresso_layer(W, H):
+    """A vintage espresso machine: cream enamel with copper trim, a gauge, two group heads, cups warming on top."""
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    shadow(im, [230, TOP - 26, 940, TOP + 30])
+    d = ImageDraw.Draw(im)
+    CR, CR_D, CR_L = (204, 182, 150), (150, 126, 96), (226, 208, 178)
+    CU, CU_D, CU_L = (192, 104, 62), (140, 70, 40), (236, 160, 110)
+    CH, CH_D = (210, 214, 222), (130, 134, 146)
+    x0, x1 = 300, 720
+    # feet and drip tray
+    for fx in (x0 + 20, x1 - 60): d.rounded_rectangle([fx, TOP - 24, fx + 40, TOP], radius=6, fill=CH_D + (255,))
+    d.rounded_rectangle([x0 - 10, TOP - 70, x1 + 10, TOP - 22], radius=8, fill=CH_D + (255,))
+    d.rounded_rectangle([x0, TOP - 66, x1, TOP - 30], radius=6, fill=CH + (255,))
+    for gx in range(x0 + 20, x1 - 10, 26): d.line([(gx, TOP - 60), (gx, TOP - 36)], fill=CH_D + (255,), width=6)
+    # body
+    d.rounded_rectangle([x0, TOP - 330, x1, TOP - 70], radius=30, fill=CR_D + (255,))
+    d.rounded_rectangle([x0 + 12, TOP - 322, x1 - 12, TOP - 80], radius=24, fill=CR + (255,))
+    d.rounded_rectangle([x0 + 24, TOP - 312, x0 + 60, TOP - 100], radius=16, fill=CR_L + (255,))      # shine
+    d.rectangle([x0 + 12, TOP - 200, x1 - 12, TOP - 176], fill=CU + (255,)); d.rectangle([x0 + 12, TOP - 200, x1 - 12, TOP - 194], fill=CU_L + (255,))
+    # badge + pressure gauge
+    gx, gy = (x0 + x1) // 2, TOP - 262
+    d.ellipse([gx - 52, gy - 52, gx + 52, gy + 52], fill=CU_D + (255,)); d.ellipse([gx - 42, gy - 42, gx + 42, gy + 42], fill=(250, 246, 236, 255))
+    for a in range(200, 341, 28):
+        r = math.radians(a); d.line([(gx + math.cos(r) * 30, gy + math.sin(r) * 30), (gx + math.cos(r) * 38, gy + math.sin(r) * 38)], fill=(80, 60, 50, 255), width=4)
+    d.line([(gx, gy), (gx + 22, gy - 18)], fill=(190, 50, 50, 255), width=6); d.ellipse([gx - 7, gy - 7, gx + 7, gy + 7], fill=(80, 60, 50, 255))
+    # two group heads with portafilters (handles out to the sides)
+    for i, hx in enumerate((x0 + 120, x1 - 120)):
+        d.rounded_rectangle([hx - 44, TOP - 176, hx + 44, TOP - 140], radius=8, fill=CH_D + (255,))
+        d.rounded_rectangle([hx - 36, TOP - 140, hx + 36, TOP - 116], radius=6, fill=CH + (255,))
+        side = -1 if i == 0 else 1
+        d.line([(hx + side * 30, TOP - 128), (hx + side * 120, TOP - 120)], fill=(50, 36, 30, 255), width=20)
+        # a little cup under each
+        d.rounded_rectangle([hx - 30, TOP - 112, hx + 30, TOP - 72], radius=10, fill=(250, 246, 236, 255))
+        d.rectangle([hx - 26, TOP - 112, hx + 26, TOP - 104], fill=(120, 72, 46, 255))
+        d.line([(hx, TOP - 114), (hx, TOP - 116)], fill=(120, 72, 46, 255), width=4)
+    # steam wand on the right
+    d.line([(x1 - 10, TOP - 230), (x1 + 50, TOP - 230), (x1 + 60, TOP - 110)], fill=CH_D + (255,), width=14)
+    d.ellipse([x1 + 40, TOP - 250, x1 + 80, TOP - 210], fill=CU + (255,))
+    # cup warmer on top: rail + cups
+    d.rounded_rectangle([x0 + 10, TOP - 350, x1 - 10, TOP - 326], radius=8, fill=CH_D + (255,))
+    d.rectangle([x0 + 20, TOP - 360, x1 - 20, TOP - 350], fill=CH + (255,))
+    for k, cx in enumerate(range(x0 + 70, x1 - 40, 90)):
+        c = [(250, 246, 236), (200, 90, 80), (120, 160, 200), (250, 246, 236)][k % 4]
+        d.rounded_rectangle([cx - 30, TOP - 420, cx + 30, TOP - 362], radius=10, fill=c + (255,))
+        d.arc([cx + 18, TOP - 410, cx + 50, TOP - 378], 270, 90, fill=c + (255,), width=9)
+    # steam puffs
+    for (sx, sy, r) in ((x1 + 60, TOP - 90, 20), (x1 + 76, TOP - 60, 14)):
+        d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=(250, 250, 250, 110))
+    # a stack of coins (the till money) and a jar of beans
+    for k in range(4): coin(d, 200, TOP - 6 - k * 18, 40, flat=True)
+    d.rounded_rectangle([830, TOP - 130, 930, TOP], radius=20, fill=(200, 214, 220, 255))
+    d.rounded_rectangle([840, TOP - 110, 920, TOP - 10], radius=14, fill=(110, 70, 44, 255))
+    for (bx, by) in ((856, TOP - 90), (888, TOP - 70), (868, TOP - 40), (900, TOP - 30)): d.ellipse([bx - 10, by - 7, bx + 10, by + 7], fill=(70, 42, 28, 255))
+    d.rectangle([826, TOP - 146, 934, TOP - 126], fill=(150, 106, 72, 255))
+    return im
+
+
+
 def cafe_tall_bg(sky='night', seed=11, extra=300, hero=None):
     """/cafe and /start, taller: more wall with a shelf above the window, and a tall chalkboard that holds everything."""
     from lib import props, W, H
@@ -208,7 +266,7 @@ def cafe_tall_bg(sky='night', seed=11, extra=300, hero=None):
     sc = Scene(sky, seed, 'tall')
     layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     props(layer, random.Random(seed), candle=False, cookie=False, beans=True, pot=False)
-    layer.alpha_composite((hero or register_layer)(W, H))
+    layer.alpha_composite((hero or espresso_layer)(W, H))
     sc.add_layer(layer, y=sc.off)
     sc.glow_at(112, 64 + sc.off, 150, (255, 180, 110), 0.7)
     return sc.render()
