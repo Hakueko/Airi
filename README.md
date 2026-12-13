@@ -74,3 +74,6 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 ## Help
 - `/help` (ephemeral): a café guide card (guidebook and chalkboard, `cards/help.png` from `boards.py help_bg`) with a page menu: Café, Games, Friends, Profile, Talk to Airi, Tools. Pages are built from the loaded commands (folder = page, `PAGES` in `bot/commands/utility/help.js`), with clickable command mentions; admin-only commands (any command with default permissions) are gathered on the **Setup** page, with the first steps (/start, /settings, /airi mode) on top. New commands appear by themselves.
 - When Airi joins a server, the owner gets a welcome DM (guide card + the 3 first steps); if their DMs are closed it goes to the system channel. Test it with `/dev welcome-dm`.
+
+## Showroom (test & support server)
+- The bot owner types `airi build showroom` in a fresh server (Airi needs Administrator): roles (Airi Team, Barista, level roles 5/10/15/30, Testing Airi, News ping), 5 categories with channels and read-only permissions, Airi's café set up there (open, chatty, settings channels) and the welcome, rules and news posts. Safe to run again. Then Server Settings → Server Template. Code: `bot/commands/dev/showroom.js`.

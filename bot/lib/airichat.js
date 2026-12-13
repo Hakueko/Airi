@@ -72,6 +72,7 @@ const forget = (guildId) => settingsCache.delete(guildId);
 // Should Airi answer this message? Returns 'mention' | 'join' | 'react:<emoji>' | null (she chats in every channel that's meant for chatting)
 async function why(message) {
   if (!message.guild || message.author.bot || !message.content?.trim()) return null;
+  if (/^airi,?\s+build\s+showroom/i.test(message.content.trim())) return null; // the owner's showroom command, not a chat
   const me = message.client.user.id;
   const cafe = await settings(message.guild.id);
   const mode = cafe.chat_mode ?? 'shy';

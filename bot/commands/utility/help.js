@@ -140,7 +140,7 @@ module.exports = {
     client.on('guildCreate', (guild) => welcomeOwner(guild).catch((e) => console.warn('[welcome dm]', e.message)));
   },
 
-  PAGES, SETUP, pageText, listFor, welcomeOwner,
+  PAGES, SETUP, pageText, listFor, welcomeOwner, idsFor, guideCardFor: (client) => guideCard(client),
 };
 
 async function idsFor(guild) {
