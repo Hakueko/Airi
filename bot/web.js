@@ -1,9 +1,10 @@
 // A small web server for the café Activity (the page that opens in a voice channel) and Render's health check.
-// No framework: Node's http module. Pictures are cached for a day, so a new picture needs a new file name.
 // No framework: Node's http module. The page talks to /api/* (through Discord's proxy at /.proxy/api/*).
+// Pictures are cached for a day, so a new picture needs a new file name.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { query } = require('./db');
 const { getCafe } = require('./lib/cafe');
 const seats = require('./lib/seats');
 
@@ -50,6 +51,42 @@ async function member(guildId, user) {
   return { guild, m, cafe };
 }
 
+// The chalkboard on the wall, and your own bits (credits, your order)
+async function board(guild, cafe, me) {
+  const [orders, w, mine] = await Promise.all([
+    query("SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND status IN ('waiting', 'brewing')", [guild.id]),
+    query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [guild.id, me]),
+    query("SELECT item, status FROM orders WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing') ORDER BY id DESC LIMIT 1", [guild.id, me]),
+  ]);
+  const fest = await require('./lib/festival').progress(guild.id, me).catch(() => null);
+  const week = await require('./lib/weekly').progress(guild.id).catch(() => null);
+  const { ITEM } = require('./lib/cafe');
+  const o = mine.rows[0];
+  return {
+    board: {
+      level: cafe.level ?? 1, served: cafe.served ?? 0, week: week?.n ?? 0, goal: week?.goal ?? 0, waiting: orders.rows[0].n,
+      festival: fest ? { name: fest.festival.name, emoji: fest.festival.emoji, served: fest.served, goal: fest.festival.goal } : null,
+    },
+    you: { credits: w.rows[0]?.credits ?? 0, order: o ? { name: ITEM[o.item]?.name ?? 'your order', status: o.status } : null },
+  };
+}
+
+// What you can order here: festival drinks, house drinks and the menu
+function menu(guildId) {
+  const { ITEMS, priceFor, dailySpecial } = require('./lib/cafe');
+  const fest = require('./lib/festival').current();
+  const special = dailySpecial(guildId);
+  const row = (i, tag) => ({ id: i.id, name: i.name, emoji: i.emoji, price: priceFor(i, guildId), type: i.type, tag: i.id === special ? 'special' : tag });
+  return [
+    ...(fest?.items ?? []).map((i) => row(i, fest.id)),
+    ...require('./lib/housedrinks').listFor(guildId).map((i) => row(i, 'house')),
+    ...ITEMS.map((i) => row(i, null)),
+  ];
+}
+
+// Order texts are written for Discord; the café page shows them plain
+const plain = (t) => t.replace(/\*\*/g, '').replace(/<[@#&]?!?\d+>/g, '').replace(/^-# /gm, '').replace(/ ?Watch it here: \S+/, '').replace(/<t:\d+:\w>/g, 'soon');
+
 const variant = (id) => Number(BigInt(id) % 6n);
 
 const missing = new Map(); // ids that aren't in the server (test guests, people who left): don't ask Discord every poll
@@ -64,6 +101,11 @@ async function state(guild, me) {
     }
     const av = m ? new URL(m.displayAvatarURL({ extension: 'png', size: 64 })).pathname.slice(1) : `embed/avatars/${variant(r.user_id)}.png`;
     people.push({ id: r.user_id, seat: r.seat, name: m?.displayName ?? 'Guest', av, me: r.user_id === me });
+  }
+  // pets sit next to their owner's chair
+  if (people.length) {
+    const pets = await query('SELECT user_id, type, name FROM pets WHERE guild_id = $1 AND user_id = ANY($2)', [guild.id, people.map((p) => p.id)]);
+    for (const pt of pets.rows) { const p = people.find((x) => x.id === pt.user_id); if (p) p.pet = { type: pt.type, name: pt.name }; }
   }
   return { people, mySeat: people.find((p) => p.me)?.seat ?? null, areas: seats.AREAS.map((a) => a.name) };
 }
@@ -109,7 +151,13 @@ async function api(req, res, url) {
   if (ok.error) return send(res, ok.error[0], { error: ok.error[1] });
 
   if (url.pathname === '/api/state') {
-    return send(res, 200, { cafe: { name: ok.cafe.name, tagline: ok.cafe.tagline }, ...(await state(ok.guild, user.id)) });
+    return send(res, 200, { cafe: { name: ok.cafe.name, tagline: ok.cafe.tagline }, ...(await state(ok.guild, user.id)), ...(await board(ok.guild, ok.cafe, user.id)) });
+  }
+  if (url.pathname === '/api/menu') return send(res, 200, { items: menu(ok.guild.id) });
+  if (url.pathname === '/api/order' && req.method === 'POST') {
+    const r = await require('./commands/cafe/order').place(client, ok.guild, user.id, { item: String(body.item ?? '') });
+    if (!r.ok) return send(res, 409, { error: plain(r.text) });
+    return send(res, 200, { ok: true, text: plain(r.text).split('\n').filter((l) => !/credits left/.test(l)).join('\n'), ...(await board(ok.guild, await getCafe(ok.guild.id), user.id)) });
   }
   if (url.pathname === '/api/sit' && req.method === 'POST') {
     const r = await seats.sit(ok.guild.id, user.id, { seat: String(body.seat ?? '') });

@@ -45,11 +45,11 @@ function describe(recipe) {
 }
 
 // The picture: the drink on the counter, its name on the chalkboard
-function drinkCard(recipe, name, file = 'drink.png') {
+function drinkCard(recipe, name, file = 'drink.png', bg = null) {
   const r = clean(recipe);
   const [cx, cy] = META.cell;
   const dir = `drinks/${r.glass}`;
-  return boardCard(seasonal('drinks', 'bg.png'), async (b) => {
+  return boardCard(bg ? require('path').join(__dirname, '..', 'assets', bg) : seasonal('drinks', 'bg.png'), async (b) => {
     await b.image(`${dir}/back.png`, cx, cy);
     await b.image(`${dir}/${r.layer ? `low_${r.base}` : `base_${r.base}`}.png`, cx, cy);
     if (r.layer) await b.image(`${dir}/layer_${r.layer}.png`, cx, cy);

@@ -48,3 +48,10 @@ if want('drinks_bg'):  # behind house drinks: the bot draws the drink on the cou
         sky = 'night' if season == 'winter' else season
         d = f'{OUT}/drinks' if season == 'winter' else f'{OUT}/drinks/{season}'
         banner([], 'House drink', sky=sky, seed=17, name_slot=True).save(f'{d}/bg.png')
+
+if want('festival_bg'):  # behind festival drinks: the festival's name on the board, the drink's name under it
+    os.makedirs(f'{OUT}/drinks/festival', exist_ok=True)
+    for (fid, title, sky, xmas, extras) in (('christmas', 'Christmas', 'night', True, ()), ('valentine', "Valentine's", 'day', False, ('hearts',)),
+                                           ('blossom', 'Blossom', 'spring', None, ('bunting',)), ('summer', 'Summer', 'summer', None, ('bunting',)),
+                                           ('halloween', 'Halloween', 'autumn', None, ('pumpkins',))):
+        banner([], title, sky=sky, seed=23, name_slot=True, xmas=xmas, extras=extras).save(f'{OUT}/drinks/festival/{fid}.png')

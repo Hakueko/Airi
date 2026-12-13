@@ -217,19 +217,44 @@ def pixel(img, px=2.5, colors=110, size=(1000, 400)):
     q = small.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
     return q.resize(size, Image.NEAREST)
 
-def banner(heroes, board_text, sub='~ today ~', sky='night', seed=7, extras=(), candle=True, cookie=True, beans=True, pot=True, name_slot=False):
+def pumpkins(im):
+    d = ImageDraw.Draw(im)
+    for (x, r) in ((330, 70), (1420, 56)):
+        y = TOP - r
+        for dx in (-r * 0.55, r * 0.55, 0):
+            d.ellipse([x + dx - r * 0.6, y - r * 0.8, x + dx + r * 0.6, y + r * 0.8], fill=(226, 120, 40, 255) if dx else (240, 140, 50, 255))
+        d.rectangle([x - 8, y - r * 0.8 - 26, x + 8, y - r * 0.8 + 4], fill=(90, 110, 50, 255))
+        for ex in (-r * 0.35, r * 0.35):
+            d.polygon([(x + ex - 14, y - 6), (x + ex + 14, y - 6), (x + ex, y - 28)], fill=(255, 220, 110, 255))
+        d.chord([x - r * 0.5, y - 10, x + r * 0.5, y + r * 0.5], 0, 180, fill=(255, 220, 110, 255))
+
+
+def hearts(im, rnd):
+    d = ImageDraw.Draw(im)
+    for _ in range(14):
+        x, y, r = rnd.randint(120, 1400), rnd.randint(60, 420), rnd.randint(16, 26)
+        c = rnd.choice([(236, 110, 140, 230), (250, 170, 190, 230), (210, 70, 100, 230)])
+        d.ellipse([x - r, y - r, x, y], fill=c); d.ellipse([x, y - r, x + r, y], fill=c)
+        d.polygon([(x - r, y - r // 2), (x + r, y - r // 2), (x, y + r)], fill=c)
+
+
+def banner(heroes, board_text, sub='~ today ~', sky='night', seed=7, extras=(), candle=True, cookie=True, beans=True, pot=True, name_slot=False, xmas=None):
     """heroes: list of (sprite, x, height, steam?). The room comes from scene.py (pixel art + light pass)."""
     from scene import Scene
     rnd = random.Random(seed)
-    sc = Scene(sky, seed, 'banner')
+    sc = Scene(sky, seed, 'banner', xmas)
     layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     props(layer, rnd, candle=candle, cookie=cookie, beans=beans, pot=pot)
     if 'bunting' in extras: bunting(layer)
+    if 'hearts' in extras: hearts(layer, rnd)
+    if 'pumpkins' in extras: pumpkins(layer)
     if 'ribbon' in extras: ribbon(layer)
     for (sp, x, h, st) in heroes: place(layer, sp, x, h, st)
     if 'confetti' in extras: confetti(layer, rnd)
     sc.add_layer(layer)
     sc.glow_at(200, 60, 190, (255, 180, 110), 0.7)   # the warm lamp over the counter
+    if 'pumpkins' in extras:
+        sc.glow_at(66, 106, 30, (255, 170, 70), 0.7); sc.glow_at(284, 108, 26, (255, 170, 70), 0.7)
     if candle:
         sc.glow_at(255, 96, 40, (255, 170, 80), 0.8); sc.e.rectangle([254, 96, 256, 99], fill=(255, 190, 90))
     text = Image.new('RGBA', (W, H), (0, 0, 0, 0))

@@ -317,7 +317,61 @@ def shadow(im, box, blur=12):
 
 
 # ---- the /pet card background: the pet on a cushion by the window ----
-def card_bg(kind, sky='night', seed=5):
+# ---------------------------------------------------------------- accessories from the pet shop
+# Every pet shares the head: centre x 600, top of the head near y 250, eyes at y 520 (hamster 500), neck at y 740.
+def _o(d, shape, box_or_pts, fill, w=14, **kw):
+    """Draw a shape with the same dark outline the pets have."""
+    ink = (60, 36, 32, 255)
+    if shape == 'ellipse':
+        x0, y0, x1, y1 = box_or_pts; d.ellipse([x0 - w // 2, y0 - w // 2, x1 + w // 2, y1 + w // 2], fill=ink); d.ellipse(box_or_pts, fill=fill)
+    else:
+        d.polygon(box_or_pts, fill=fill, outline=ink, width=w // 2 + 2)
+
+
+def wear(sp, acc, kind):
+    im = sp.copy(); d = ImageDraw.Draw(im)
+    eye_y = 500 if kind == 'hamster' else 520
+    if acc == 'santa':
+        _o(d, 'poly', [(450, 300), (750, 290), (790, 120), (700, 60), (560, 150)], (200, 40, 50, 255))
+        d.polygon([(470, 290), (560, 160), (600, 160), (520, 290)], fill=(230, 70, 76, 255))
+        _o(d, 'ellipse', [740, 60, 840, 160], (250, 250, 250, 255))
+        _o(d, 'ellipse', [420, 260, 780, 340], (250, 250, 250, 255))
+        for x in range(450, 760, 50): d.ellipse([x, 270, x + 40, 300], fill=(226, 230, 238, 255))
+    elif acc == 'beret':
+        _o(d, 'ellipse', [420, 200, 760, 320], (150, 40, 60, 255))
+        d.ellipse([460, 214, 640, 270], fill=(186, 64, 84, 255))
+        _o(d, 'ellipse', [600, 176, 640, 216], (150, 40, 60, 255))
+    elif acc == 'crown':
+        for i, a in enumerate(range(212, 334, 17)):
+            r = math.radians(a); x = 600 + math.cos(r) * 250; y = 480 + math.sin(r) * 250
+            if i % 2: d.ellipse([x - 30, y - 14, x + 30, y + 14], fill=(110, 170, 90, 255))
+            c = [(250, 180, 200), (255, 236, 150), (190, 170, 250), (250, 200, 160)][i % 4]
+            for k in range(5):
+                q = math.radians(k * 72); d.ellipse([x + math.cos(q) * 20 - 18, y + math.sin(q) * 20 - 18, x + math.cos(q) * 20 + 18, y + math.sin(q) * 20 + 18], fill=c + (255,))
+            d.ellipse([x - 12, y - 12, x + 12, y + 12], fill=(250, 200, 80, 255))
+    elif acc == 'glasses':
+        glass = Image.new('RGBA', im.size, (0, 0, 0, 0)); gd = ImageDraw.Draw(glass)
+        for x in (478, 722):
+            gd.ellipse([x - 66, eye_y - 64, x + 66, eye_y + 64], fill=(210, 230, 255, 46))
+            gd.arc([x - 52, eye_y - 52, x + 6, eye_y + 6], 190, 250, fill=(255, 255, 255, 190), width=9)
+        im.alpha_composite(glass); d = ImageDraw.Draw(im)
+        for x in (478, 722):
+            d.ellipse([x - 80, eye_y - 78, x + 80, eye_y + 78], outline=(70, 44, 36, 255), width=16)
+        d.arc([560, eye_y - 30, 640, eye_y + 30], 200, 340, fill=(70, 44, 36, 255), width=14)
+    elif acc == 'bowtie':
+        y = 712 if kind == 'hamster' else 750
+        _o(d, 'poly', [(600, y), (470, y - 70), (470, y + 70)], (200, 50, 70, 255))
+        _o(d, 'poly', [(600, y), (730, y - 70), (730, y + 70)], (200, 50, 70, 255))
+        for (x, yy) in ((505, y - 25), (520, y + 30), (690, y - 20), (680, y + 32), (548, y + 2), (650, y)):
+            d.ellipse([x - 10, yy - 10, x + 10, yy + 10], fill=(250, 220, 230, 255))
+        _o(d, 'ellipse', [565, y - 38, 635, y + 38], (170, 36, 56, 255))
+    return im
+
+
+ACCESSORIES = ('santa', 'crown', 'glasses', 'bowtie', 'beret')
+
+
+def card_bg(kind, sky='night', seed=5, acc=None):
     from lib import TOP
     im = board_scene(sky, seed, beans=True)
     cx = 560
@@ -327,7 +381,9 @@ def card_bg(kind, sky='night', seed=5):
     d.ellipse([cx - 160, TOP - 90, cx + 100, TOP - 50], fill=(214, 116, 104, 255))
     for a in range(0, 360, 45):
         r = math.radians(a); d.ellipse([cx + math.cos(r) * 200 - 10, TOP - 55 + math.sin(r) * 34 - 10, cx + math.cos(r) * 200 + 10, TOP - 55 + math.sin(r) * 34 + 10], fill=(240, 200, 120, 255))
-    sp = PETS[kind](); sp = sp.crop(sp.getbbox())
+    sp = PETS[kind]()
+    if acc: sp = wear(sp, acc, kind)
+    sp = sp.crop(sp.getbbox())
     h = 420; r = h / sp.height; sp = sp.resize((int(sp.width * r), h), Image.LANCZOS)
     im.alpha_composite(sp, (int(cx - sp.width / 2), TOP - 60 - h))
     return finish_board(im, sky)
@@ -340,3 +396,14 @@ def gen_cards(out_dir, seasons=('winter', 'spring', 'summer', 'autumn')):
         os.makedirs(d, exist_ok=True)
         for k in PETS:
             card_bg(k, 'night' if se == 'winter' else se).save(f'{d}/{k}.png')
+            for a in ACCESSORIES:
+                card_bg(k, 'night' if se == 'winter' else se, acc=a).save(f'{d}/{k}-{a}.png')
+
+
+def gen_activity(out_dir):
+    """Small pets for the café Activity (they sit next to their owner's chair)."""
+    import os
+    os.makedirs(out_dir, exist_ok=True)
+    for k in PETS:
+        sp = PETS[k](); sp = sp.crop(sp.getbbox())
+        h = 64; sp.resize((round(sp.width * h / sp.height), h), Image.LANCZOS).save(f'{out_dir}/{k}.png')

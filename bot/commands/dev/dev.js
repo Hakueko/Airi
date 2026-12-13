@@ -23,6 +23,9 @@ if (!process.env.DEV_GUILD_ID) {
       .addSubcommand((s) => s.setName('stamps').setDescription('Set your loyalty stamps (to test a full card)')
         .addIntegerOption((o) => o.setName('count').setDescription('0 to 9').setRequired(true).setMinValue(0).setMaxValue(9)))
       .addSubcommand((s) => s.setName('regular').setDescription('Pretend you have 25 served orders here (to unlock your mug)'))
+      .addSubcommand((s) => s.setName('pet-show').setDescription('A pet with tricks shows one off right now'))
+      .addSubcommand((s) => s.setName('pet-lesson').setDescription('Skip the hour between pet lessons (and play time) for you'))
+      .addSubcommand((s) => s.setName('festival').setDescription('Put the festival goal one drink away from done'))
       .addSubcommand((s) => s.setName('seats').setDescription('Fill the café Activity with test guests, or clear every seat')
         .addStringOption((o) => o.setName('do').setDescription('Fill or clear').setRequired(true).addChoices({ name: 'fill', value: 'fill' }, { name: 'clear', value: 'clear' }))
         .addIntegerOption((o) => o.setName('count').setDescription('How many guests (default 8)').setMinValue(1).setMaxValue(23)))
@@ -83,6 +86,21 @@ if (!process.env.DEV_GUILD_ID) {
           [interaction.guildId, interaction.user.id, n],
         );
         return interaction.reply({ content: `🪙 Done! You now have **${r.rows[0].credits}** credits here.`, flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'pet-show') {
+        const line = await require('../../lib/petshop').maybeShow(interaction.client, interaction.guildId, { force: true });
+        return interaction.reply({ content: line ? `Done ✨\n${line}` : 'No pet here knows a trick yet. Teach one with **/pet train** (and use `/dev pet-lesson` to skip the wait) 🎓', flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'pet-lesson') {
+        await query('UPDATE pets SET trained_at = NULL, played_at = NULL WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id]);
+        return interaction.reply({ content: 'Your pet is ready for a lesson and playtime again 🎓', flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.options.getSubcommand() === 'festival') {
+        const f = require('../../lib/festival').current();
+        if (!f) return interaction.reply({ content: 'No festival is on right now 🗓️', flags: MessageFlags.Ephemeral });
+        await query(`INSERT INTO festival_cafes (guild_id, festival, served) VALUES ($1, $2, $3)
+          ON CONFLICT (guild_id, festival) DO UPDATE SET served = $3, done = false`, [interaction.guildId, f.key, f.goal - 1]);
+        return interaction.reply({ content: `${f.emoji} The ${f.name} goal is at **${f.goal - 1}/${f.goal}**. Order one festival drink to finish it!`, flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'seats') {
         const seats = require('../../lib/seats');

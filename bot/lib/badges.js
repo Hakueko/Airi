@@ -21,6 +21,15 @@ const BADGES = {
   buddies: { emoji: '☕', name: 'Coffee buddies', about: 'Three coffee dates in a row with the same friend' },
   shift: { emoji: '⏱️', name: 'On the clock', about: 'Brewed 10 orders in one shift' },
   team: { emoji: '🎯', name: 'Team player', about: 'Helped the café reach its weekly goal' },
+  hopper: { emoji: '🛂', name: 'Café hopper', about: 'Got 3 stamps in the café passport' },
+  globetrotter: { emoji: '🌍', name: 'Globetrotter', about: 'Got 10 stamps in the café passport' },
+  trickster: { emoji: '🎓', name: 'Clever pet', about: 'Your pet learned 3 tricks' },
+  xmas: { emoji: '🎄', name: 'Christmas spirit', about: 'Had 3 Christmas drinks during the festival' },
+  valentine: { emoji: '💝', name: 'Sweetheart', about: 'Had 3 Valentine drinks during the festival' },
+  blossom: { emoji: '🌸', name: 'Blossom season', about: 'Had 3 blossom drinks during the festival' },
+  summer: { emoji: '🏖️', name: 'Summer days', about: 'Had 3 summer drinks during the festival' },
+  spooky: { emoji: '🎃', name: 'Spooky sipper', about: 'Had 3 Halloween drinks during the festival' },
+  festival_goal: { emoji: '🎆', name: 'Festival helper', about: 'Helped the café reach a festival goal' },
 };
 
 // Returns the badge if it's new for them, otherwise null

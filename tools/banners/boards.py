@@ -253,6 +253,38 @@ def settings_layer(W, H):
     return im
 
 
+def passport_bg(sky='night', seed=19):
+    """/passport: a passport standing open on the counter, a postcard and a cup of coffee."""
+    im = board_scene(sky, seed, beans=True)
+    shadow(im, [200, TOP - 24, 960, TOP + 26])
+    d = ImageDraw.Draw(im)
+    # the open passport, standing like a little book
+    cx, base = 560, TOP - 6
+    d.polygon([(cx - 250, base - 20), (cx, base), (cx, base - 300), (cx - 240, base - 330)], fill=(120, 34, 44, 255))
+    d.polygon([(cx + 250, base - 20), (cx, base), (cx, base - 300), (cx + 240, base - 330)], fill=(120, 34, 44, 255))
+    d.polygon([(cx - 236, base - 30), (cx - 6, base - 12), (cx - 6, base - 290), (cx - 226, base - 316)], fill=(244, 236, 216, 255))
+    d.polygon([(cx + 236, base - 30), (cx + 6, base - 12), (cx + 6, base - 290), (cx + 226, base - 316)], fill=(236, 228, 206, 255))
+    d.line([(cx, base), (cx, base - 300)], fill=(90, 24, 32, 255), width=8)
+    # stamps on the pages
+    for (x, y, c, r) in ((cx - 150, base - 220, (190, 70, 80), 46), (cx - 90, base - 110, (70, 110, 170), 40), (cx + 110, base - 200, (90, 140, 90), 44),
+                         (cx + 160, base - 90, (200, 130, 60), 36)):
+        d.ellipse([x - r, y - r, x + r, y + r], outline=c + (220,), width=7)
+        d.ellipse([x - r + 14, y - r + 14, x + r - 14, y + r - 14], outline=c + (150,), width=4)
+        d.line([(x - r + 18, y), (x + r - 18, y)], fill=c + (200,), width=6)
+    # gold crest on the cover edge
+    d.ellipse([cx - 22, base - 340, cx + 22, base - 296], fill=(214, 176, 90, 255))
+    # a postcard leaning on the passport, and a cup
+    d.polygon([(cx + 260, base), (cx + 420, base - 8), (cx + 400, base - 120), (cx + 250, base - 110)], fill=(246, 230, 200, 255))
+    d.rectangle([cx + 275, base - 98, cx + 330, base - 50], fill=(120, 170, 210, 255))
+    d.line([(cx + 345, base - 90), (cx + 395, base - 92)], fill=(150, 120, 100, 255), width=4)
+    d.line([(cx + 345, base - 70), (cx + 390, base - 72)], fill=(150, 120, 100, 255), width=4)
+    d.ellipse([150, TOP - 20, 270, TOP + 6], fill=(240, 236, 228, 255))
+    d.rounded_rectangle([160, TOP - 110, 260, TOP - 4], radius=18, fill=(236, 230, 222, 255))
+    d.ellipse([166, TOP - 120, 254, TOP - 98], fill=(120, 74, 50, 255))
+    d.arc([240, TOP - 90, 290, TOP - 40], 270, 90, fill=(236, 230, 222, 255), width=12)
+    return finish_board(im, sky)
+
+
 if __name__ == '__main__':
     out = '../../bot/assets/cards'
     for se in ('winter', 'spring', 'summer', 'autumn'):
@@ -260,5 +292,6 @@ if __name__ == '__main__':
         os.makedirs(d, exist_ok=True)
         wallet_bg('night' if se == 'winter' else se).save(f'{d}/wallet.png')
         loyalty_bg('night' if se == 'winter' else se).save(f'{d}/loyalty.png')
+        passport_bg('night' if se == 'winter' else se).save(f'{d}/passport.png')
         cafe_tall_bg('night' if se == 'winter' else se).save(f'{d}/cafe.png')
         cafe_tall_bg('night' if se == 'winter' else se, hero=settings_layer).save(f'{d}/start.png')

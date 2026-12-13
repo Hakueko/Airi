@@ -44,7 +44,7 @@ async function drawMug(b, mug) {
  */
 async function itemPicture(guildId, itemId, guestId) {
   const name = `${itemId}.png`;
-  const custom = /^c\d+$/.test(itemId);
+  const custom = Boolean(require('./cafe').ITEM[itemId]?.recipe); // house and festival drinks are drawn by drinkart
   const [cafe, w] = await Promise.all([
     query('SELECT decor FROM cafes WHERE guild_id = $1', [guildId]).then((r) => r.rows[0]),
     guestId ? query('SELECT mug FROM wallets WHERE guild_id = $1 AND user_id = $2', [guildId, guestId]).then((r) => r.rows[0]) : null,

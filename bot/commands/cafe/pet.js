@@ -9,6 +9,7 @@ const { ITEM, getCafe, closedText } = require('../../lib/cafe');
 const { PETS, CARE, happinessNow, mood, getPet } = require('../../lib/pets');
 const badges = require('../../lib/badges');
 const { petCard: petCardImage } = require('../../lib/petcard');
+const shop = require('../../lib/petshop');
 
 const NAME_OK = /^[\p{L}\p{N} '._-]{1,20}$/u;
 
@@ -23,8 +24,8 @@ async function petView(p, owner) {
   const meal = next > Date.now() ? `Next meal ${stamp(next)}` : '**Hungry now!** Use **/pet feed**';
   const footer = `${plural(p.meals, 'meal')} · ${p.mischief} bits of mischief · adopted`;
   const pic = await petCardImage({
-    type: p.type, name: p.name, owner: ownerName, species: t.name, level: p.level,
-    happiness: h, mood: m.label, xp: p.xp, need, fav: ITEM[t.fav].name,
+    type: p.type, wearing: p.wearing, name: p.name, owner: ownerName, species: t.name, level: p.level,
+    happiness: h, mood: m.label, xp: p.xp, need, fav: ITEM[t.fav].name, tricks: (p.tricks ?? []).map((k) => shop.TRICKS[k]?.name).filter(Boolean),
   });
   const e = card(colors.pet).setTimestamp(new Date(p.adopted_at));
   if (pic) {
@@ -49,6 +50,41 @@ async function petView(p, owner) {
   };
 }
 
+// The shop: one menu with everything, owned things marked
+async function shopView(gid, uid, p, note = '') {
+  const w = await query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [gid, uid]);
+  const credits = w.rows[0]?.credits ?? 0;
+  const owned = p.owned ?? [];
+  const opts = [
+    ...Object.entries(shop.SNACKS).map(([k, x]) => ({ label: `${x.name} · ${x.price} credits`, value: `snack:${k}`, emoji: x.emoji,
+      description: `Snack: +${x.happy} happiness, +${x.xp} XP (you have ${p.snacks?.[k] ?? 0})` })),
+    ...Object.entries(shop.TOYS).map(([k, x]) => ({ label: `${x.name} · ${owned.includes(k) ? 'owned' : `${x.price} credits`}`, value: `toy:${k}`, emoji: x.emoji,
+      description: 'Toy: play with /pet play for happiness and XP' })),
+    ...Object.entries(shop.WEAR).map(([k, x]) => ({ label: `${x.name} · ${owned.includes(k) ? 'owned' : `${x.price} credits`}`, value: `wear:${k}`, emoji: x.emoji,
+      description: 'Wear: shows on your pet\'s card' })),
+  ];
+  return {
+    content: [`🛍️ **Pet shop** · you have **${credits}** credits`, note, '-# Snacks feed your pet, toys are for **/pet play**, and things to wear show on the card (**/pet wear**).'].filter(Boolean).join('\n'),
+    components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('pet:buy').setPlaceholder('Buy something…').addOptions(opts))],
+  };
+}
+
+// Tricks: what's learned, what's being learned, what can be started
+function trainView(p, note = '') {
+  const lines = Object.entries(shop.TRICKS).map(([k, t]) => {
+    if (p.tricks?.includes(k)) return `${t.emoji} **${t.name}** · learned ✅`;
+    if (p.training === k) return `${t.emoji} **${t.name}** · lesson ${p.lessons}/${t.lessons}`;
+    if (p.level < t.level) return `🔒 ${t.name} · needs level ${t.level}`;
+    return `${t.emoji} ${t.name} · ${t.price} credits, ${t.lessons} lessons`;
+  });
+  const can = Object.entries(shop.TRICKS).filter(([k, t]) => !p.tricks?.includes(k) && p.level >= t.level);
+  return {
+    content: [`🎓 **${p.name}'s tricks**`, note, ...lines, '-# One lesson an hour. Learned tricks sometimes get shown off in the café (and earn tips!).'].filter(Boolean).join('\n'),
+    components: can.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('pet:train').setPlaceholder('Give a lesson…')
+      .addOptions(can.map(([k, t]) => ({ label: p.training === k ? `${t.name} (next lesson)` : `${t.name} · ${t.price} credits to start`, value: k, emoji: t.emoji }))))] : [],
+  };
+}
+
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('pet')
@@ -58,7 +94,11 @@ module.exports = {
       .addUserOption((o) => o.setName('user').setDescription('Whose pet? (yours if empty)')))
     .addSubcommand((s) => s.setName('adopt').setDescription('Adopt a pet for this server'))
     .addSubcommand((s) => s.setName('feed').setDescription('Feed your pet a sweet from your tray'))
-    .addSubcommand((s) => s.setName('rename').setDescription('Give your pet a new name')),
+    .addSubcommand((s) => s.setName('rename').setDescription('Give your pet a new name'))
+    .addSubcommand((s) => s.setName('shop').setDescription('Buy snacks, toys and cute things to wear for your pet'))
+    .addSubcommand((s) => s.setName('play').setDescription('Play with your pet (needs a toy from the shop)'))
+    .addSubcommand((s) => s.setName('train').setDescription('Teach your pet a trick, one lesson an hour'))
+    .addSubcommand((s) => s.setName('wear').setDescription('Choose what your pet wears')),
 
   async execute(interaction) {
     const cafe = await getCafe(interaction.guildId);
@@ -102,6 +142,38 @@ module.exports = {
       ));
     }
 
+    if (sub === 'shop') {
+      const p = await getPet(gid, uid);
+      if (!p) return interaction.reply({ content: '🐾 Adopt a pet first with **/pet adopt**!', flags: MessageFlags.Ephemeral });
+      return interaction.reply({ ...(await shopView(gid, uid, p)), flags: MessageFlags.Ephemeral });
+    }
+
+    if (sub === 'play') {
+      const r = await shop.play(gid, uid);
+      if (r.public) await interaction.channel?.send({ content: r.public, allowedMentions: { parse: [] } }).catch(() => {});
+      return interaction.reply({ content: r.text, flags: MessageFlags.Ephemeral });
+    }
+
+    if (sub === 'train') {
+      const p = await getPet(gid, uid);
+      if (!p) return interaction.reply({ content: '🐾 Adopt a pet first with **/pet adopt**!', flags: MessageFlags.Ephemeral });
+      return interaction.reply({ ...trainView(p), flags: MessageFlags.Ephemeral });
+    }
+
+    if (sub === 'wear') {
+      const p = await getPet(gid, uid);
+      if (!p) return interaction.reply({ content: '🐾 Adopt a pet first with **/pet adopt**!', flags: MessageFlags.Ephemeral });
+      const mine = (p.owned ?? []).filter((x) => shop.WEAR[x]);
+      if (!mine.length) return interaction.reply({ content: '🎀 Nothing to wear yet. Find something cute in **/pet shop**!', flags: MessageFlags.Ephemeral });
+      return interaction.reply({
+        content: `🎀 What should **${p.name}** wear?`,
+        components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('pet:wear').setPlaceholder('Pick something…')
+          .addOptions([...mine.map((x) => ({ label: shop.WEAR[x].name, value: x, emoji: shop.WEAR[x].emoji, default: p.wearing === x })),
+            { label: 'Nothing', value: 'none', emoji: '✖️', default: !p.wearing }]))],
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
     if (sub === 'feed') {
       const p = await getPet(gid, uid);
       if (!p) return interaction.reply({ content: '🐾 Adopt a pet first with **/pet adopt**!', flags: MessageFlags.Ephemeral });
@@ -109,16 +181,18 @@ module.exports = {
       if (next > Date.now()) return interaction.reply({ content: `🐾 **${p.name}** is still full. Next meal ${stamp(next)}.`, flags: MessageFlags.Ephemeral });
       const sweets = (await query(
         'SELECT * FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now() ORDER BY expires_at', [gid, uid],
-      )).rows.filter((t) => ITEM[t.item].type === 'sweet');
-      if (!sweets.length) {
+      )).rows.filter((t) => ITEM[t.item]?.type === 'sweet');
+      const snacks = Object.entries(p.snacks ?? {}).filter(([k, n]) => n > 0 && shop.SNACKS[k]);
+      if (!sweets.length && !snacks.length) {
         return interaction.reply({ content: `🍪 Pets only eat sweets, and there are none on your tray. Order one with **/order** (${p.name} loves a ${ITEM[PETS[p.type].fav].name}!).`, flags: MessageFlags.Ephemeral });
       }
       return interaction.reply({
         content: `🐾 What should **${p.name}** have?`,
         components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('pet:feedpick').setPlaceholder('Pick a sweet…')
-          .addOptions(sweets.map((t) => ({
-            label: ITEM[t.item].name + (t.item === PETS[p.type].fav ? ' (favourite!)' : ''), value: String(t.id), emoji: ITEM[t.item].emoji,
-          }))))],
+          .addOptions([...snacks.map(([k, n]) => ({ label: `${shop.SNACKS[k].name} (${n} left)`, value: `snack:${k}`, emoji: shop.SNACKS[k].emoji })),
+            ...sweets.map((t) => ({
+              label: ITEM[t.item].name + (t.item === PETS[p.type].fav ? ' (favourite!)' : ''), value: String(t.id), emoji: ITEM[t.item].emoji,
+            }))].slice(0, 25)))],
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -161,12 +235,57 @@ module.exports = {
         return;
       }
 
+      if (action === 'buy') {
+        await interaction.deferUpdate();
+        const [kind, id] = interaction.values[0].split(':');
+        const err = await shop.buy(gid, uid, kind, id);
+        const p = await getPet(gid, uid);
+        const it = shop.itemOf(kind, id);
+        const note = err ? `⚠️ ${err}` : `${it.emoji} Bought the **${it.name.toLowerCase()}**!${kind === 'wear' ? ` ${p.name} is wearing it now.` : kind === 'toy' ? ' Play with **/pet play**.' : ' Feed it with **/pet feed**.'}`;
+        return interaction.editReply({ ...(await shopView(gid, uid, p, note)) });
+      }
+
+      if (action === 'wear') {
+        await interaction.deferUpdate();
+        const v = interaction.values[0];
+        const p = await getPet(gid, uid);
+        if (!p || (v !== 'none' && !(p.owned ?? []).includes(v))) return interaction.editReply({ content: '🎀 Hmm, that didn\'t work.', components: [] });
+        const r = await query('UPDATE pets SET wearing = $3 WHERE guild_id = $1 AND user_id = $2 RETURNING *', [gid, uid, v === 'none' ? null : v]);
+        return interaction.editReply({ content: '', ...(await petView(r.rows[0], interaction.member)), components: [] });
+      }
+
+      if (action === 'train') {
+        await interaction.deferUpdate();
+        const r = await shop.lesson(gid, uid, interaction.values[0]);
+        const p = await getPet(gid, uid);
+        if (r.learned) {
+          if ((p.tricks ?? []).length >= 3) await badges.announce(interaction.channel, uid, await badges.award(gid, uid, 'trickster'));
+          await require('../../lib/cafelog').log(interaction.client, gid, { content: `-# 🎓 **${p.name}** learned a new trick: **${shop.TRICKS[interaction.values[0]].name}**!`, allowedMentions: { parse: [] } }).catch(() => {});
+        }
+        return interaction.editReply({ ...trainView(p, r.text) });
+      }
+
       if (action === 'feedpick') {
         await interaction.deferUpdate();
         const p = await getPet(gid, uid);
         if (!p) return interaction.editReply({ content: '🐾 No pet here.', components: [] });
         const next = p.fed_at ? new Date(p.fed_at).getTime() + CARE.feedCooldownMin * 60e3 : 0;
         if (next > Date.now()) return interaction.editReply({ content: `🐾 **${p.name}** is still full. Next meal ${stamp(next)}.`, components: [] });
+        if (interaction.values[0].startsWith('snack:')) {
+          const k = interaction.values[0].slice(6); const sn = shop.SNACKS[k];
+          const took = await query(`UPDATE pets SET snacks = jsonb_set(snacks, $3, to_jsonb((snacks->>$4)::int - 1))
+            WHERE guild_id = $1 AND user_id = $2 AND COALESCE((snacks->>$4)::int, 0) > 0 RETURNING *`, [gid, uid, `{${k}}`, k]);
+          if (!sn || !took.rowCount) return interaction.editReply({ content: '🦴 None of those left.', components: [] });
+          const q = took.rows[0];
+          const { xp, level } = shop.addXp(q, sn.xp);
+          const r = await query(`UPDATE pets SET happiness = LEAST(100, $3), happy_at = now(), xp = $4, level = $5, fed_at = now(), meals = meals + 1
+            WHERE guild_id = $1 AND user_id = $2 RETURNING *`, [gid, uid, happinessNow(q) + sn.happy, xp, level]);
+          await interaction.channel?.send({
+            content: `-# ${sn.emoji} **${q.name}** crunched a ${sn.name.toLowerCase()}${level > q.level ? ` and grew to **level ${level}**! 🎉` : ''}`,
+            allowedMentions: { parse: [] },
+          }).catch(() => {});
+          return interaction.editReply({ content: '', ...(await petView(r.rows[0], interaction.member)), components: [] });
+        }
         const eaten = (await query('DELETE FROM tray WHERE id = $1 AND user_id = $2 AND expires_at > now() RETURNING *',
           [Number(interaction.values[0]), uid])).rows[0];
         if (!eaten) return interaction.editReply({ content: '⌛ That sweet is gone.', components: [] });

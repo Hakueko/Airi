@@ -27,8 +27,18 @@ bot/
 ```
 
 ## Café Activity (voice channel)
-`activity/` is the page that opens inside a voice channel (Discord Activity): the Cozy Corner café with live seats.
+`activity/` is the page that opens inside a voice channel (Discord Activity): the Christmas café (art from `tools/banners/xmas_cafe.py`).
+Click a glowing chair to sit (your avatar shows there, your pet sits next to you), click the counter to order, click the wall board for café stats.
+Works on phones (portrait: swipe to look around; tap a chair, then tap again to sit).
 `bot/web.js` serves it and its small API on the same Render web service as the bot.
 - Build: `npm install && npm run build` (bundles `activity/src` into `activity/dist/app.js`)
 - Needs `DISCORD_CLIENT_SECRET` in Render → Environment (OAuth2 secret of the app), never in the repo.
 - Developer Portal → Activities: URL mapping `/` → the Render web service address, then enable Activities.
+- Developer Portal → Activities → Settings → Supported Platforms: tick iOS and Android for phones.
+- Pictures are cached for a day: a changed picture needs a new file name (e.g. `seats-xmas-2.png`).
+
+## Café features (batch 4 and 5)
+- `/pet shop` (snacks, toys, things to wear that show on the card), `/pet play`, `/pet train` (tricks; pets show them off in the café for tips), `/pet wear`.
+- `/passport`: a stamp for every server café you order at; rewards at 3, 5, 10 and 20 cafés.
+- `/festival`: Christmas, Valentine's, Blossom, Summer and Halloween, each with its own drinks, a badge (3 drinks) and a café goal. Defined in `bot/lib/festival.js`.
+- Test helpers: `/dev pet-show`, `/dev pet-lesson`, `/dev festival`, `/dev seats`.

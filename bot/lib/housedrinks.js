@@ -34,7 +34,7 @@ function toItem(row) {
 }
 
 async function render(item) {
-  const pic = await drinkCard(item.recipe, item.name, `${item.id}.png`);
+  const pic = await drinkCard(item.recipe, item.name, `${item.id}.png`, item.bg ?? null);
   if (pic) pictures.set(item.id, { season: season(), buffer: pic.attachment });
 }
 
@@ -57,11 +57,11 @@ const listFor = (guildId) => [...CUSTOM.values()].filter((d) => d.guildId === gu
 // The banner for an order ticket / DM (attachment name = <id>.png)
 function bannerFile(id) {
   const p = pictures.get(id);
-  if (p && p.season !== season()) render(CUSTOM.get(id)).catch(() => {}); // new season: redraw for next time
+  if ((!p || p.season !== season()) && CUSTOM.get(id)?.recipe) render(CUSTOM.get(id)).catch(() => {}); // new season (or not drawn yet): redraw for next time
   if (p) return new AttachmentBuilder(p.buffer, { name: `${id}.png` });
   const f = file('drinks/bg.png'); f.setName(`${id}.png`); return f;
 }
 
 const bannerBuffer = (id) => pictures.get(id)?.buffer ?? null;
 
-module.exports = { loadAll, remember, listFor, bannerFile, bannerBuffer, toItem };
+module.exports = { loadAll, remember, listFor, bannerFile, bannerBuffer, toItem, renderItem: render };

@@ -1,5 +1,6 @@
 @font-face { font-family: Chalk; src: url(assets/chalk.ttf); }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: #140d0a; color: #f3e6d3; font-family: Chalk, system-ui, sans-serif; overflow: hidden; }
 #wrap { position: absolute; inset: 0; overflow: hidden; }
 #stage { position: absolute; left: 0; top: 0; width: 480px; height: 270px; transform-origin: 0 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -52,3 +53,28 @@ body.portrait #me { flex: 1; }
   #top { background: none; }
   #bar { bottom: 4px; padding: 4px 8px; }
 }
+
+/* pets next to their owner's chair */
+.pet { position: absolute; image-rendering: auto; pointer-events: none; filter: drop-shadow(0 1px 0 rgba(0,0,0,.5)); }
+.pet.pop { animation: pop .4s ease-out; }
+
+/* the chalkboard on the wall shows live café stats */
+#board { position: absolute; background: #28322d; color: #ece8dc; font-size: 4.2px; line-height: 5.6px; padding: 1.5px 2px; overflow: hidden; cursor: pointer; white-space: nowrap; }
+#board b { color: #f0c88c; font-weight: normal; }
+#board:hover { outline: 1px solid #ffd27a; }
+
+#right { text-align: right; }
+#you { font-size: 13px; color: #ffd27a; margin-top: 2px; }
+
+/* menu / stats panel */
+#panel { position: absolute; inset: 0; background: #0008; z-index: 40; display: flex; align-items: center; justify-content: center; }
+#panelbox { width: min(440px, 92vw); max-height: min(560px, 84vh); display: flex; flex-direction: column; background: #2e1e16; border: 3px solid #c7b299; box-shadow: 4px 4px 0 #120a07; }
+#paneltop { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 2px solid #5a4030; font-size: 18px; }
+#panelx { padding: 2px 8px; }
+#panelbody { overflow-y: auto; padding: 8px 12px 12px; -webkit-overflow-scrolling: touch; }
+.group { font-size: 13px; color: #c7b299; margin: 10px 0 4px; }
+.item { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; background: #3b2a20; color: #f3e6d3; box-shadow: 2px 2px 0 #120a07; border-width: 2px; border-color: #5a4030; text-align: left; }
+.item:hover { background: #4a3527; }
+.item .p { color: #ffd27a; white-space: nowrap; }
+.stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #5a4030; font-size: 15px; }
+.stat:last-child { border: 0; }

@@ -130,6 +130,7 @@ async function serve(client, orderId, quality, baristaId = null) {
   const guestId = o.for_user ?? o.user_id;
   // Maybe a pet will pay this tray a visit later 🐾
   require('./mischief').maybePlan(trayRow).catch((e) => console.error('[mischief]', e.message));
+  require('../../lib/petshop').maybeShow(client, trayRow.guild_id).catch((e) => console.error('[tricks]', e.message));
 
   let wage = 0;
   let before = 0;
@@ -253,8 +254,101 @@ function gameView(orderId, g, note = '') {
   };
 }
 
+// Places an order (used by /order and by the café Activity). opts: { item, note, forUser, useFree }.
+// Returns { ok, order, text } or { text } when it couldn't.
+async function place(client, guild, uid, opts = {}) {
+  const fail = (text) => ({ text });
+  const gid = guild.id;
+  const cafe = await getCafe(gid);
+  if (!cafe.is_open) return { text: closedText };
+  let chosen = opts.item;
+  if (!chosen) {
+    chosen = await usualOf(gid, uid);
+    if (!chosen) return fail("☕ You don't have a usual yet! Pick something with the **item** option (after a couple of the same orders, it becomes your usual).");
+  }
+  // Typed a name instead of picking? Find it by name too
+  const mine = [...require('../../lib/housedrinks').listFor(gid), ...(require('../../lib/festival').current()?.items ?? [])];
+  const found = ITEMS.find((i) => i.id === chosen) ?? mine.find((i) => i.id === chosen)
+    ?? [...ITEMS, ...mine].find((i) => i.name.toLowerCase() === chosen.toLowerCase());
+  if (!found) return fail("☕ That's not on this café's menu. Pick something from the list (or see **/menu**).");
+  const it = found;
+  chosen = it.id;
+  const friend = opts.forUser ?? null;
+  const forUser = friend && friend.id !== uid ? friend : null;
+  if (forUser?.bot) return fail('🤖 Bots don\'t drink coffee (sadly). Pick a friend!');
+  const useFree = opts.useFree === true;
+  if (useFree && it.type !== 'drink') return fail('🎟️ Loyalty cards are for drinks. Pick a drink to use it!');
+  const price = useFree ? 0 : priceFor(it, gid);
+
+  const open = await query("SELECT id FROM orders WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing')", [gid, uid]);
+  if (open.rowCount) return fail('🔔 You already have an order on the board. Let the barista finish that one first!');
+  const held = await query('SELECT count(*)::int AS n FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now()', [gid, forUser?.id ?? uid]);
+  const trayMax = levels.perks(cafe.level).trayMax;
+  if (held.rows[0].n >= trayMax) {
+    return fail(forUser ? `🍽️ ${forUser}'s tray is full right now. Try again later!` : `🍽️ Your tray is full (${trayMax} items). Enjoy or gift something first with **/tray**.`);
+  }
+
+  const paid = useFree
+    ? await query('UPDATE wallets SET free_drinks = free_drinks - 1 WHERE guild_id = $1 AND user_id = $2 AND free_drinks > 0 RETURNING credits', [gid, uid])
+    : await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING credits', [gid, uid, price]);
+  if (!paid.rowCount) {
+    return fail(useFree
+      ? `🎟️ You don't have a free drink yet. Every order adds a stamp to your card; **${STAMPS}** stamps = one free drink (see **/loyalty**).`
+      : `${emoji.coins} You need **${price}** credits for a ${it.name}. Try **/daily**, or chat and hang out in voice to earn more!`);
+  }
+  const refund = () => query(useFree ? 'UPDATE wallets SET free_drinks = free_drinks + 1 WHERE guild_id = $1 AND user_id = $2'
+    : 'UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', useFree ? [gid, uid] : [gid, uid, price]);
+
+  const ch = await guild.channels.fetch(cafe.channel_id).catch(() => null);
+  if (!ch) {
+    await refund();
+    return fail('☕ I can\'t find the café channel. Please tell an admin to check **/start**. (You were not charged.)');
+  }
+  const rushOn = cafe.rush_until && new Date(cafe.rush_until) > new Date();
+  const r = await query(
+    `INSERT INTO orders (guild_id, user_id, item, price, note, channel_id, special, rush, for_user, free, critic)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+    [gid, uid, it.id, price, opts.note ?? null, ch.id, !useFree && it.id === dailySpecial(gid), Boolean(rushOn),
+      forUser?.id ?? null, useFree, Math.random() < CRITIC_CHANCE || require('../../lib/devflags').critic.delete(`${gid}:${uid}`)],
+  );
+  const o = r.rows[0];
+  o.regular = (await servedCount(gid, uid)) >= 5;
+  const wait = cafe.barista_role ? AUTO_MS : AUTO_NO_ROLE_MS;
+  const status = cafe.barista_role
+    ? `⏳ Waiting for a barista… if nobody's free, Airi takes it ${stamp(Date.now() + wait)}`
+    : `⏳ Airi will brew this ${stamp(Date.now() + wait)}`;
+  const duty = cafe.barista_role ? await barista.onDuty(gid) : [];
+  const msg = await ch.send({
+    content: duty.length ? `☕ New order! ${duty.map((u) => `<@${u}>`).join(' ')}` : cafe.barista_role ? `<@&${cafe.barista_role}> new order!` : undefined,
+    embeds: [ticket(o, cafe, status)],
+    files: [await require('../../lib/decor').itemPicture(gid, o.item, o.for_user ?? uid)],
+    components: ticketButtons(o),
+    allowedMentions: duty.length ? { users: duty } : { roles: cafe.barista_role ? [cafe.barista_role] : [] },
+  });
+  await query('UPDATE orders SET message_id = $1 WHERE id = $2', [msg.id, o.id]);
+  await scheduler.schedule('order.auto', new Date(Date.now() + wait), { id: o.id });
+  await badges.announce(ch, uid, await badges.award(gid, uid, 'first_order'));
+  if (!rushOn) maybeRush(gid, ch).catch(() => {});
+  if (forUser) {
+    await query(
+      `INSERT INTO wallets (guild_id, user_id, treats) VALUES ($1, $2, 1)
+       ON CONFLICT (guild_id, user_id) DO UPDATE SET treats = wallets.treats + 1`, [gid, uid]);
+    await badges.announce(ch, uid, await badges.award(gid, uid, 'treat'));
+  }
+  // passport stamp and festival progress
+  const extra = [];
+  const pp = await require('../../lib/passport').stamp(gid, uid, cafe.name ?? guild.name).catch(() => ({}));
+  if (pp.fresh) {
+    extra.push(`🛂 New passport stamp: **${cafe.name ?? guild.name}** (${pp.count} café${pp.count === 1 ? '' : 's'})${pp.reward ? ` · +${pp.reward.credits} credits!` : ''}`);
+    if (pp.reward?.badge) await badges.announce(ch, uid, await badges.award(gid, uid, pp.reward.badge));
+  }
+  extra.push(...await require('../../lib/festival').counted(client, gid, uid, it.id).catch(() => []));
+  return { ok: true, order: o, url: msg.url, credits: paid.rows[0].credits, extra, text: `🔔 Order **#${o.id}** placed: ${it.emoji} **${it.name}**${forUser ? ` for ${forUser}` : ''} (${useFree ? '🎟️ free' : `${price} credits`}${o.special ? ", today's special ✨" : ''}). Watch it here: ${msg.url}${extra.length ? `\n${extra.join('\n')}` : ''}\n-# You have ${paid.rows[0].credits} credits left.` };
+}
+
 module.exports = {
   startRush,
+  place,
   data: new SlashCommandBuilder()
     .setName('order')
     .setDescription('Order something from the café; a barista will brew it for you ☕')
@@ -268,10 +362,10 @@ module.exports = {
   async autocomplete(interaction) {
     const typed = interaction.options.getFocused().toLowerCase();
     const gid = interaction.guildId;
-    const all = [...require('../../lib/housedrinks').listFor(gid), ...ITEMS];
+    const all = [...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/housedrinks').listFor(gid), ...ITEMS];
     const hits = all.filter((i) => !typed || i.name.toLowerCase().includes(typed)).slice(0, 25);
     await interaction.respond(hits.map((i) => ({
-      name: `${i.custom ? '🎨 ' : ''}${i.name} · ${priceFor(i, gid)} credits${i.id === dailySpecial(gid) ? ' ✨ special' : ''}`, value: i.id,
+      name: `${i.festival ? `${require('../../lib/festival').FESTIVALS[i.festival].emoji} ` : i.custom ? '🎨 ' : ''}${i.name} · ${priceFor(i, gid)} credits${i.id === dailySpecial(gid) ? ' ✨ special' : ''}`, value: i.id,
     }))).catch(() => {});
   },
 
@@ -279,83 +373,11 @@ module.exports = {
     const cafe = await getCafe(interaction.guildId);
     if (!cafe.is_open) return interaction.reply({ content: closedText, flags: MessageFlags.Ephemeral });
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const gid = interaction.guildId;
-    const uid = interaction.user.id;
-    let chosen = interaction.options.getString('item');
-    if (!chosen) {
-      chosen = await usualOf(gid, uid);
-      if (!chosen) return interaction.editReply("☕ You don't have a usual yet! Pick something with the **item** option (after a couple of the same orders, it becomes your usual).");
-    }
-    // Typed a name instead of picking? Find it by name too
-    const mine = require('../../lib/housedrinks').listFor(gid);
-    const found = ITEMS.find((i) => i.id === chosen) ?? mine.find((i) => i.id === chosen)
-      ?? [...ITEMS, ...mine].find((i) => i.name.toLowerCase() === chosen.toLowerCase());
-    if (!found) return interaction.editReply("☕ That's not on this café's menu. Pick something from the list (or see **/menu**).");
-    const it = found;
-    chosen = it.id;
-    const friend = interaction.options.getUser('for');
-    const forUser = friend && friend.id !== uid ? friend : null;
-    if (forUser?.bot) return interaction.editReply('🤖 Bots don\'t drink coffee (sadly). Pick a friend!');
-    const useFree = interaction.options.getBoolean('free') === true;
-    if (useFree && it.type !== 'drink') return interaction.editReply('🎟️ Loyalty cards are for drinks. Pick a drink to use it!');
-    const price = useFree ? 0 : priceFor(it, gid);
-
-    const open = await query("SELECT id FROM orders WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing')", [gid, uid]);
-    if (open.rowCount) return interaction.editReply('🔔 You already have an order on the board. Let the barista finish that one first!');
-    const held = await query('SELECT count(*)::int AS n FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now()', [gid, forUser?.id ?? uid]);
-    const trayMax = levels.perks(cafe.level).trayMax;
-    if (held.rows[0].n >= trayMax) {
-      return interaction.editReply(forUser ? `🍽️ ${forUser}'s tray is full right now. Try again later!` : `🍽️ Your tray is full (${trayMax} items). Enjoy or gift something first with **/tray**.`);
-    }
-
-    const paid = useFree
-      ? await query('UPDATE wallets SET free_drinks = free_drinks - 1 WHERE guild_id = $1 AND user_id = $2 AND free_drinks > 0 RETURNING credits', [gid, uid])
-      : await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING credits', [gid, uid, price]);
-    if (!paid.rowCount) {
-      return interaction.editReply(useFree
-        ? `🎟️ You don't have a free drink yet. Every order adds a stamp to your card; **${STAMPS}** stamps = one free drink (see **/loyalty**).`
-        : `${emoji.coins} You need **${price}** credits for a ${it.name}. Try **/daily**, or chat and hang out in voice to earn more!`);
-    }
-    const refund = () => query(useFree ? 'UPDATE wallets SET free_drinks = free_drinks + 1 WHERE guild_id = $1 AND user_id = $2'
-      : 'UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', useFree ? [gid, uid] : [gid, uid, price]);
-
-    const ch = await interaction.guild.channels.fetch(cafe.channel_id).catch(() => null);
-    if (!ch) {
-      await refund();
-      return interaction.editReply('☕ I can\'t find the café channel. Please tell an admin to check **/start**. (You were not charged.)');
-    }
-    const rushOn = cafe.rush_until && new Date(cafe.rush_until) > new Date();
-    const r = await query(
-      `INSERT INTO orders (guild_id, user_id, item, price, note, channel_id, special, rush, for_user, free, critic)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-      [gid, uid, it.id, price, interaction.options.getString('note'), ch.id, !useFree && it.id === dailySpecial(gid), Boolean(rushOn),
-        forUser?.id ?? null, useFree, Math.random() < CRITIC_CHANCE || require('../../lib/devflags').critic.delete(`${gid}:${uid}`)],
-    );
-    const o = r.rows[0];
-    o.regular = (await servedCount(gid, uid)) >= 5;
-    const wait = cafe.barista_role ? AUTO_MS : AUTO_NO_ROLE_MS;
-    const status = cafe.barista_role
-      ? `⏳ Waiting for a barista… if nobody's free, Airi takes it ${stamp(Date.now() + wait)}`
-      : `⏳ Airi will brew this ${stamp(Date.now() + wait)}`;
-    const duty = cafe.barista_role ? await barista.onDuty(gid) : [];
-    const msg = await ch.send({
-      content: duty.length ? `☕ New order! ${duty.map((u) => `<@${u}>`).join(' ')}` : cafe.barista_role ? `<@&${cafe.barista_role}> new order!` : undefined,
-      embeds: [ticket(o, cafe, status)],
-      files: [await require('../../lib/decor').itemPicture(gid, o.item, o.for_user ?? uid)],
-      components: ticketButtons(o),
-      allowedMentions: duty.length ? { users: duty } : { roles: cafe.barista_role ? [cafe.barista_role] : [] },
+    const r = await place(interaction.client, interaction.guild, interaction.user.id, {
+      item: interaction.options.getString('item'), note: interaction.options.getString('note'),
+      forUser: interaction.options.getUser('for'), useFree: interaction.options.getBoolean('free') === true,
     });
-    await query('UPDATE orders SET message_id = $1 WHERE id = $2', [msg.id, o.id]);
-    await scheduler.schedule('order.auto', new Date(Date.now() + wait), { id: o.id });
-    await badges.announce(ch, uid, await badges.award(gid, uid, 'first_order'));
-    if (!rushOn) maybeRush(gid, ch).catch(() => {});
-    if (forUser) {
-      await query(
-        `INSERT INTO wallets (guild_id, user_id, treats) VALUES ($1, $2, 1)
-         ON CONFLICT (guild_id, user_id) DO UPDATE SET treats = wallets.treats + 1`, [gid, uid]);
-      await badges.announce(ch, uid, await badges.award(gid, uid, 'treat'));
-    }
-    await interaction.editReply(`🔔 Order **#${o.id}** placed: ${it.emoji} **${it.name}**${forUser ? ` for ${forUser}` : ''} (${useFree ? '🎟️ free' : `${price} credits`}${o.special ? ", today's special ✨" : ''}). Watch it here: ${msg.url}\n-# You have ${paid.rows[0].credits} credits left.`);
+    return interaction.editReply(r.text);
   },
 
   components: {

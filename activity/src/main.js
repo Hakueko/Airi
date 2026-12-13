@@ -78,6 +78,7 @@ function avatar(p) {
 function draw() {
   const layer = $('layer');
   layer.textContent = '';
+  const petEls = [];
   const bySeat = Object.fromEntries(data.people.map((p) => [p.seat, p]));
   // far seats first, so nearer avatars sit on top
   for (const st of [...SCENE.seats].sort((a, b) => b.z - a.z)) {
@@ -90,11 +91,21 @@ function draw() {
     el.append(avatar(p));
     if (p.me) { const y = document.createElement('div'); y.className = 'you'; y.textContent = 'you'; el.append(y); }
     if (!seen.has(`${p.id}:${st.id}`)) el.classList.add('pop');
+    if (p.pet) {
+      const k = st.r / 0.34; // pixels per metre at this seat
+      const img = document.createElement('img'); img.className = `pet${seen.has(`${p.id}:${st.id}`) ? '' : ' pop'}`;
+      img.src = `assets/pets/${p.pet.type}.png`; img.alt = '';
+      const h = Math.max(7, Math.min(16, k * 0.36));
+      Object.assign(img.style, { height: `${h}px`, left: `${st.x + k * 0.22}px`, top: `${st.y + k * 0.98 - h}px` });
+      petEls.push(img);
+    }
     el.addEventListener('mousemove', (e) => { e.stopPropagation(); hover = 0; $('stage').classList.toggle('point', p.me); tip(e, p.me ? `You · ${AREA(st.area)} · click to get up` : `${p.name} · ${AREA(st.area)}`); });
     el.addEventListener('mouseleave', () => { $('tip').hidden = true; });
     layer.append(el);
   }
+  for (const img of petEls) layer.prepend(img); // pets on the floor, under the avatars
   seen = new Set(data.people.map((p) => `${p.id}:${p.seat}`));
+  drawBoard();
   const mine = data.people.find((p) => p.me);
   const area = mine && SCENE.seats.find((s) => s.id === mine.seat)?.area;
   const mates = mine ? data.people.filter((p) => !p.me && SCENE.seats.find((s) => s.id === p.seat)?.area === area) : [];
@@ -104,6 +115,8 @@ function draw() {
   $('leave').hidden = !mine;
   if (picked) showPick();
   $('count').textContent = `${data.people.length} of ${SCENE.seats.length} seats taken`;
+  const you = data.you;
+  $('you').textContent = you ? `🪙 ${you.credits}${you.order ? ` · ☕ ${you.order.name} ${you.order.status === 'brewing' ? 'brewing…' : 'ordered'}` : ''}` : '';
 }
 
 async function refresh() {
@@ -124,12 +137,67 @@ async function leave() {
   try { data = await api('leave', {}); draw(); toast('You got up and stretched 🚶'); } catch (e) { toast(e.message); }
 }
 
+// ---------------------------------------------------------------- the chalkboard on the wall
+const [BX0, BY0, BX1, BY1] = SCENE.board;
+Object.assign($('board').style, { left: `${BX0}px`, top: `${BY0}px`, width: `${BX1 - BX0 + 1}px`, height: `${BY1 - BY0 + 1}px` });
+function drawBoard() {
+  const b = data.board;
+  if (!b) { $('board').innerHTML = '<b>MERRY XMAS</b>'; return; }
+  const lines = [`<b>Café · lv ${b.level}</b>`, `☕ ${b.served} served`, b.goal ? `🎯 ${b.week}/${b.goal} week` : `🔔 ${b.waiting} waiting`];
+  if (b.festival) lines.push(`${b.festival.emoji} ${Math.min(b.festival.served, b.festival.goal)}/${b.festival.goal}`);
+  $('board').innerHTML = lines.join('<br>');
+}
+function openStats() {
+  const b = data.board; if (!b) return;
+  const rows = [['Café level', b.level], ['Cups served', b.served], ...(b.goal ? [['This week', `${b.week} / ${b.goal}`]] : []),
+    ['Orders waiting', b.waiting], ...(b.festival ? [[`${b.festival.emoji} ${b.festival.name} goal`, `${Math.min(b.festival.served, b.festival.goal)} / ${b.festival.goal}`]] : []),
+    ...(data.you ? [['Your credits', data.you.credits]] : [])];
+  panel('📋 Café board', rows.map(([k, v]) => `<div class="stat"><span>${k}</span><span>${v}</span></div>`).join(''));
+}
+$('board').addEventListener('pointerup', (e) => { e.stopPropagation(); if (!down?.moved) openStats(); down = null; });
+
+function panel(title, html) {
+  $('paneltitle').textContent = title; $('panelbody').innerHTML = html; $('panel').hidden = false;
+}
+const closePanel = () => { $('panel').hidden = true; };
+$('panelx').addEventListener('click', closePanel);
+$('panel').addEventListener('click', (e) => { if (e.target === $('panel')) closePanel(); });
+
+// ---------------------------------------------------------------- ordering at the counter
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function openMenu() {
+  $('tip').hidden = true;
+  panel('☕ Order at the counter', '<div class="group">Loading the menu…</div>');
+  try {
+    const { items } = await api('menu');
+    const groups = [
+      ['✨ Festival', items.filter((i) => i.tag && !['house', 'special', null].includes(i.tag))],
+      ['🎨 House drinks', items.filter((i) => i.tag === 'house')],
+      ['☕ Drinks', items.filter((i) => i.type === 'drink' && (!i.tag || i.tag === 'special'))],
+      ['🍰 Sweets', items.filter((i) => i.type === 'sweet')],
+    ].filter(([, l]) => l.length);
+    $('panelbody').innerHTML = (data.you ? `<div class="group">You have 🪙 ${data.you.credits} credits</div>` : '')
+      + groups.map(([g, l]) => `<div class="group">${g}</div>${l.map((i) => `<button class="item" data-id="${esc(i.id)}"><span>${esc(i.emoji)} ${esc(i.name)}${i.tag === 'special' ? ' ✨' : ''}</span><span class="p">${i.price} 🪙</span></button>`).join('')}`).join('');
+    for (const b of $('panelbody').querySelectorAll('.item')) b.addEventListener('click', () => order(b.dataset.id));
+  } catch (e) { $('panelbody').innerHTML = `<div class="group">${esc(e.message)}</div>`; }
+}
+async function order(id) {
+  closePanel();
+  try {
+    const r = await api('order', { item: id });
+    if (r.you) { data.you = r.you; data.board = r.board; draw(); }
+    toast(r.text.split('\n')[0]);
+    for (const line of r.text.split('\n').slice(1)) setTimeout(() => toast(line), 2800);
+  } catch (e) { toast(e.message); }
+}
+$('orderbtn').addEventListener('click', openMenu);
+
 // ---------------------------------------------------------------- glowing seats
-// seats-xmas.png says which seat owns each pixel (red channel = seat number, 0 = none).
+// seats-xmas-2.png says which seat owns each pixel (red channel = seat number, 0 = none).
 const gl = $('glow').getContext('2d');
 let ids = null; let shapes = []; let hover = 0;
 const idImg = new Image();
-idImg.src = 'assets/seats-xmas.png';
+idImg.src = 'assets/seats-xmas-2.png';
 idImg.onload = () => {
   const c = document.createElement('canvas'); c.width = 480; c.height = 270;
   const g = c.getContext('2d'); g.drawImage(idImg, 0, 0);
@@ -137,8 +205,8 @@ idImg.onload = () => {
   ids = new Uint8Array(480 * 270);
   for (let i = 0; i < ids.length; i++) ids[i] = px[i * 4 + 3] > 0 ? px[i * 4] : 0;
   // per seat: its filled shape and a 1px outline around it
-  shapes = SCENE.seats.map((_, n) => {
-    const id = n + 1; const fill = new ImageData(480, 270); const edge = new ImageData(480, 270);
+  shapes = [...SCENE.seats.map((_, n) => n + 1), COUNTER].map((id) => {
+    const fill = new ImageData(480, 270); const edge = new ImageData(480, 270);
     for (let y = 1; y < 269; y++) for (let x = 1; x < 479; x++) {
       const i = y * 480 + x;
       if (ids[i] === id) { fill.data.set([255, 214, 140, 255], i * 4); continue; }
@@ -160,10 +228,12 @@ function seatAt(e) {
   return 0;
 }
 const takenBy = (st) => data.people.find((p) => p.seat === st.id);
+const COUNTER = 200; // the counter's pixels in seats-xmas-2.png
 
 $('stage').addEventListener('mousemove', (e) => {
   const id = seatAt(e); const st = SCENE.seats[id - 1];
   hover = id;
+  if (id === COUNTER) { $('stage').classList.add('point'); tip(e, 'Order at the counter ☕'); return; }
   if (!st) { $('tip').hidden = true; $('stage').classList.remove('point'); return; }
   const p = takenBy(st);
   $('stage').classList.toggle('point', !p || p.me);
@@ -197,6 +267,7 @@ window.addEventListener('pointerup', (e) => {
   const d = down; down = null;
   if (!d || d.moved || !$('stage').contains(e.target)) return;
   const id = seatFrom(e); const st = SCENE.seats[id - 1];
+  if (id === COUNTER) { picked = 0; hover = 0; return openMenu(); }
   if (!st) { if (picked) { picked = 0; hover = 0; draw(); } return; }
   const p = takenBy(st);
   if (e.pointerType === 'mouse') { if (!p) sit(st.id); else if (p.me) leave(); return; }
@@ -212,6 +283,11 @@ function drawGlow(s) {
   gl.clearRect(0, 0, 480, 270);
   if (!shapes.length) return;
   const pulse = 0.5 + 0.5 * Math.sin(s * 2.4);
+  if (hover === COUNTER) {
+    const sh = shapes[shapes.length - 1];
+    gl.globalAlpha = 0.28; gl.drawImage(sh.fill, 0, 0);
+    gl.shadowColor = '#ffc860'; gl.shadowBlur = 6; gl.globalAlpha = 1; gl.drawImage(sh.edge, 0, 0); gl.shadowBlur = 0;
+  }
   SCENE.seats.forEach((st, n) => {
     if (takenBy(st)) return;
     const on = hover === n + 1; const sh = shapes[n];
@@ -270,10 +346,29 @@ function dot(name, i) {
   g.fillStyle = '#fff'; g.font = 'bold 18px sans-serif'; g.textAlign = 'center'; g.fillText(name[0], 16, 23);
   return c.toDataURL();
 }
+const DEMO_ME = { credits: 85, order: null };
 const DEMO_PEOPLE = [['Mochi', 'T1l'], ['Yuki', 'T1r'], ['Bean', 'F2'], ['Latte', 'B2'], ['Kiri', 'T3f'], ['Pip', 'T4b'], ['Sora', 'F3']]
-  .map(([name, seat], i) => ({ id: String(i), name, seat, av: dot(name, i), me: false }));
+  .map(([name, seat], i) => ({ id: String(i), name, seat, av: dot(name, i), me: false, pet: [{ type: 'corgi' }, null, { type: 'gingercat' }, null, { type: 'bunny' }, { type: 'duckling' }, null][i] ?? undefined }));
 function demo(path, body) {
-  const out = (extra = {}) => ({ cafe: { name: "Airi's café", tagline: 'Merry Christmas ☕ (demo)' }, people: DEMO_PEOPLE, ...extra });
+  const out = (extra = {}) => ({
+    cafe: { name: "Airi's café", tagline: 'Merry Christmas ☕ (demo)' }, people: DEMO_PEOPLE,
+    board: { level: 4, served: 312, week: 23, goal: 40, waiting: 2, festival: { name: 'Christmas', emoji: '🎄', served: 37, goal: 100 } },
+    you: { credits: DEMO_ME.credits, order: DEMO_ME.order }, ...extra,
+  });
+  if (path === 'menu') {
+    return { items: [
+      { id: 'f_gingerbread', name: 'Gingerbread Latte', emoji: '🍪', price: 20, type: 'drink', tag: 'christmas' },
+      { id: 'f_cocoa', name: 'Marshmallow Cocoa', emoji: '☃️', price: 15, type: 'drink', tag: 'christmas' },
+      { id: 'MatchaLatte', name: 'Matcha Latte', emoji: '🍵', price: 15, type: 'drink', tag: null },
+      { id: 'ChaiTeaLatte', name: 'Chai Tea Latte', emoji: '🫖', price: 16, type: 'drink', tag: 'special' },
+      { id: 'Scones', name: 'Scones', emoji: '🥯', price: 5, type: 'sweet', tag: null },
+    ] };
+  }
+  if (path === 'order') {
+    if (DEMO_ME.order) throw new Error('You already have an order on the board. Let the barista finish that one first!');
+    DEMO_ME.credits -= 20; DEMO_ME.order = { name: 'Gingerbread Latte', status: 'waiting' };
+    return out({ ok: true, text: '🔔 Order #42 placed: 🍪 Gingerbread Latte (20 credits).\n🛂 New passport stamp: Airi\'s café (3 cafés) · +30 credits!' });
+  }
   if (path === 'sit') {
     if (DEMO_PEOPLE.some((p) => p.seat === body.seat && !p.me)) throw new Error('Someone is already sitting there.');
     const me = DEMO_PEOPLE.find((p) => p.me) ?? DEMO_PEOPLE[DEMO_PEOPLE.push({ id: 'me', name: 'You', av: dot('Y', 5), me: true }) - 1];

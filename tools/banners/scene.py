@@ -21,10 +21,10 @@ def tone(c, f):
 class Scene:
     """kind: 'banner' (menu board + shelf), 'board' (big chalkboard for the bot), 'tall' (taller /cafe card)."""
 
-    def __init__(self, sky='night', seed=7, kind='banner'):
+    def __init__(self, sky='night', seed=7, kind='banner', xmas=None):
         self.sky, self.kind = sky, kind
         self.season = {'night': 'winter', 'day': 'winter-day'}.get(sky, sky)
-        self.xmas = self.season.startswith('winter')
+        self.xmas = self.season.startswith('winter') if xmas is None else xmas
         self.night = self.season == 'winter'
         self.off = 60 if kind == 'tall' else 0
         self.H = 160 + self.off
@@ -108,7 +108,7 @@ class Scene:
         hill = {'winter': (196, 208, 230), 'winter-day': (240, 244, 250), 'spring': (140, 194, 112),
                 'summer': (100, 172, 84), 'autumn': (170, 130, 76)}[se]
         od.polygon([(0, 54), (30, 46), (64, 52), (100, 44), (w, 50), (w, h), (0, h)], fill=hill)
-        snowy = self.xmas
+        snowy = self.season.startswith('winter')
         # trees on the hill
         for tx in (12, 58, 120):
             if snowy:

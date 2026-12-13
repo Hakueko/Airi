@@ -250,5 +250,6 @@ module.exports = {
 
   async setup() {
     await house.loadAll();
+    require('../../lib/festival').loadDrinks();
   },
 };

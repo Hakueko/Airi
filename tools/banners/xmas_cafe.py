@@ -235,6 +235,7 @@ def wreath(cv, x, y, r=7):
 def chalkboard(cv, bx0, bx1, by0, by1):
     a, b = P(bx0, by1, BACK), P(bx1, by0, BACK)
     X0, Y0, X1, Y1 = int(a[0]), int(a[1]), int(b[0]), int(b[1])
+    cv.board = [X0, Y0, X1, Y1]
     cv.rect([X0 - 2, Y0 - 2, X1 + 2, Y1 + 2], (120, 80, 52)); cv.rect([X0, Y0, X1, Y1], (40, 50, 44))
     for _ in range(18): cv.px(rnd.randint(X0, X1), rnd.randint(Y0, Y1), (52, 63, 56))
     # a tiny chalk font, 3×5
@@ -634,7 +635,14 @@ def render(path, preview_avatars=False):
         if i % 3 == 1:
             c = rnd.choice([(255, 220, 120), (255, 130, 120), (140, 200, 255), (170, 255, 180)])
             cv.px(int(pts[i][0]), int(pts[i][1]) + 1, c, glow=c); cv.lights.append((pts[i][0], pts[i][1] + 1, 8, c, 0.3))
-    counter(cv)
+    # an id map: which seat owns each pixel you can actually see (nearer things drawn later cover it)
+    ids = np.zeros((H, W), dtype=np.uint8)
+    def run(f, sid):
+        before = np.asarray(cv.al).copy(); f(); after = np.asarray(cv.al)
+        ids[np.any(before != after, axis=2)] = sid
+    run(lambda: counter(cv), 200)  # the counter: click it to order
+    yy_, xx_ = np.mgrid[0:H, 0:W]
+    ids[(ids == 200) & ((yy_ < 128) | (xx_ > 418))] = 0  # only the counter itself, not the shelves and plant behind it
     items = []
     items.append((3.4, lambda: xmas_tree(cv, -3.75, 3.4, 2.55), 0))
     for n, st in enumerate(seats()):
@@ -643,11 +651,6 @@ def render(path, preview_avatars=False):
         elif st['area'] == 'the fireside': items.append((st['z'], lambda st=st: armchair(cv, st['x'], st['z'], st['face']), sid))
         else: items.append((st['z'] + (0.05 if st['face'] == 0 else 0), lambda st=st: chair(cv, st['x'], st['z'], st['face']), sid))
     for (tx, tz) in TABLES: items.append((tz - 0.01, lambda tx=tx, tz=tz: table(cv, tx, tz), 0))
-    # an id map: which seat owns each pixel you can actually see (nearer things drawn later cover it)
-    ids = np.zeros((H, W), dtype=np.uint8)
-    def run(f, sid):
-        before = np.asarray(cv.al).copy(); f(); after = np.asarray(cv.al)
-        ids[np.any(before != after, axis=2)] = sid
     for _, f, sid in sorted(items, key=lambda t: -t[0]): run(f, sid)
     def rest():
         for (tx, tz) in TABLES: pendant(cv, tx, tz, y=2.45 if tz > 5 else 2.7)
@@ -656,7 +659,7 @@ def render(path, preview_avatars=False):
         big_plant(cv, 2.35, 1.9, 1)
     run(rest, 0)
     m = np.zeros((H, W, 4), dtype=np.uint8); m[..., 0] = ids; m[..., 3] = np.where(ids > 0, 255, 0)
-    Image.fromarray(m, 'RGBA').save(os.path.join(ROOT, 'activity', 'assets', 'seats-xmas.png'))
+    Image.fromarray(m, 'RGBA').save(os.path.join(ROOT, 'activity', 'assets', 'seats-xmas-2.png'))
     img = shade_pass(cv)
     img.save(path.replace('.png', '_small.png'))
     export(cv, win)
@@ -676,7 +679,7 @@ def export(cv, win):
     tw = [[round(l[0], 1), round(l[1], 1), '#%02x%02x%02x' % tuple(l[3])] for l in cv.lights if l[2] <= 9]
     fire = [[round(l[0], 1), round(l[1], 1)] for l in cv.lights if l[2] >= 100][:1]
     candles = [[round(l[0], 1), round(l[1], 1)] for l in cv.lights if 15 <= l[2] <= 26 and l[3][1] < 200]
-    scene = {'size': [W, H], 'seats': out_seats, 'window': win, 'fire': fire, 'candles': candles, 'twinkles': tw}
+    scene = {'size': [W, H], 'board': cv.board, 'seats': out_seats, 'window': win, 'fire': fire, 'candles': candles, 'twinkles': tw}
     json.dump({'seats': [{'id': s_['id'], 'area': s_['area']} for s_ in out_seats]}, open(OUT_BOT, 'w'), indent=1)
     open(OUT_JS, 'w').write('// Made by tools/banners/xmas_cafe.py: seat spots, window, fire, candles and fairy lights\nexport const SCENE = ' + json.dumps(scene) + ';\n')
 

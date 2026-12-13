@@ -19,6 +19,7 @@ module.exports = {
     const gid = interaction.guildId;
     const special = dailySpecial(gid);
     const house = require('../../lib/housedrinks').listFor(gid);
+    const fest = require('../../lib/festival').current();
     const se = SEASON[season()];
     const row = (it) => `${it.emoji} ${it.name} · \`${priceFor(it, gid)}\`${it.id === special ? ' ✨' : se.menu.includes(it.id) ? ` ${se.emoji}` : ''}`;
     const usual = (await query(
@@ -38,6 +39,7 @@ module.exports = {
         .addFields(
           { name: '☕ Drinks', value: ITEMS.filter((i) => i.type === 'drink').map(row).join('\n'), inline: true },
           { name: '🍰 Sweets', value: ITEMS.filter((i) => i.type === 'sweet').map(row).join('\n'), inline: true },
+          ...(fest?.items.length ? [{ name: `${fest.emoji} ${fest.name} festival · until ${fest.end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`, value: fest.items.map(row).join('\n') }] : []),
           ...(house.length ? [{ name: `🎨 House drinks · only at ${cafe.name}`, value: house.map(row).join('\n') }] : []),
         )
         .setImage(`attachment://${special}.png`)
