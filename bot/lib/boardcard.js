@@ -77,7 +77,7 @@ async function boardCard(bg, write, name) {
     g.textBaseline = 'middle';
     // text is measured in cells on the grid, but written later at full size (queued so it lands on top)
     const writes = [];
-    const write = (s, x, y, size, color) => writes.push({ s, x, y, size, color });
+    const say = (s, x, y, size, color) => writes.push({ s, x, y, size, color });
     const b = {
       LEFT, C,
       // returns the x where the text ends
@@ -85,7 +85,7 @@ async function boardCard(bg, write, name) {
         let px = size;
         g.font = `${px}px Chalk`;
         while (maxw && g.measureText(s).width > maxw && px > 6) { px -= 0.5; g.font = `${px}px Chalk`; }
-        write(s, x, y, px, color);
+        say(s, x, y, px, color);
         return x + g.measureText(s).width;
       },
       // centered on x
@@ -93,7 +93,7 @@ async function boardCard(bg, write, name) {
         let px = size;
         g.font = `${px}px Chalk`;
         while (maxw && g.measureText(s).width > maxw && px > 6) { px -= 0.5; g.font = `${px}px Chalk`; }
-        write(s, x - g.measureText(s).width / 2, y, px, color);
+        say(s, x - g.measureText(s).width / 2, y, px, color);
       },
       // a picture from bot/assets, drawn on the grid as it is (it's already pixel art at cell size)
       async image(rel, x, y) {
@@ -120,7 +120,7 @@ async function boardCard(bg, write, name) {
       // ends at x
       right(x, y, s, size, color) {
         g.font = `${size}px Chalk`;
-        write(s, x - g.measureText(s).width, y, size, color);
+        say(s, x - g.measureText(s).width, y, size, color);
       },
       icon(x, y, name, color) {
         g.fillStyle = color;

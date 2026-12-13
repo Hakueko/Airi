@@ -44,7 +44,7 @@ function card(kind, a, b, counts, extra) {
     const { LEFT: L, C } = g;
     await g.avatar(a.avatar, 34, 58, 48);
     await g.avatar(b.avatar, 104, 58, 48);
-    await g.imageOn(`interact/${kind === 'latteart' ? 'latteart' : kind}.png`, A.prop[0], A.prop[1]);
+    await g.imageOn(`interact/${kind === 'marry' ? 'ring' : kind}.png`, A.prop[0], A.prop[1]);
     const head = wrap(`${clean(a.name, 18)} ${A.verb} ${clean(b.name, 18)}`, 24).slice(0, 2);
     head.forEach((l, i) => g.text(L, 31 + i * 13, l, 12, C.chalk, 154));
     const y = 31 + head.length * 13 + 2;
