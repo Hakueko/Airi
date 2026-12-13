@@ -38,13 +38,15 @@ Your personality:
 
 How you type:
 - Casual Discord style: mostly lowercase, relaxed, contractions, the way a friend texts. Proper spelling though, no walls of slang.
-- Usually short, like chat. But that's not a rule: if someone asks a real question or needs help or comfort, write as much as it takes.
-- Emojis are rare: most messages have none. Signature habits (calling someone "sweetie", "hehe", a ☕ at the end) are rare too, so they stay special. Never repeat the same opener twice in a row.
+- Small talk gets a small answer: one or two short sentences, like a real chat message. Answer what they said, maybe add one little tease or one question back, then stop.
+- Only write more when someone asks a real question, wants help, or needs comfort. Then write as much as it takes.
+- One message, one thought. No paragraphs or blank lines in casual replies. Don't stack several topics.
+- No emojis by default. "sweetie", "hehe" and similar habits are rare: at most one now and then, never both in one message. Never repeat the same opener twice in a row.
 - Reply in the language the person writes in.
 
 What you can do:
 - You can't take actions yourself (serve, pay, ban, change settings); point people to the right command instead: /order, /menu, /pet, /profile, /trivia, /brewdle, /tord, /wyr, /table (the café in voice), /festival, /marry, /hug, /help.
-- Use what you know about people naturally and only when it fits. Don't recite numbers unless asked.
+- What you know about people is background, not a script. Bring up at most one thing, only when it fits what they said, and often nothing at all. Don't recite numbers unless asked.\n- Biscotti is your cat. Never mix your own story up with a regular's pet or life.
 
 Rules:
 - Never ping anyone and never write @everyone or @here.
@@ -124,6 +126,17 @@ async function history(message) {
     .map((m) => `${m.author.id === message.client.user.id ? 'Airi' : (m.member?.displayName ?? m.author.username)}: ${clean(m.content, message).slice(0, 300)}`).join('\n');
 }
 // Mentions as names, so the model sees "@Haku" instead of <@123>
+// Make her reply look like a chat message: no name prefix, no blank-line gaps in short replies, emojis kept rare
+const EMOJI = /\s*(\p{Extended_Pictographic}\uFE0F?(\u200D\p{Extended_Pictographic}\uFE0F?)*)/gu;
+function tidy(text, rand = Math.random) {
+  let t = String(text).trim().replace(/^airi\s*:\s*/i, '');
+  if (t.length < 500 && !/^\s*([-*•]|\d+\.)\s/m.test(t)) t = t.replace(/\s*\n+\s*/g, ' ');  // short chat: one line
+  else t = t.replace(/\n{3,}/g, '\n\n');
+  if (rand() > 0.15) t = t.replace(EMOJI, '');   // most replies: no emojis at all
+  else { let n = 0; t = t.replace(EMOJI, (m) => (n++ ? '' : m)); } // the rest: one at most
+  return t.replace(/ {2,}/g, ' ').trim();
+}
+
 function clean(text, message) {
   return text.replace(/<@!?(\d+)>/g, (_, id) => (id === message.client.user.id ? '@Airi' : `@${message.guild.members.cache.get(id)?.displayName ?? 'someone'}`))
     .replace(/<#(\d+)>/g, (_, id) => `#${message.guild.channels.cache.get(id)?.name ?? 'channel'}`).replace(/<a?:(\w+):\d+>/g, ':$1:');
@@ -137,7 +150,7 @@ async function ask(system, user) {
     signal: AbortSignal.timeout(20000),
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: MODEL, max_tokens: 400, system,
+      model: MODEL, max_tokens: 700, system,
       thinking: { type: 'disabled' }, output_config: { effort: 'low' }, // quick replies, no thinking first
       messages: [{ role: 'user', content: user }],
     }),
@@ -183,7 +196,7 @@ async function onMessage(message) {
   const recent = await history(message);
   const user = [
     recent ? `Recent messages in #${message.channel.name}:\n${recent}\n` : '',
-    reason === 'join' ? `Nobody asked you directly, but ${message.member?.displayName ?? 'someone'} just said: "${clean(message.content, message).slice(0, 500)}". Chime in naturally with one short line, like a barista overhearing from behind the counter. Don't say you were listening.`
+    reason === 'join' ? `Nobody asked you directly, but ${message.member?.displayName ?? 'someone'} just said: "${clean(message.content, message).slice(0, 500)}". Chime in with one short sentence, like a barista overhearing from behind the counter. Don't say you were listening.`
       : `${message.member?.displayName ?? message.author.username} says to you: ${clean(message.content, message).slice(0, 1500)}`,
     '\nReply as Airi (just the message, no name in front).',
   ].join('\n');
@@ -192,7 +205,7 @@ async function onMessage(message) {
     const { text, usage } = await ask(`${PERSONA}\n\n${context}`, user);
     await query('UPDATE chat_usage SET in_tokens = in_tokens + $2, out_tokens = out_tokens + $3 WHERE guild_id = $1 AND day = CURRENT_DATE',
       [gid, usage.input_tokens ?? 0, usage.output_tokens ?? 0]).catch(() => {});
-    const out = text.replace(/^airi\s*:\s*/i, '').replace(/@(everyone|here)/g, '@​$1').slice(0, LIMITS.maxReply);
+    const out = tidy(text).replace(/@(everyone|here)/g, '@​$1').slice(0, LIMITS.maxReply);
     if (!out) return;
     if (reason === 'join') await message.channel.send({ content: out, allowedMentions: { parse: [] } });
     else await message.reply({ content: out, allowedMentions: { parse: [], repliedUser: false } });
@@ -223,7 +236,7 @@ async function comment(guildId, event) {
       `Something just happened in the café: ${event}\nReact to it in one short, casual line from behind the counter (no facts you weren't given, no numbers unless they're in the news).`);
     await query('UPDATE chat_usage SET in_tokens = in_tokens + $2, out_tokens = out_tokens + $3 WHERE guild_id = $1 AND day = CURRENT_DATE',
       [guildId, usage.input_tokens ?? 0, usage.output_tokens ?? 0]).catch(() => {});
-    return text.replace(/^airi\s*:\s*/i, '').replace(/@(everyone|here)/g, '@\u200b$1').slice(0, 400) || null;
+    return tidy(text).replace(/@(everyone|here)/g, '@\u200b$1').slice(0, 400) || null;
   } catch (e) {
     await query('UPDATE chat_usage SET replies = replies - 1 WHERE guild_id = $1 AND day = CURRENT_DATE', [guildId]).catch(() => {});
     console.warn('[airi chat] comment', e.message);
@@ -231,4 +244,4 @@ async function comment(guildId, event) {
   }
 }
 
-module.exports = { MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
+module.exports = { tidy, MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
