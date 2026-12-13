@@ -1,6 +1,8 @@
 // Airi's café, as a Discord Activity: the Christmas café, where you click a free seat to sit down.
 // Outside Discord (no frame_id in the address) it runs a demo with sample guests, for previews.
-import { DiscordSDK } from '@discord/embedded-app-sdk';
+import * as SDK from '@discord/embedded-app-sdk';
+const { DiscordSDK } = SDK;
+const UNLOCKED = SDK.Common?.OrientationLockStateTypeObject?.UNLOCKED ?? 1;
 import { SCENE } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,11 +28,36 @@ function toast(text) {
   clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 2600);
 }
 
-// Biggest zoom (in half steps) that fits, so the pixels stay crisp
-function fit() {
-  const z = Math.max(1, Math.floor(Math.min(window.innerWidth / SCENE.size[0], window.innerHeight / SCENE.size[1]) * 2) / 2);
-  $('stage').style.transform = `scale(${z})`;
+// ---------------------------------------------------------------- layout: desktop, phone landscape, phone portrait
+// Landscape: the whole café fits (half steps when big, so the pixels stay crisp).
+// Portrait: the café is shown taller than the screen is wide, and you swipe sideways to look around.
+const [SW, SH] = SCENE.size;
+let zoom = 1; let panX = 0; let panning = false;
+function fit(centreOn) {
+  const vw = window.innerWidth; const vh = window.innerHeight;
+  const portrait = vh > vw * 1.1;
+  if (portrait) zoom = Math.max(vw / SW, Math.min(vh * 0.7 / SH, 4));
+  else {
+    const z = Math.min(vw / SW, vh / SH);
+    zoom = z >= 2 ? Math.floor(z * 2) / 2 : z;
+  }
+  const w = SW * zoom; const h = SH * zoom;
+  panning = w > vw + 1;
+  if (!panning) panX = (vw - w) / 2;
+  else if (centreOn != null) panX = vw / 2 - centreOn * zoom;
+  clampPan();
+  const top = portrait ? Math.max(0, (vh - h) / 2 - vh * 0.03) : (vh - h) / 2;
+  $('stage').style.top = `${top}px`;
+  document.body.classList.toggle('portrait', portrait);
+  $('hint').hidden = !panning || hintSeen;
 }
+function clampPan() {
+  const w = SW * zoom;
+  if (panning) panX = Math.min(0, Math.max(window.innerWidth - w, panX));
+  $('stage').style.transform = `translate(${panX}px, 0) scale(${zoom})`;
+}
+let hintSeen = false;
+const mySeat = () => SCENE.seats.find((s) => s.id === data.people.find((p) => p.me)?.seat);
 
 function tip(e, text) {
   const t = $('tip'); t.textContent = text; t.hidden = false;
@@ -58,13 +85,12 @@ function draw() {
     if (!p) continue; // free seats glow on the canvas instead
     const r = Math.min(8, Math.max(5.5, st.r * 0.5)); // avatar radius: a bit of depth, never huge
     const el = document.createElement('div');
-    el.className = `seat taken${p.me ? ' me' : ''}`;
+    el.className = `seat taken${p.me ? ' me' : ''}`; el.dataset.seat = st.id;
     Object.assign(el.style, { left: `${st.x - r}px`, top: `${st.y - r * 0.6}px`, width: `${r * 2}px`, height: `${r * 2}px` });
     el.append(avatar(p));
     if (p.me) { const y = document.createElement('div'); y.className = 'you'; y.textContent = 'you'; el.append(y); }
     if (!seen.has(`${p.id}:${st.id}`)) el.classList.add('pop');
     el.addEventListener('mousemove', (e) => { e.stopPropagation(); hover = 0; $('stage').classList.toggle('point', p.me); tip(e, p.me ? `You · ${AREA(st.area)} · click to get up` : `${p.name} · ${AREA(st.area)}`); });
-    el.addEventListener('click', (e) => { e.stopPropagation(); if (p.me) leave(); });
     el.addEventListener('mouseleave', () => { $('tip').hidden = true; });
     layer.append(el);
   }
@@ -74,8 +100,9 @@ function draw() {
   const mates = mine ? data.people.filter((p) => !p.me && SCENE.seats.find((s) => s.id === p.seat)?.area === area) : [];
   $('me').textContent = mine
     ? `You're at ${AREA(area)}${mates.length ? ` with ${mates.map((p) => p.name).join(', ')} · +10% XP ✨` : ' · invite someone for +10% XP'}`
-    : 'Click a glowing chair to sit down ☕';
+    : touch ? 'Tap a glowing chair to sit down ☕' : 'Click a glowing chair to sit down ☕';
   $('leave').hidden = !mine;
+  if (picked) showPick();
   $('count').textContent = `${data.people.length} of ${SCENE.seats.length} seats taken`;
 }
 
@@ -88,7 +115,7 @@ async function refresh() {
 }
 
 async function sit(seat) {
-  $('tip').hidden = true;
+  $('tip').hidden = true; picked = 0; hover = 0; $('sithere').hidden = true;
   try { data = await api('sit', { seat }); draw(); toast(`You sat down at ${AREA(data.area)} ☕`); } catch (e) { toast(e.message); refresh(); }
 }
 
@@ -143,11 +170,43 @@ $('stage').addEventListener('mousemove', (e) => {
   tip(e, p ? (p.me ? `You · ${AREA(st.area)} · click to get up` : `${p.name} · ${AREA(st.area)}`) : `Free seat · ${AREA(st.area)} · click to sit`);
 });
 $('stage').addEventListener('mouseleave', () => { hover = 0; $('tip').hidden = true; });
-$('stage').addEventListener('click', (e) => {
-  const st = SCENE.seats[seatAt(e) - 1]; if (!st) return;
-  const p = takenBy(st);
-  if (!p) sit(st.id); else if (p.me) leave();
+let touch = matchMedia('(pointer: coarse)').matches; let picked = 0; let down = null;
+function seatFrom(e) {
+  const el = e.target.closest?.('.seat');
+  if (el) return SCENE.seats.findIndex((s) => s.id === el.dataset.seat) + 1;
+  return seatAt(e);
+}
+function showPick() {
+  const st = SCENE.seats[picked - 1];
+  if (!st || takenBy(st)) { picked = 0; hover = 0; $('sithere').hidden = true; return; }
+  hover = picked;
+  $('me').textContent = `Free seat · ${AREA(st.area)}`;
+  $('sithere').hidden = false;
+}
+$('stage').addEventListener('pointerdown', (e) => {
+  touch = e.pointerType !== 'mouse';
+  down = { x: e.clientX, y: e.clientY, pan: panX, moved: false };
 });
+window.addEventListener('pointermove', (e) => {
+  if (!down) return;
+  const dx = e.clientX - down.x;
+  if (Math.abs(dx) > 8 || Math.abs(e.clientY - down.y) > 8) down.moved = true;
+  if (panning && down.moved) { panX = down.pan + dx; clampPan(); if (!hintSeen) { hintSeen = true; $('hint').hidden = true; } }
+});
+window.addEventListener('pointerup', (e) => {
+  const d = down; down = null;
+  if (!d || d.moved || !$('stage').contains(e.target)) return;
+  const id = seatFrom(e); const st = SCENE.seats[id - 1];
+  if (!st) { if (picked) { picked = 0; hover = 0; draw(); } return; }
+  const p = takenBy(st);
+  if (e.pointerType === 'mouse') { if (!p) sit(st.id); else if (p.me) leave(); return; }
+  // touch: first tap picks the seat, the second tap (or "Sit here") sits
+  if (p) { toast(p.me ? 'That\'s you ☕ Tap "Get up" to leave' : `${p.name} is sitting at ${AREA(st.area)}`); return; }
+  if (picked === id) return sit(st.id);
+  picked = id; showPick();
+});
+window.addEventListener('pointercancel', () => { down = null; });
+$('sithere').addEventListener('click', () => { const st = SCENE.seats[picked - 1]; if (st) sit(st.id); });
 
 function drawGlow(s) {
   gl.clearRect(0, 0, 480, 270);
@@ -226,14 +285,17 @@ function demo(path, body) {
 }
 
 $('leave').addEventListener('click', leave);
-window.addEventListener('resize', fit);
+window.addEventListener('resize', () => fit(mySeat()?.x));
+screen.orientation?.addEventListener?.('change', () => setTimeout(() => fit(mySeat()?.x), 200));
 
 (async () => {
-  fit();
+  fit(SW / 2);
   requestAnimationFrame(tick);
   if (DEMO) {
     if (new URLSearchParams(location.search).has('sit')) demo('sit', { seat: new URLSearchParams(location.search).get('sit') });
-    return refresh();
+    await refresh();
+    if (mySeat()) fit(mySeat().x);
+    return;
   }
   try {
     const { clientId } = await api('config');
@@ -244,7 +306,12 @@ window.addEventListener('resize', fit);
     const { code } = await sdk.commands.authorize({ client_id: clientId, response_type: 'code', state: '', prompt: 'none', scope: ['identify', 'guilds'] });
     ({ access_token: token } = await api('token', { code }));
     await sdk.commands.authenticate({ access_token: token });
+    // phones: let people turn the screen either way
+    sdk.commands.setOrientationLockState?.({
+      lock_state: UNLOCKED, picture_in_picture_lock_state: UNLOCKED, grid_lock_state: UNLOCKED,
+    }).catch(() => {});
     await refresh();
+    if (mySeat()) fit(mySeat().x);
     setInterval(refresh, 4000);
   } catch (e) {
     console.error(e);
