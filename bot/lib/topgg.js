@@ -82,4 +82,27 @@ async function claim(client, guildId, userId) {
   return out;
 }
 
-module.exports = { REWARD, KEEP_DAYS, SUPPORTER, webhook, claim };
+// Server count on the top.gg page (needs TOPGG_TOKEN from Integrations & API → Token). Every 30 minutes,
+// and a minute after joining or leaving a server.
+let lastPosted = null; let warned = false; let soon = null;
+async function postStats(client) {
+  const token = process.env.TOPGG_TOKEN;
+  if (!token || !client?.isReady?.()) return;
+  const n = client.guilds.cache.size;
+  if (n === lastPosted) return;
+  try {
+    const r = await fetch(`https://top.gg/api/bots/${client.user.id}/stats`, {
+      method: 'POST', signal: AbortSignal.timeout(10000),
+      headers: { Authorization: token, 'content-type': 'application/json' }, body: JSON.stringify({ server_count: n }),
+    });
+    if (!r.ok) throw new Error(`top.gg answered ${r.status}`);
+    lastPosted = n; warned = false; console.log(`[topgg] server count posted: ${n}`);
+  } catch (e) { if (!warned) console.warn('[topgg] posting the server count failed:', e.message); warned = true; }
+}
+function watchStats(client) {
+  const later = () => { clearTimeout(soon); soon = setTimeout(() => postStats(client), 60e3); };
+  client.once('ready', () => { postStats(client); setInterval(() => postStats(client), 30 * 60e3).unref(); });
+  client.on('guildCreate', later); client.on('guildDelete', later);
+}
+
+module.exports = { REWARD, KEEP_DAYS, SUPPORTER, webhook, claim, postStats, watchStats };

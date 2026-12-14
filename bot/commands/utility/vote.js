@@ -21,4 +21,6 @@ module.exports = {
       .setURL(`https://top.gg/bot/${interaction.client.user.id}/vote`));
     return interaction.editReply({ content: lines.join('\n'), components: [row] });
   },
+
+  setup(client) { topgg.watchStats(client); }, // keeps the server count on top.gg up to date
 };
