@@ -6,6 +6,7 @@ const RANKS = [
   { min: 25, name: 'Barista', emoji: '☕', bonus: 0.05 },
   { min: 100, name: 'Senior barista', emoji: '🎖️', bonus: 0.1 },
   { min: 250, name: 'Head barista', emoji: '👑', bonus: 0.15 },
+  { min: 600, name: 'Master roaster', emoji: '🔥', bonus: 0.2 },
 ];
 const SHIFT = { maxHours: 4, brewBonus: 2 };
 
