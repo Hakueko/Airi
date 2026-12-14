@@ -77,7 +77,7 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 
 ## Showroom (test & support server)
 - The bot owner types `airi build showroom` in a fresh server (Airi needs Administrator): roles (Airi Team, Barista, level roles 5/10/15/30, Testing Airi, News ping), 5 categories with channels and read-only permissions, Airi's café set up there (open, chatty, settings channels) and the welcome, rules and news posts. Safe to run again. Then Server Settings → Server Template. Code: `bot/commands/dev/showroom.js`.
-- Owner lines (any server, bot owner only, no slash command): `airi give xp @user 500`, `airi give credits @user 500`, `airi take credits @user 200`, `airi cafe max` or `airi cafe level 12` (20 = every unlock). Code: `bot/commands/dev/owner.js`.
+- Owner lines (any server, bot owner only, no slash command): `airi give xp @user 500`, `airi give credits @user 500`, `airi take credits @user 200`, `airi cafe max` or `airi cafe level 12` (20 = every unlock), `airi usage` / `airi usage 7` / `airi usage 30` (Airi chat tokens and cost across all servers that used her). Code: `bot/commands/dev/owner.js`.
 
 ## Keeping an eye on things
 - Error reports: set `ERROR_CHANNEL_ID` in Render (the showroom's #airi-errors). Command/button errors, unhandled errors and connection errors are posted there; the same error once per 15 min with a repeat count. `bot/lib/report.js`.

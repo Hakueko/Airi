@@ -3,20 +3,58 @@
 //   airi give credits @user 500     → credits
 //   airi take credits @user 200     → removes credits (never below 0)
 //   airi cafe max / airi cafe level 12 → sets this server's café level (20 = every unlock)
+//   airi usage / airi usage 7 / airi usage 30 → Airi chat tokens and cost across all servers (today, or the last N days)
 const { query } = require('../../db');
 
 const LINE = /^airi,?\s+(give|take)\s+(xp|credits?)\s+<@!?(\d+)>\s+(\d{1,7})\s*$/i;
 const CAFE = /^airi,?\s+caf[eé]\s+(?:level\s+)?(max|\d{1,2})\s*$/i;
-const isOwnerLine = (t) => LINE.test(t) || CAFE.test(t);
+const USAGE = /^airi,?\s+usage(?:\s+(\d{1,3}))?\s*$/i;
+const isOwnerLine = (t) => LINE.test(t) || CAFE.test(t) || USAGE.test(t);
+// Claude Haiku 5.5 prices, dollars per million tokens
+const PRICE = { in: 0.10, out: 0.50 };
+const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
+const usd = (inT, outT) => (inT * PRICE.in + outT * PRICE.out) / 1e6;
+const money = (d) => (d < 0.01 ? `$${d.toFixed(4)}` : `$${d.toFixed(2)}`);
+
+async function usageReport(client, days) {
+  const where = days ? `day > CURRENT_DATE - $1::int` : 'day = CURRENT_DATE';
+  const rows = (await query(`SELECT guild_id, SUM(replies)::int AS replies, SUM(in_tokens)::bigint AS i, SUM(out_tokens)::bigint AS o
+    FROM chat_usage WHERE ${where} GROUP BY guild_id HAVING SUM(replies) > 0 OR SUM(in_tokens) > 0 ORDER BY SUM(in_tokens) + 5 * SUM(out_tokens) DESC`, days ? [days] : [])).rows
+    .map((r) => ({ ...r, i: Number(r.i), o: Number(r.o) }));
+  const title = days ? `last ${days} day${days === 1 ? '' : 's'}` : 'today (UTC)';
+  if (!rows.length) return `📊 **Airi chat usage** · ${title}\nNo server has talked to her yet.`;
+  const tot = rows.reduce((a, r) => ({ replies: a.replies + r.replies, i: a.i + r.i, o: a.o + r.o }), { replies: 0, i: 0, o: 0 });
+  const lines = [
+    `📊 **Airi chat usage** · ${title}`,
+    `**${tot.replies}** replies in **${rows.length}** server${rows.length === 1 ? '' : 's'} · ${k(tot.i)} in / ${k(tot.o)} out tokens · ≈ **${money(usd(tot.i, tot.o))}**`,
+    days ? `-# About ${money(usd(tot.i, tot.o) / days)} a day on average` : '',
+    '',
+  ].filter((x, i) => x || i === 3);
+  const top = rows.slice(0, 15);
+  top.forEach((r, i) => {
+    const name = client.guilds.cache.get(r.guild_id)?.name ?? `a server Airi left (${r.guild_id})`;
+    lines.push(`\`${String(i + 1).padStart(2)}.\` **${name.slice(0, 40)}** · ${r.replies} replies · ${k(r.i)} / ${k(r.o)} tokens · ${money(usd(r.i, r.o))}`);
+  });
+  if (rows.length > top.length) {
+    const rest = rows.slice(top.length).reduce((a, r) => ({ replies: a.replies + r.replies, i: a.i + r.i, o: a.o + r.o }), { replies: 0, i: 0, o: 0 });
+    lines.push(`-# …and ${rows.length - top.length} more servers: ${rest.replies} replies · ${money(usd(rest.i, rest.o))}`);
+  }
+  lines.push(`-# Prices: $${PRICE.in.toFixed(2)} in / $${PRICE.out.toFixed(2)} out per million tokens (Claude Haiku 5.5). Days are UTC. Café news comments count too.`);
+  return lines.join('\n').slice(0, 1990);
+}
 
 module.exports = {
-  LINE, CAFE, isOwnerLine,
+  LINE, CAFE, USAGE, isOwnerLine, usageReport,
   setup(client) {
     client.on('messageCreate', async (message) => {
-      const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t);
-      if (!message.guild || message.author.bot || (!m && !c)) return;
+      const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
+      if (u) {
+        const days = u[1] ? Math.max(1, Math.min(365, Number(u[1]))) : 0;
+        return message.reply({ content: await usageReport(client, days).catch((e) => `⚠️ ${e.message}`), allowedMentions: { parse: [] } }).catch(() => {});
+      }
       if (c) {
         const lv = c[1].toLowerCase() === 'max' ? 20 : Math.max(1, Math.min(99, Number(c[1])));
         await query('INSERT INTO cafes (guild_id) VALUES ($1) ON CONFLICT DO NOTHING', [message.guild.id]);
