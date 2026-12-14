@@ -161,7 +161,7 @@ async function availability(gid, items) {
     if (rec.batch) {
       const n = c[it.id] ?? 0;
       const canBake = Object.entries(rec.batch).every(([k, q]) => (s[k] ?? 0) >= q);
-      out[it.id] = { ok: n > 0 || (mode === 'auto' && canBake) || mode === 'auto', counter: n, low: n > 0 && n <= 2, missing: n > 0 ? [] : Object.keys(rec.batch).filter((k) => (s[k] ?? 0) < rec.batch[k]), sweet: true, dots: dotsFor(rec.batch, s) };
+      out[it.id] = { ok: n > 0 || (mode === 'auto' && canBake) || mode === 'auto', counter: n, low: n > 0 && n <= 2, missing: n > 0 ? [] : Object.keys(rec.batch).filter((k) => (s[k] ?? 0) < rec.batch[k]), sweet: true, auto: mode === 'auto', dots: dotsFor(rec.batch, s) };
     } else {
       const missing = Object.keys(rec.uses).filter((k) => (s[k] ?? 0) < rec.uses[k]);
       out[it.id] = { ok: missing.length === 0 || mode === 'auto', low: Object.keys(rec.uses).some((k) => (s[k] ?? 0) <= LOW), missing, dots: dotsFor(rec.uses, s) };
