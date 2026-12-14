@@ -133,6 +133,7 @@ async function addHearts(gid, uid, npc, n, { served = false, talked = false } = 
     RETURNING hearts, (hearts - LEAST($4::int, hearts)) AS before`, [gid, uid, npc, n, served ? 1 : 0, talked]);
   const after = r.rows[0].hearts; const before = r.rows[0].before;
   const unlocked = STORY_AT.filter((h) => before < h && after >= h);
+  if (before < MAX_HEARTS && after >= MAX_HEARTS) require('./badges').award(gid, uid, 'bestfriend').catch(() => {});
   return { hearts: after, unlocked };
 }
 
@@ -160,7 +161,8 @@ async function visit(client, gid, { force = false, npcKey = null } = {}) {
   const day = new Date().toISOString().slice(0, 10);
   if (!force) {
     if (Date.now() - (lastHuman.get(gid) ?? 0) > RULES.activeHours * 3600e3) return null;
-    if (Date.now() - (lastVisit.get(gid) ?? 0) < RULES.gapMin * 60e3) return null;
+    const singer = await require('./petlife').hasJob(gid, 'singer').catch(() => false); // a pet sings by the window: more visits
+    if (Date.now() - (lastVisit.get(gid) ?? 0) < RULES.gapMin * 60e3 * (singer ? 0.7 : 1)) return null;
     if ((visitsToday.get(`${gid}:${day}`) ?? 0) >= RULES.perDay) return null;
   }
   const open = await query("SELECT 1 FROM orders WHERE guild_id = $1 AND npc IS NOT NULL AND status IN ('waiting', 'brewing') LIMIT 1", [gid]);
@@ -196,6 +198,7 @@ async function tick(client) {
   const cafes = await activeCafes().catch(() => []);
   for (const c of cafes) {
     if (!client.guilds.cache.has(c.guild_id)) continue;
+    if (Date.now() - (lastHuman.get(c.guild_id) ?? 0) < RULES.activeHours * 3600e3) await require('./living').maybe(client, c.guild_id).catch((e) => console.warn('[living]', e.message));
     if (Math.random() > RULES.chance) continue;
     await visit(client, c.guild_id).catch((e) => console.warn('[regulars] visit', c.guild_id, e.message));
   }

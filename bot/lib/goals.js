@@ -47,6 +47,7 @@ async function bump(gid, uid, key, n = 1) {
   const credits = REWARD.credits + (all ? REWARD.bonus : 0);
   await query(`INSERT INTO wallets (guild_id, user_id, credits, xp) VALUES ($1, $2, $3, $4)
     ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + $4`, [gid, uid, credits, REWARD.xp]);
+  if (all) require('./badges').award(gid, uid, 'goals').catch(() => {});
   return { done: key, all, credits };
 }
 

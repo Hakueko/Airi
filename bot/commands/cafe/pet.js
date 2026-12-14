@@ -13,41 +13,27 @@ const shop = require('../../lib/petshop');
 
 const NAME_OK = /^[\p{L}\p{N} '._-]{1,20}$/u;
 
-// The pet's card: a picture with the stats on the chalkboard, plus the live bits (next meal) as text
+// The pet's card: a picture with the stats on the chalkboard, plus the live bits as two small lines (v1.1 style)
 async function petView(p, owner) {
   const t = PETS[p.type];
+  const life = require('../../lib/petlife');
   const h = happinessNow(p);
   const m = mood(h);
   const need = p.level * CARE.xpPerLevel;
   const next = p.fed_at ? new Date(p.fed_at).getTime() + CARE.feedCooldownMin * 60e3 : 0;
   const ownerName = owner.displayName ?? owner.username;
-  const meal = next > Date.now() ? `Next meal ${stamp(next)}` : '**Hungry now!** Use **/pet feed**';
-  const footer = `${plural(p.meals, 'meal')} · ${p.mischief} bits of mischief · adopted`;
+  const st = life.stage(p.level);
+  const trip = life.onTrip(p) ? `🧭 exploring, back ${stamp(p.trip_until)}` : next > Date.now() ? `next meal ${stamp(next)}` : '**hungry now!** use /pet feed';
   const pic = await petCardImage({
     type: p.type, wearing: p.wearing, name: p.name, owner: ownerName, species: t.name, level: p.level,
     happiness: h, mood: m.label, xp: p.xp, need, fav: ITEM[t.fav].name, tricks: (p.tricks ?? []).map((k) => shop.TRICKS[k]?.name).filter(Boolean),
   });
-  const e = card(colors.pet).setTimestamp(new Date(p.adopted_at));
-  if (pic) {
-    return {
-      embeds: [e.setDescription(`${t.emoji} ${m.emoji} ${meal}`).setImage('attachment://pet.png').setFooter({ text: footer })],
-      files: [pic],
-    };
-  }
-  return {
-    embeds: [e.setAuthor({ name: `${ownerName}'s pet`, iconURL: owner.displayAvatarURL?.() })
-      .setTitle(`${p.name} · ${t.name}`)
-      .setDescription([
-        `${t.emoji} **Level ${p.level}** · ${m.emoji} ${m.label}`,
-        '',
-        `${emoji.arrow} **Happiness** ${bar(h, 100)} \`${h}%\``,
-        `${emoji.arrow} **XP** ${bar(p.xp, need)} \`${p.xp}/${need}\``,
-        `${emoji.arrow} **Favourite** · ${ITEM[t.fav].emoji} ${ITEM[t.fav].name}`,
-        `${emoji.arrow} ${meal}`,
-      ].join('\n'))
-      .setFooter({ text: footer })],
-    files: [],
-  };
+  const lines = [
+    `${t.emoji} **${p.name}** · ${st.emoji} ${st.name.toLowerCase()} ${t.name.toLowerCase()} · ${m.emoji} ${m.label.toLowerCase()}`,
+    `-# ${trip}${p.job ? ` · ${life.JOBS[p.job].emoji} café ${life.JOBS[p.job].name.toLowerCase()}` : ''} · ${plural(p.meals, 'meal')} · ${p.trips ?? 0} expedition${p.trips === 1 ? '' : 's'}${(p.souvenirs ?? []).length ? ` · ${p.souvenirs.length} souvenir${p.souvenirs.length === 1 ? '' : 's'}` : ''}`,
+  ];
+  if (!pic) lines.push(`-# level ${p.level} · happiness ${h}% · XP ${p.xp}/${need} · loves ${ITEM[t.fav].name}`);
+  return { content: lines.join('\n'), embeds: [], files: pic ? [pic] : [], allowedMentions: { parse: [] } };
 }
 
 // The shop: one menu with everything, owned things marked
@@ -98,7 +84,15 @@ module.exports = {
     .addSubcommand((s) => s.setName('shop').setDescription('Buy snacks, toys and cute things to wear for your pet'))
     .addSubcommand((s) => s.setName('play').setDescription('Play with your pet (needs a toy from the shop)'))
     .addSubcommand((s) => s.setName('train').setDescription('Teach your pet a trick, one lesson an hour'))
-    .addSubcommand((s) => s.setName('wear').setDescription('Choose what your pet wears')),
+    .addSubcommand((s) => s.setName('wear').setDescription('Choose what your pet wears'))
+    .addSubcommand((s) => s.setName('explore').setDescription('Send your pet on an expedition: they come back with finds and a story')
+      .addIntegerOption((o) => o.setName('hours').setDescription('How long').setRequired(true).addChoices({ name: '2 hours · 1 find', value: 2 }, { name: '4 hours · 2 finds', value: 4 }, { name: '8 hours · 3 finds', value: 8 })))
+    .addSubcommand((s) => s.setName('job').setDescription('Give your pet a job in the café')
+      .addStringOption((o) => o.setName('job').setDescription('Which job').setRequired(true).addChoices(
+        { name: '👋 Greeter · +2 on regulars\' tips for you', value: 'greeter' }, { name: '🐭 Pantry guard · one batch keeps a day longer each morning', value: 'mouser' },
+        { name: '🎶 Singer · regulars visit more often', value: 'singer' }, { name: '🛋️ No job', value: 'none' })))
+    .addSubcommand((s) => s.setName('playdate').setDescription('A playdate with someone else\'s pet')
+      .addUserOption((o) => o.setName('with').setDescription('Whose pet').setRequired(true))),
 
   async execute(interaction) {
     const cafe = await getCafe(interaction.guildId);
@@ -148,6 +142,25 @@ module.exports = {
       return interaction.reply({ ...(await shopView(gid, uid, p)), flags: MessageFlags.Ephemeral });
     }
 
+    if (sub === 'explore') {
+      const r = await require('../../lib/petlife').startTrip(gid, uid, interaction.options.getInteger('hours'));
+      return interaction.reply({ content: r.text, flags: MessageFlags.Ephemeral });
+    }
+    if (sub === 'job') {
+      const r = await require('../../lib/petlife').setJob(gid, uid, interaction.options.getString('job'));
+      return interaction.reply({ content: r.text, flags: MessageFlags.Ephemeral });
+    }
+    if (sub === 'playdate') {
+      const other = interaction.options.getUser('with');
+      if (other.id === uid) return interaction.reply({ content: '🐾 Your pet loves you, but a playdate needs a friend!', flags: MessageFlags.Ephemeral });
+      const r = await require('../../lib/petlife').playdate(gid, uid, other.id);
+      if (r.public) return interaction.reply({ content: r.public, allowedMentions: { users: [other.id] } });
+      return interaction.reply({ content: r.text, flags: MessageFlags.Ephemeral });
+    }
+    if (['play', 'train', 'feed'].includes(sub)) {
+      const p0 = await getPet(gid, uid);
+      if (require('../../lib/petlife').onTrip(p0)) return interaction.reply({ content: `🧭 **${p0.name}** is out exploring, back <t:${Math.floor(new Date(p0.trip_until) / 1000)}:R>.`, flags: MessageFlags.Ephemeral });
+    }
     if (sub === 'play') {
       const r = await shop.play(gid, uid);
       if (r.public) await interaction.channel?.send({ content: r.public, allowedMentions: { parse: [] } }).catch(() => {});
@@ -308,5 +321,9 @@ module.exports = {
         return interaction.editReply({ content: '', ...(await petView(r.rows[0], interaction.member)), components: [] });
       }
     },
+  },
+
+  setup() {
+    require('../../lib/scheduler').on('pet.trip', (client, payload) => require('../../lib/petlife').endTrip(client, payload));
   },
 };

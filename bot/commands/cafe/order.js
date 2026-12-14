@@ -146,9 +146,10 @@ async function serve(client, orderId, quality, baristaId = null) {
     const worth = o.free ? it.price : o.price; // free drinks: Airi pays the barista as usual
     before = (await barista.brews(o.guild_id, baristaId)) - 1; // this order already counts as served
     shift = await barista.openShift(o.guild_id, baristaId);
+    const candle = (await require('../../lib/living').surpriseNow(o.guild_id)) === 'powercut' ? 5 : 0; // brewing by candlelight
     const rank = barista.rankFor(before);
     wage = Math.round((Math.round(worth * SPLIT.barista) + (quality === 'perfect' ? SPLIT.perfectBonus : 0)) * (o.rush ? RUSH.wageX : 1) * (1 + rank.bonus))
-      + (shift ? barista.SHIFT.brewBonus : 0);
+      + (shift ? barista.SHIFT.brewBonus : 0) + candle;
     if (shift) await query('UPDATE shifts SET served = served + 1, earned = earned + $2 WHERE id = $1', [shift.id, wage]);
     await query(
       `INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)
@@ -297,6 +298,10 @@ async function serveRegular(client, o, quality, baristaId, cafeNow) {
     const skills = await require('../../lib/skills').of(o.guild_id, baristaId);
     wage = Math.round((Math.round(o.price * SPLIT.barista) + (quality === 'perfect' ? SPLIT.perfectBonus : 0)) * (o.rush ? RUSH.wageX : 1) * (1 + rank.bonus));
     tip = npcs.tipFor(o, quality, skills);
+    if (await require('../../lib/petlife').hasJob(o.guild_id, 'greeter', baristaId)) tip += 2; // your pet greeted them at the door
+    const surprise = await require('../../lib/living').surpriseNow(o.guild_id);
+    if (surprise === 'busker') tip *= 2;      // a busker outside: everyone's in a good mood
+    if (surprise === 'powercut') wage += 5;   // brewing by candlelight
     await query('UPDATE orders SET tip = $2 WHERE id = $1', [o.id, tip]);
     o.tip = tip;
     await query(`INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)

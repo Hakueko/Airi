@@ -386,6 +386,10 @@ async function morningFor(client, cafe) {
   const gid = cafe.guild_id;
   const { ITEMS, SEASON, season } = require('./cafe');
   const menu = [...ITEMS, ...require('./housedrinks').listFor(gid), ...(require('./festival').current()?.items ?? []), ...require('./lab').itemsFor(gid)];
+  let guarded = null; // a pet on pantry-guard duty saves the batch that's about to go off
+  if (await require('./petlife').hasJob(gid, 'mouser').catch(() => false)) {
+    guarded = (await query("UPDATE pantry SET expires_at = expires_at + interval '1 day' WHERE id = (SELECT id FROM pantry WHERE guild_id = $1 AND qty > 0 AND expires_at > now() ORDER BY expires_at LIMIT 1) RETURNING ing", [gid])).rows[0]?.ing ?? null;
+  }
   const gone = await expire(gid);
   const b = await budget(gid);
   const bought = b.mode === 'auto' ? await restock(gid, menu) : [];
@@ -404,6 +408,7 @@ async function morningFor(client, cafe) {
     low.length ? `-# 📉 Running low: ${low.slice(0, 8).map(name).join(' · ')}` : '',
     gone.length ? `-# 🗑️ Went off overnight: ${gone.slice(0, 6).map((x) => `${name(x.what)} ×${x.qty}`).join(' · ')}` : '',
     bought.length ? `-# 🧺 Airi restocked: ${[...new Set(bought)].slice(0, 8).map(name).join(' · ')}` : '',
+    guarded ? `-# 🐭 The pantry guard kept the ${ING[guarded].name.toLowerCase()} fresh one more day` : '',
     sp ? `-# ✨ Today's special is **${ITEM[sp.item].name}**, to use up the ${ING[sp.because]?.name.toLowerCase()}` : '',
   ].filter(Boolean);
   if (lines.length > 1 || b.mode === 'managed') await ch.send({ content: lines.join('\n'), allowedMentions: { parse: [] } }).catch(() => {});
