@@ -82,3 +82,6 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 ## Keeping an eye on things
 - Error reports: set `ERROR_CHANNEL_ID` in Render (the showroom's #airi-errors). Command/button errors, unhandled errors and connection errors are posted there; the same error once per 15 min with a repeat count. `bot/lib/report.js`.
 - Update tip: the first time an admin of a server without a café uses a command, Airi adds one private note pointing to /start (once per server, settings key `updateTip`). `bot/lib/updatetip.js`.
+
+## Votes
+- top.gg webhook: `POST /topgg` on the Render URL, Authorization = `TOPGG_WEBHOOK_AUTH`. Each vote waits 7 days; `/vote` claims it in that server: 30 credits + 20 XP per vote (double on weekends), Supporter badge at 10 votes, thank-you DM. `bot/lib/topgg.js`, table `votes` (migration 030).

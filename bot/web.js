@@ -178,6 +178,7 @@ function start(port = process.env.PORT) {
     const url = new URL(req.url, 'http://local');
     try {
       if (url.pathname === '/health') return send(res, 200, 'ok', 'text/plain');
+      if (url.pathname === '/topgg' && req.method === 'POST') return await require('./lib/topgg').webhook(req, res, { readJson, send, client });
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       const rel = FILES[url.pathname] ?? (url.pathname.startsWith('/assets/') ? url.pathname.slice(1) : null);
       if (!rel || rel.includes('..')) return send(res, 404, 'not found', 'text/plain');
