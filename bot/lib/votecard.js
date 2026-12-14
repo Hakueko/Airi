@@ -50,4 +50,4 @@ function voteCard(o) {
   }, 'vote.png');
 }
 
-module.exports = { voteCard };
+module.exports = { voteCard, mug };

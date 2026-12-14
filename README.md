@@ -91,3 +91,9 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 - Counting: `/events counting #channel`; wrong number or counting twice in a row resets, every 100 gives 25 credits, best is saved. Needs MESSAGE_CONTENT_INTENT.
 - Weekly tournament: every game win = 1 point (`games.played`), ends Sunday 19:00 UTC (`tourney.end` job), top 3 get 150/90/50 credits and the winner the 🏆 Weekly champion badge, posted in café news. `/tournament` shows the standings card.
 - `/events` (admins): counting channel, drops on/off, tournament on/off, status. Code: `bot/lib/events.js`.
+
+## More games
+- `/hangman` ("Last sip"): café words in 4 groups, a mug that empties with every wrong letter (6 sips), letter menus A–M / N–Z, guess-the-word button. Picture card on the vote background (`votecard.mug`).
+- `/memory`: 4×4 face-down café treats, flip two at a time; fewer moves = bigger reward (≤12 moves ×1.6).
+- `/paranoia @player`: Airi whispers a question (only the target can read it), they answer with a name, a coin flip reveals the question or not, then they pick who goes next.
+- All three count for the weekly tournament (`games.played`).
