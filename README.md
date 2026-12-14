@@ -100,3 +100,7 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 
 ## Family
 - `/family adopt @user` (they accept; your partner is a parent too; one family per kid; up to 6 kids; no adopting your partner or anyone above you in the tree), `/family view [@user]` (family photo card: framed photo on the sill, parents / you + partner / kids on the chalkboard, siblings), `/family leave @user` (let a kid go or leave your parents). Stored as bonds kind `child` (a = parent, b = kid). `bot/lib/family.js`.
+
+## Activity extras
+- Quick emotes: 👋 ☕ 💕 😂 😴 buttons in the bar when seated (`POST /api/emote`, one per 2 s); a bubble shows above the seat for everyone for ~7 s (kept in memory).
+- Drinks on the table: the newest unexpired item on each person's tray shows next to their seat (`state()` → `p.drink`).

@@ -90,6 +90,10 @@ const plain = (t) => t.replace(/\*\*/g, '').replace(/<[@#&]?!?\d+>/g, '').replac
 const variant = (id) => Number(BigInt(id) % 6n);
 
 const missing = new Map(); // ids that aren't in the server (test guests, people who left): don't ask Discord every poll
+// Quick emotes shown above a seat for a few seconds (kept in memory: they're only for right now)
+const EMOTES = ['👋', '☕', '💕', '😂', '😴'];
+const emotes = new Map(); // guild:user -> { e, at }
+
 async function state(guild, me) {
   const rows = await seats.taken(guild.id);
   const people = [];
@@ -106,6 +110,12 @@ async function state(guild, me) {
   if (people.length) {
     const pets = await query('SELECT user_id, type, name FROM pets WHERE guild_id = $1 AND user_id = ANY($2)', [guild.id, people.map((p) => p.id)]);
     for (const pt of pets.rows) { const p = people.find((x) => x.id === pt.user_id); if (p) p.pet = { type: pt.type, name: pt.name }; }
+    // the drink each person has on their tray stands on the table in front of them
+    const { ITEM } = require('./lib/cafe');
+    const drinks = await query(`SELECT DISTINCT ON (user_id) user_id, item FROM tray WHERE guild_id = $1 AND user_id = ANY($2) AND expires_at > now()
+      ORDER BY user_id, created_at DESC`, [guild.id, people.map((p) => p.id)]).catch(() => ({ rows: [] }));
+    for (const d of drinks.rows) { const p = people.find((x) => x.id === d.user_id); if (p) p.drink = ITEM[d.item]?.emoji ?? '☕'; }
+    for (const p of people) { const e = emotes.get(`${guild.id}:${p.id}`); if (e && Date.now() - e.at < 7000) p.emote = e.e; }
   }
   return { people, mySeat: people.find((p) => p.me)?.seat ?? null, areas: seats.AREAS.map((a) => a.name) };
 }
@@ -164,6 +174,14 @@ async function api(req, res, url) {
     if (!r.ok) return send(res, 409, { error: r.why });
     require('./commands/cafe/table').joined(client, ok.guild.id, user.id, r).catch(() => {});
     return send(res, 200, { ok: true, area: r.area.name, ...(await state(ok.guild, user.id)) });
+  }
+  if (url.pathname === '/api/emote' && req.method === 'POST') {
+    if (!EMOTES.includes(body.e)) return send(res, 400, { error: 'unknown emote' });
+    const k = `${ok.guild.id}:${user.id}`; const last = emotes.get(k);
+    if (last && Date.now() - last.at < 2000) return send(res, 429, { error: 'Slow down a little ☕' });
+    emotes.set(k, { e: body.e, at: Date.now() });
+    if (emotes.size > 5000) for (const [key, v] of emotes) if (Date.now() - v.at > 60e3) emotes.delete(key);
+    return send(res, 200, { ok: true, ...(await state(ok.guild, user.id)) });
   }
   if (url.pathname === '/api/leave' && req.method === 'POST') {
     await seats.leave(ok.guild.id, user.id);

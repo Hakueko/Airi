@@ -9,6 +9,7 @@ const $ = (id) => document.getElementById(id);
 const DEMO = !new URLSearchParams(location.search).has('frame_id');
 const AREA = (a) => (a.startsWith('table') ? `Table ${a.slice(6)}` : a === 'the counter' ? 'the counter' : 'the fireside');
 let sdk; let token; let guild; let data = { people: [] }; let seen = new Set();
+let myEmote = null; // { e, at }: shown right away, before the server confirms it
 
 const api = async (path, body) => {
   if (DEMO) return demo(path, body);
@@ -78,7 +79,7 @@ function avatar(p) {
 function draw() {
   const layer = $('layer');
   layer.textContent = '';
-  const petEls = [];
+  const petEls = []; const drinkEls = [];
   const bySeat = Object.fromEntries(data.people.map((p) => [p.seat, p]));
   // far seats first, so nearer avatars sit on top
   for (const st of [...SCENE.seats].sort((a, b) => b.z - a.z)) {
@@ -94,6 +95,13 @@ function draw() {
     if (m.url && m.seen >= 0.4) Object.assign(av.style, { maskImage: `url(${m.url})`, webkitMaskImage: `url(${m.url})`, maskSize: '100% 100%', webkitMaskSize: '100% 100%' });
     el.append(av);
     if (p.me) { const y = document.createElement('div'); y.className = 'you'; y.textContent = 'you'; el.append(y); }
+    const emote = p.me && myEmote && Date.now() - myEmote.at < 6000 ? myEmote.e : p.emote;
+    if (emote) { const b = document.createElement('div'); b.className = 'bubble'; b.textContent = emote; el.append(b); }
+    if (p.drink) {
+      const d = document.createElement('div'); d.className = 'drink'; d.textContent = p.drink;
+      Object.assign(d.style, { left: `${st.x + r * 0.9}px`, top: `${st.y + r * 0.7}px` });
+      drinkEls.push(d);
+    }
     if (!seen.has(`${p.id}:${st.id}`)) el.classList.add('pop');
     if (p.pet) petEls.push(petAt(p, st));
     el.addEventListener('mousemove', (e) => { e.stopPropagation(); hover = 0; $('stage').classList.toggle('point', p.me); tip(e, p.me ? `You · ${AREA(st.area)} · click to get up` : `${p.name} · ${AREA(st.area)}`); });
@@ -101,6 +109,7 @@ function draw() {
     layer.append(el);
   }
   for (const img of petEls) layer.prepend(img); // pets on the floor, under the avatars
+  for (const d of drinkEls) layer.append(d);
   seen = new Set(data.people.map((p) => `${p.id}:${p.seat}`));
   drawBoard();
   const mine = data.people.find((p) => p.me);
@@ -110,6 +119,7 @@ function draw() {
     ? `You're at ${AREA(area)}${mates.length ? ` with ${mates.map((p) => p.name).join(', ')} · +10% XP ✨` : ' · invite someone for +10% XP'}`
     : touch ? 'Tap a glowing chair to sit down ☕' : 'Click a glowing chair to sit down ☕';
   $('leave').hidden = !mine;
+  $('emotes').hidden = !mine;
   if (picked) showPick();
   $('count').textContent = `${data.people.length} of ${SCENE.seats.length} seats taken`;
   const you = data.you;
@@ -402,7 +412,7 @@ function dot(name, i) {
 }
 const DEMO_ME = { credits: 85, order: null };
 const DEMO_PEOPLE = [['Mochi', 'T1l'], ['Yuki', 'T1r'], ['Bean', 'F2'], ['Latte', 'B2'], ['Kiri', 'T3f'], ['Pip', 'T4b'], ['Sora', 'F3']]
-  .map(([name, seat], i) => ({ id: String(i), name, seat, av: dot(name, i), me: false, pet: [{ type: 'corgi' }, null, { type: 'gingercat' }, null, { type: 'bunny' }, { type: 'duckling' }, null][i] ?? undefined }));
+  .map(([name, seat], i) => ({ id: String(i), name, seat, av: dot(name, i), me: false, pet: [{ type: 'corgi' }, null, { type: 'gingercat' }, null, { type: 'bunny' }, { type: 'duckling' }, null][i] ?? undefined, drink: ['☕', null, '🍵', '🧁', null, '🫖', null][i] ?? undefined, emote: i === 1 ? '👋' : undefined }));
 function demo(path, body) {
   const out = (extra = {}) => ({
     cafe: { name: "Airi's café", tagline: 'Merry Christmas ☕ (demo)' }, people: DEMO_PEOPLE,
@@ -430,10 +440,18 @@ function demo(path, body) {
     return out({ area: SCENE.seats.find((s) => s.id === body.seat).area });
   }
   if (path === 'leave') { const i = DEMO_PEOPLE.findIndex((p) => p.me); if (i >= 0) DEMO_PEOPLE.splice(i, 1); }
+  if (path === 'emote') { const me = DEMO_PEOPLE.find((p) => p.me); if (me) { me.emote = body.e; setTimeout(() => { delete me.emote; }, 6000); } }
   return out();
 }
 
 $('leave').addEventListener('click', leave);
+for (const b of document.querySelectorAll('#emotes button')) {
+  b.addEventListener('click', async () => {
+    myEmote = { e: b.dataset.e, at: Date.now() }; draw();
+    setTimeout(draw, 6100); // let the bubble go away
+    try { data = await api('emote', { e: b.dataset.e }); draw(); } catch (e) { toast(e.message); }
+  });
+}
 window.addEventListener('resize', () => fit(mySeat()?.x));
 screen.orientation?.addEventListener?.('change', () => setTimeout(() => fit(mySeat()?.x), 200));
 

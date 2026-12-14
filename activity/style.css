@@ -78,3 +78,14 @@ body.portrait #me { flex: 1; }
 .item .p { color: #ffd27a; white-space: nowrap; }
 .stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #5a4030; font-size: 15px; }
 .stat:last-child { border: 0; }
+
+/* quick emotes and drinks on the table */
+#emotes { display: flex; gap: 4px; }
+#emotes button { padding: 4px 7px; font-size: 16px; line-height: 1; }
+.bubble { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -2px); font-size: 8px; line-height: 10px; padding: 0 2px; background: #fff8ee; border: 1px solid #2b1a12; border-radius: 3px; pointer-events: none; animation: bubble 0.3s ease-out; z-index: 3; }
+.seat.me .bubble { transform: translate(-50%, -9px); }
+@keyframes bubble { from { transform: translate(-50%, 4px) scale(0.4); opacity: 0; } }
+.drink { position: absolute; font-size: 6px; line-height: 6px; pointer-events: none; filter: drop-shadow(0 1px 0 rgba(0,0,0,0.5)); }
+body.portrait #emotes button { padding: 3px 5px; font-size: 14px; }
+body.portrait #bar { flex-wrap: wrap; }
+body.portrait #emotes { order: -1; width: 100%; justify-content: center; }
