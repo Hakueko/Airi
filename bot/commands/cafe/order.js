@@ -58,6 +58,7 @@ async function startRush(guildId, channel, party) {
   const intro = party ? '🎉 **Café party!** The staff opened the till and the whole café is buzzing.' : '🔥 **Rush hour!** The café is suddenly packed.';
   await channel.send({ content: `${intro} For the next ${minutes} minutes baristas earn **double** on every order! Ends ${stamp(r.rows[0].rush_until)}` }).catch(() => {});
   await scheduler.schedule('rush.end', r.rows[0].rush_until, { guildId, channelId: channel.id });
+  await require('../../lib/events').planDrop(guildId, channel.id, r.rows[0].rush_until).catch(() => {}); // a bean drop somewhere in the rush
   return true;
 }
 

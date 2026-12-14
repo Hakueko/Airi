@@ -3,6 +3,7 @@ const { query } = require('../db');
 
 const BADGES = {
   first_order: { emoji: '☕', name: 'First order', about: 'Ordered for the first time' },
+  champion: { emoji: '🏆', name: 'Weekly champion', about: 'Won a weekly game tournament' },
   supporter: { emoji: '💌', name: 'Supporter', about: 'Voted for Airi 10 times' },
   first_brew: { emoji: '🫖', name: 'Apron on', about: 'Brewed a first order as a barista' },
   perfect_10: { emoji: '⭐', name: 'Steady hands', about: '10 perfect brews' },

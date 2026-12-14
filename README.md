@@ -85,3 +85,9 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 
 ## Votes
 - top.gg webhook: `POST /topgg` on the Render URL, Authorization = `TOPGG_WEBHOOK_AUTH`. Each vote waits 7 days; `/vote` claims it in that server: 30 credits + 20 XP per vote (double on weekends), Supporter badge at 10 votes, thank-you DM. `bot/lib/topgg.js`, table `votes` (migration 030).
+
+## Server events
+- Rush drops: when a rush hour or café party starts, a bean drop is scheduled at a random moment in it (`drop.fall`); first three to press Grab get 15/10/5 credits (open 90 s).
+- Counting: `/events counting #channel`; wrong number or counting twice in a row resets, every 100 gives 25 credits, best is saved. Needs MESSAGE_CONTENT_INTENT.
+- Weekly tournament: every game win = 1 point (`games.played`), ends Sunday 19:00 UTC (`tourney.end` job), top 3 get 150/90/50 credits and the winner the 🏆 Weekly champion badge, posted in café news. `/tournament` shows the standings card.
+- `/events` (admins): counting channel, drops on/off, tournament on/off, status. Code: `bot/lib/events.js`.
