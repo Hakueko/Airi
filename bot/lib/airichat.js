@@ -136,6 +136,21 @@ async function history(message) {
   return [...msgs.values()].reverse().filter((m) => m.content?.trim())
     .map((m) => `${m.author.id === message.client.user.id ? 'Airi' : (m.member?.displayName ?? m.author.username)}: ${clean(m.content, message).slice(0, 300)}`).join('\n');
 }
+// What Airi last said to this person, if they're answering her: the message they replied to,
+// or her last message in the channel (within 10 minutes) when it was a reply to them.
+const OFFER = /\b(order|put (one|it) in|get you|make (you|one)|want (me to|one)|grab you|usual|coming (right )?up|which one|or (are|stick)|keeping)\b/i;
+async function lastFromAiri(message) {
+  const me = message.client.user.id;
+  if (message.reference?.messageId) {
+    const ref = await message.channel.messages.fetch(message.reference.messageId).catch(() => null);
+    return ref?.author.id === me ? ref : null;
+  }
+  const msgs = await message.channel.messages.fetch({ limit: 6, before: message.id }).catch(() => null);
+  const mine = [...(msgs?.values() ?? [])].find((m) => m.author.id === me);
+  if (!mine || Date.now() - mine.createdTimestamp > 10 * 60e3) return null;
+  const to = mine.reference?.messageId && msgs.get(mine.reference.messageId);
+  return !mine.reference || to?.author.id === message.author.id ? mine : null;
+}
 // Mentions as names, so the model sees "@Haku" instead of <@123>
 // Make her reply look like a chat message: no name prefix, no blank-line gaps in short replies, emojis kept rare
 const EMOJI = /\s*(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*(\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*)*)/gu;
@@ -191,7 +206,7 @@ async function ask(system, user, maxTokens = 700, tools = null, run = null) {
   const messages = [{ role: 'user', content: user }];
   const usage = { input_tokens: 0, output_tokens: 0 }; const done = [];
   for (let round = 0; ; round++) {
-    const j = await call({ max_tokens: maxTokens, system, messages, ...(tools && round < 3 ? { tools, tool_choice: round === 0 ? { type: 'any' } : { type: 'auto' } } : {}) });
+    const j = await call({ max_tokens: maxTokens, system, messages, ...(tools ? { output_config: { effort: 'medium' } } : {}), ...(tools && round < 3 ? { tools, tool_choice: round === 0 ? { type: 'any' } : { type: 'auto' } } : {}) }); // orders: think a bit more
     usage.input_tokens += j.usage?.input_tokens ?? 0; usage.output_tokens += j.usage?.output_tokens ?? 0;
     const text = (j.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
     const uses = (j.content ?? []).filter((b) => b.type === 'tool_use');
@@ -330,14 +345,20 @@ async function onMessage(message) {
   ].filter(Boolean).join('\n');
   const recent = await history(message);
   const said = clean(message.content, message);
-  const canAct = reason === 'mention' && ACTION.test(said);
-  const small = reason === 'join' || (!canAct && said.length < 120 && !REAL_ASK.test(said));
+  const before = reason === 'mention' ? await lastFromAiri(message) : null;
+  const offered = !!before && OFFER.test(before.content ?? '');          // she just offered or asked about an order
+  const canAct = reason === 'mention' && (ACTION.test(said) || offered);
+  const followUp = !!before;                                             // answering something she said
+  const small = reason === 'join' || (!canAct && !followUp && said.length < 120 && !REAL_ASK.test(said));
   const user = [
     recent ? `Recent messages in #${message.channel.name}:\n${recent}\n` : '',
     reason === 'join' ? `Nobody asked you directly, but ${message.member?.displayName ?? 'someone'} just said: "${clean(message.content, message).slice(0, 500)}". Chime in with one short sentence, like a barista overhearing from behind the counter. Don't say you were listening.`
-      : `${message.member?.displayName ?? message.author.username} says to you: ${clean(message.content, message).slice(0, 1500)}`,
+      : `${before ? `You just said to them: "${clean(before.content ?? '', message).slice(0, 400)}"\n` : ''}${message.member?.displayName ?? message.author.username} says to you: ${clean(message.content, message).slice(0, 1500)}`,
+    before ? '\nThey are answering what you just said. Take their answer as given ("yes", "sure", "whatever you like" mean yes; "you pick" means you choose). Never ask the same question again: act on it.' : '',
+    offered ? 'If their answer means yes to an order, call place_order now (when they let you choose, pick a drink yourself, e.g. your favourite). Only talk about the order after placing it.' : '',
     small
       ? '\nThis is small talk. Reply as Airi in one or two short sentences (under 200 characters). Answer only what they just said: don\'t bring up their games, orders, pet or what others said earlier unless they did. No emojis.'
+      : followUp ? '\nReply as Airi in one or two short sentences. No emojis.'
       : '\nReply as Airi to what they asked: as long as it needs, no longer. Answer only this message; the earlier chat is just context.',
     'Write ONLY your message to them inside <reply></reply>. No notes, plans or thinking outside it.',
   ].join('\n');
