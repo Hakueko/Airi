@@ -9,7 +9,7 @@ const { getCafe } = require('./lib/cafe');
 const seats = require('./lib/seats');
 
 const ROOT = path.join(__dirname, '..', 'activity');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json' };
 const FILES = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/app.js': 'dist/app.js' };
 
 const tokens = new Map(); // access token -> { user, until }
