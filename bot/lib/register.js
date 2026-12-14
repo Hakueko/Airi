@@ -31,7 +31,7 @@ async function registerCommands(client, commands) {
   return results;
 }
 
-// What Airi needs in a server: view, send (also in threads), embeds, files, history, reactions, external emojis, manage roles (level rewards)
-const INVITE_PERMISSIONS = String(1024 + 2048 + 16384 + 32768 + 65536 + 64 + 262144 + 268435456 + 274877906944);
+// What Airi needs in a server: view, send (also in threads), embeds, files, history, reactions, external emojis, manage roles (level rewards), manage channels (/start "Set up for me")
+const INVITE_PERMISSIONS = String(16 + 1024 + 2048 + 16384 + 32768 + 65536 + 64 + 262144 + 268435456 + 274877906944);
 
 module.exports = { registerCommands, INVITE_PERMISSIONS };

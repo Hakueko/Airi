@@ -26,7 +26,7 @@ async function panel(guild, cafe, note = '') {
     .setAuthor({ name: guild.name, iconURL: guild.iconURL() ?? undefined })
     .setTitle('☕ Your Coffee Shop')
     .setDescription([
-      cafe.is_open ? '🟢 **Open and brewing**' : ready ? '🔴 **Closed** · press **Open the café** when you\'re ready' : '🛠️ **Getting ready** · fill in the details and pick a channel',
+      cafe.is_open ? '🟢 **Open and brewing**' : ready ? '🔴 **Closed** · press **Open the café** when you\'re ready' : '🛠️ **Getting ready** · press **Set up for me**, or fill in the details and pick a channel yourself',
       '',
       `${emoji.arrow} **Name:** ${cafe.name ? `**${cafe.name}**` : '*not set*'}`,
       `${emoji.arrow} **Tagline:** ${cafe.tagline ? `*${cafe.tagline}*` : '*not set*'}`,
@@ -47,7 +47,9 @@ async function panel(guild, cafe, note = '') {
     new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId('start:role')
       .setPlaceholder('Barista role (optional)…').setMinValues(0).setMaxValues(1)),
     new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('start:details').setLabel('Café details').setEmoji('✏️').setStyle(ButtonStyle.Primary),
+      ...(!cafe.channel_id || !cafe.log_channel_id || !cafe.barista_role
+        ? [new ButtonBuilder().setCustomId('start:auto').setLabel('Set up for me').setEmoji('✨').setStyle(ButtonStyle.Primary)] : []),
+      new ButtonBuilder().setCustomId('start:details').setLabel('Café details').setEmoji('✏️').setStyle(cafe.name ? ButtonStyle.Secondary : ButtonStyle.Primary),
       new ButtonBuilder().setCustomId('start:mischief').setLabel(cafe.mischief === false ? 'Turn mischief on' : 'Turn mischief off').setEmoji('🐾').setStyle(ButtonStyle.Secondary),
       cafe.is_open
         ? new ButtonBuilder().setCustomId('start:close').setLabel('Close the café').setEmoji('🔴').setStyle(ButtonStyle.Danger)
@@ -56,10 +58,65 @@ async function panel(guild, cafe, note = '') {
   ];
   if (pic) {
     // Just the picture: the hint line (if any) as small text above it
-    const hint = note || (cafe.is_open ? '' : ready ? '-# Press **Open the café** when you\'re ready 🎉' : '-# Give the café a name with **Café details** and pick a channel to get started');
-    return { content: hint ? (hint.startsWith('-#') ? hint : `-# ${hint}`) : '', embeds: [], files: [pic], attachments: [], components: rows, allowedMentions: { parse: [] } };
+    const hint = note || (cafe.is_open ? '' : ready ? '-# Press **Open the café** when you\'re ready 🎉' : '-# Press **Set up for me** and I\'ll make the channels and Barista role, or pick them below yourself');
+    return { content: hint ? (hint.startsWith('-#') || hint.includes('\n') ? hint : `-# ${hint}`) : '', embeds: [], files: [pic], attachments: [], components: rows, allowedMentions: { parse: [] } };
   }
   return { content: '', embeds: [embed], files: [], attachments: [], components: rows, allowedMentions: { parse: [] } };
+}
+
+// "Set up for me": makes whatever is missing (café channel, café news channel, Barista role) and saves it.
+// Needs Manage Channels + Manage Roles; without them it says which ones are missing and changes nothing.
+const NEEDED = [[P.ManageChannels, 'Manage Channels'], [P.ManageRoles, 'Manage Roles']];
+async function autoSetup(g, cafe) {
+  const me = g.members.me ?? await g.members.fetchMe();
+  const missing = NEEDED.filter(([flag]) => !me.permissions.has(flag)).map(([, name]) => `**${name}**`);
+  if (missing.length) {
+    return { cafe, note: `⚠️ To set things up myself I need ${missing.join(' and ')}. Turn ${missing.length > 1 ? 'them' : 'it'} on for my role in **Server Settings → Roles → Airi** and press **Set up for me** again, or pick the channels and role below by hand.` };
+  }
+  const have = async (id) => id && (await g.channels.fetch(id).catch(() => null));
+  const made = []; const failed = []; const patch = {};
+  const mine = [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.AddReactions];
+  let role = cafe.barista_role && g.roles.cache.get(cafe.barista_role);
+  if (!role) {
+    role = g.roles.cache.find((r) => /^baristas?$/i.test(r.name) && !r.managed) ?? null;
+    if (!role) {
+      role = await g.roles.create({ name: 'Barista', color: colors.main, mentionable: true, reason: 'Airi café setup (/start)' }).catch((e) => { failed.push(`the Barista role (${e.message})`); return null; });
+      if (role) made.push(`the ${role} role`);
+    }
+    if (role) patch.barista_role = role.id;
+  }
+  const needCafe = !(await have(cafe.channel_id)); const needNews = !(await have(cafe.log_channel_id));
+  let parent = null;
+  if (needCafe || needNews) {
+    parent = await g.channels.create({ name: '☕ Café', type: ChannelType.GuildCategory, reason: 'Airi café setup (/start)' }).catch(() => null);
+  }
+  if (needCafe) {
+    const ch = await g.channels.create({
+      name: '☕・café', type: ChannelType.GuildText, parent: parent?.id, topic: 'Order drinks with /order, see the menu with /menu and pick up your tray with /tray ☕',
+      permissionOverwrites: [{ id: me.id, allow: mine }], reason: 'Airi café setup (/start)',
+    }).catch((e) => { failed.push(`the café channel (${e.message})`); return null; });
+    if (ch) { made.push(`${ch}`); patch.channel_id = ch.id; }
+  }
+  if (needNews) {
+    const ch = await g.channels.create({
+      name: '📰・café-news', type: ChannelType.GuildText, parent: parent?.id, topic: 'Café news from Airi: new badges, seats, upgrades and level ups',
+      permissionOverwrites: [{ id: g.roles.everyone.id, deny: [P.SendMessages, P.CreatePublicThreads, P.CreatePrivateThreads] }, { id: me.id, allow: mine }],
+      reason: 'Airi café setup (/start)',
+    }).catch((e) => { failed.push(`the café news channel (${e.message})`); return null; });
+    if (ch) { made.push(`${ch}`); patch.log_channel_id = ch.id; }
+  }
+  if (!cafe.name) patch.name = `${g.name.replace(/[^\p{L}\p{N} '&.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 34) || 'Cozy'} Café`;
+  if (Object.keys(patch).length) cafe = await saveCafe(g.id, patch);
+  const lines = [];
+  const and = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]);
+  if (made.length) lines.push(`✨ Done! I made ${and(made)}${patch.barista_role && !made.some((m) => m.includes(patch.barista_role)) ? ` and use <@&${patch.barista_role}> as baristas` : ''}.`);
+  else if (patch.barista_role) lines.push(`✨ I found <@&${patch.barista_role}> and use it as the barista role.`);
+  else if (!failed.length) lines.push('✨ Everything was already set up.');
+  if (patch.name) lines.push(`I named the café **${cafe.name}**. Change it any time with **Café details**.`);
+  if (failed.length) lines.push(`⚠️ I couldn't make ${failed.join(', ')}. Pick ${failed.length > 1 ? 'them' : 'it'} below by hand.`);
+  if (patch.barista_role) lines.push('-# Give the Barista role to the people who should brew orders. Rename or move anything I made, it keeps working.');
+  if (cafe.name && cafe.channel_id && !cafe.is_open) lines.push('-# Press **Open the café** when you\'re ready 🎉');
+  return { cafe, note: lines.join('\n') };
 }
 
 function grandOpening(cafe) {
@@ -84,6 +141,7 @@ function grandOpening(cafe) {
 }
 
 module.exports = {
+  autoSetup, panel,
   data: new SlashCommandBuilder()
     .setName('start')
     .setDescription('Open and manage your server\'s Coffee Shop ☕')
@@ -181,6 +239,11 @@ module.exports = {
         cafe = await saveCafe(g.id, { is_open: true, opened_at: cafe.opened_at ?? new Date() });
         await ch.send(grandOpening(cafe));
         return interaction.editReply(await panel(g, cafe, `🎉 **${cafe.name}** is open! The Grand Opening was posted in ${ch}.`));
+      }
+
+      if (action === 'auto') {
+        const r = await autoSetup(g, cafe);
+        return interaction.editReply(await panel(g, r.cafe, r.note));
       }
 
       if (action === 'mischief') {

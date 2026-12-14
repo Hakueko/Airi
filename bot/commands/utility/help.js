@@ -45,7 +45,7 @@ const SUB = 1; const GROUP = 2;
 const plainDesc = (d) => String(d ?? '').replace(/(\s*(\p{Extended_Pictographic}|\p{Regional_Indicator})[\uFE0F\u200D\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*)+\s*$/u, '').trim();
 
 const STEPS = (map) => [
-  `**1.** ${mention(map, 'start')} · Open your Coffee Shop: give it a name, pick the café channel and (optionally) a barista role, then press **Open the café**`,
+  `**1.** ${mention(map, 'start')} · Open your Coffee Shop: press **Set up for me** and Airi makes the café channel, café news channel and Barista role (or pick your own), then press **Open the café**`,
   `**2.** ${mention(map, 'settings')} · Welcome cards, birthday wishes, suggestions and the café favourites wall`,
   `**3.** ${mention(map, 'airi', 'mode')} · How chatty Airi is (she starts shy: she answers when mentioned)`,
 ];
