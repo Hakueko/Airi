@@ -67,7 +67,9 @@ function ingredientsOf(d) {
 }
 function ingredientSelect(d) {
   const pantry = require('../../lib/pantry');
-  const cur = Object.keys(ingredientsOf(d));
+  // Only your own picks are pre-selected (always 2–5). Worked-out ingredients can be 1 or 6+, which Discord refuses as defaults.
+  const own = d.ingredients ? Object.keys(d.ingredients).filter((k) => HD_ING.includes(k)) : [];
+  const cur = own.length >= 2 && own.length <= 5 ? own : [];
   return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`hd:ing:${d.id}`)
     .setPlaceholder('🧺 Ingredients from the pantry (2 to 5)').setMinValues(2).setMaxValues(5)
     .addOptions(HD_ING.map((k) => ({ label: pantry.ING[k].name, value: k, emoji: pantry.ING[k].emoji, default: cur.includes(k) }))));
