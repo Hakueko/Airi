@@ -36,24 +36,29 @@ async function webhook(req, res, { send, client }) {
   const raw = await rawBody(req);
   let body = {}; try { body = JSON.parse(raw || '{}'); } catch { return send(res, 400, { error: 'bad json' }); }
   let vote = null; // { user, weekend, id, test }
+  const why = (code, reason) => { console.warn(`[topgg] refused (${code}): ${reason}`); return send(res, code, { error: reason }); };
+  console.log(`[topgg] request: ${req.headers['x-topgg-signature'] ? 'signed' : req.headers.authorization ? 'legacy' : 'no signature or authorization'} · ${String(body.type ?? '?')}`);
   if (req.headers['x-topgg-signature']) {
-    if (!signed(req, raw)) return send(res, 401, { error: 'bad signature' });
+    if (!process.env.TOPGG_WEBHOOK_SECRET) return why(401, 'TOPGG_WEBHOOK_SECRET is not set in Render');
+    if (!signed(req, raw)) return why(401, 'signature does not match TOPGG_WEBHOOK_SECRET (or the request is older than 5 minutes)');
     const u = String(body.data?.user?.platform_id ?? '');
     vote = { user: u, weekend: Number(body.data?.weight ?? 1) >= 2, id: body.data?.id ? String(body.data.id) : null, test: body.type === 'webhook.test' };
   } else {
-    if (!process.env.TOPGG_WEBHOOK_AUTH || !same(req.headers.authorization, process.env.TOPGG_WEBHOOK_AUTH)) return send(res, 401, { error: 'unauthorized' });
+    if (!process.env.TOPGG_WEBHOOK_AUTH || !same(req.headers.authorization, process.env.TOPGG_WEBHOOK_AUTH)) return why(401, 'authorization does not match TOPGG_WEBHOOK_AUTH');
     vote = { user: String(body.user ?? ''), weekend: !!body.isWeekend, id: null, test: body.type === 'test' };
   }
-  if (!/^\d{5,25}$/.test(vote.user)) return send(res, 400, { error: 'no user' });
+  if (!/^\d{5,25}$/.test(vote.user)) return why(400, `no voter id in the request (keys: ${Object.keys(body.data ?? body).join(', ')})`);
   if (vote.test) console.log('[topgg] test vote from', vote.user);
   // test votes count too (so the owner can try /vote); a retried vote with the same id is ignored
   const r = await query('INSERT INTO votes (user_id, weekend, ext_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id', [vote.user, vote.weekend, vote.id]);
   send(res, 200, { ok: true }); // answer quickly (top.gg waits 5 seconds at most)
+  console.log(`[topgg] vote from ${vote.user}${vote.test ? ' (test)' : ''}${r.rowCount ? '' : ' (already counted)'}`);
   if (!r.rowCount) return;
   // a little thank-you in DMs (they just voted, so they expect to hear from Airi)
   const u = await client?.users.fetch(vote.user).catch(() => null);
   const cmd = client?.application?.commands.cache.find((c) => c.name === 'vote');
-  u?.send(`☕ Thank you for voting for Airi!${vote.weekend ? ' Weekend votes count double.' : ''} Your reward is waiting: use ${cmd ? `</vote:${cmd.id}>` : '**/vote**'} in any server with Airi.\n-# It stays for ${KEEP_DAYS} days. You can vote again in 12 hours.`).catch(() => {});
+  if (!u) console.warn('[topgg] could not find the voter to DM them');
+  u?.send(`☕ Thank you for voting for Airi!${vote.weekend ? ' Weekend votes count double.' : ''} Your reward is waiting: use ${cmd ? `</vote:${cmd.id}>` : '**/vote**'} in any server with Airi.\n-# It stays for ${KEEP_DAYS} days. You can vote again in 12 hours.`).catch((e) => console.warn('[topgg] thank-you DM failed:', e.message));
 }
 
 // Claim every waiting vote in this server. Returns { votes, credits, xp, level, badge, total, next }
