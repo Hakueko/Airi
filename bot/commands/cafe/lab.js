@@ -1,10 +1,10 @@
-// /lab (v1.1): mix 2–4 pantry ingredients to discover one of 12 secret drinks for the whole café
+// /lab (v1.1): mix 2–4 pantry ingredients to discover one of 13 secret drinks for the whole café
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, MessageFlags } = require('discord.js');
 const { getCafe, closedText } = require('../../lib/cafe');
 const lab = require('../../lib/lab');
 const pantry = require('../../lib/pantry');
 
-const LAB_ING = ['beans', 'milk', 'coconut', 'cream', 'caramel', 'vanilla', 'hazelnut', 'floral', 'berries', 'fruit', 'whitechoc', 'cocoa', 'chai', 'matcha', 'tea', 'spice', 'mint', 'ice', 'sugar', 'apples', 'lemons', 'almonds', 'blueberries', 'chocchips', 'creamcheese'];
+const LAB_ING = ['beans', 'milk', 'coconut', 'cream', 'caramel', 'vanilla', 'hazelnut', 'floral', 'berries', 'fruit', 'whitechoc', 'cocoa', 'chai', 'matcha', 'tea', 'spice', 'mint', 'ice', 'sugar', 'apples', 'lemons', 'almonds', 'blueberries', 'chocchips', 'oatmilk'];
 const picks = new Map(); // `${guild}:${user}` -> [ingredients]
 
 async function view(gid, uid, note = '') {

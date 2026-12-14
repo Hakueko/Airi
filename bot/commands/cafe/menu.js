@@ -38,12 +38,16 @@ function layout(gid) {
   return { pages, index, spreads, spreadOf: (page) => Math.floor((page - 1) / 2) + 1 };
 }
 
-async function entries(gid, items) {
+async function entries(gid, items, guild = null) {
   const av = await pantry.availability(gid, items);
   const special = dailySpecial(gid);
+  const { SEASON, season } = require('../../lib/cafe');
+  const se = season();
+  const nameOf = async (id) => (guild?.members ? (guild.members.cache.get(id) ?? await guild.members.fetch(id).catch(() => null))?.displayName ?? null : null);
   return Promise.all(items.map(async (it) => ({
     item: it, price: priceFor(it, gid), special: it.id === special,
-    reviews: await stars.forItem(gid, it.id), dots: av[it.id]?.dots, soldOut: av[it.id] && !av[it.id].ok,
+    seasonal: SEASON[se].menu.includes(it.id) ? se : null, tags: (it.tags ?? []).filter((t) => !['discovered', 'festive', 'layered', 'foamy'].includes(t)).slice(0, 3),
+    reviews: await stars.forItem(gid, it.id).then(async (r) => { if (r.quote) r.quote.by = await nameOf(r.quote.user_id); return r; }), dots: av[it.id]?.dots, soldOut: av[it.id] && !av[it.id].ok,
     sweet: av[it.id]?.sweet, counter: av[it.id]?.counter, auto: av[it.id]?.auto,
   })));
 }
@@ -62,15 +66,15 @@ async function view(interaction, n = 0) {
   let pic; let onPage = [];
   if (s === 0) {
     pic = await book.render(`${gid}:cover:${special?.id}:${usual?.id}:${rush}:${cafe.stars}:${w.key}:${cafe.level}:${L.index.length}`, {
-      cover: { cafe: cafe.name ?? interaction.guild.name, level: cafe.level ?? 1, stars: cafe.stars, weather: w.line, special, usual, rush, festival: fest?.name, chapters: L.index },
+      cover: { season: require('../../lib/cafe').season(), cafe: cafe.name ?? interaction.guild.name, level: cafe.level ?? 1, stars: cafe.stars, weather: w.line, special, usual, rush, festival: fest?.name, chapters: L.index },
     });
   } else {
     const left = L.pages[(s - 1) * 2]; const right = L.pages[(s - 1) * 2 + 1];
     onPage = [...(left?.items ?? []), ...(right?.items ?? [])];
-    const all = await entries(gid, onPage);
+    const all = await entries(gid, onPage, interaction.guild);
     const take = (p) => (p ? { title: p.title, num: p.num, empty: p.empty, items: all.splice(0, p.items.length) } : null);
     const spread = { left: take(left), right: take(right) };
-    const sig = JSON.stringify([spread.left, spread.right].map((p) => p?.items.map((e) => [e.item.id, e.price, e.soldOut, Object.values(e.dots ?? {}).join(), e.counter, e.reviews?.n]))); // redraw when stock or reviews change
+    const sig = JSON.stringify([spread.left, spread.right].map((p) => p?.items.map((e) => [e.item.id, e.price, e.soldOut, Object.values(e.dots ?? {}).join(), e.counter, e.reviews?.n, e.reviews?.quote?.note, e.seasonal]))); // redraw when stock or reviews change
     pic = await book.render(`${gid}:${s}:${sig}`, spread);
   }
   const chapterName = s === 0 ? 'cover' : L.pages[(s - 1) * 2]?.title;

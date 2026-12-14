@@ -1,4 +1,4 @@
-// Recipe lab (v1.1): 12 secret drinks. Mix 2–4 pantry ingredients; the exact set discovers a drink for the whole café.
+// Recipe lab (v1.1): 13 secret drinks. Mix 2–4 pantry ingredients; the exact set discovers a drink for the whole café.
 // The first discoverer's name goes on the drink. Discovered drinks join the menu (Discovered chapter) and can be ordered.
 const { query } = require('../db');
 const { CUSTOM } = require('./cafe');
@@ -15,6 +15,7 @@ const SECRETS = [
   { key: 'lemontea', name: 'Iced Lemon Tea', emoji: '🍋', price: 10, ings: ['tea', 'lemons', 'ice'], hint: 'Sour, cold and leafy.', recipe: { glass: 'iced', base: 'chai', topping: 'mint' } },
   { key: 'hazelcloud', name: 'Hazelnut Cloud Latte', emoji: '🌰', price: 20, ings: ['hazelnut', 'beans', 'cream'], hint: 'A nutty coffee wearing a fluffy hat.', recipe: { glass: 'tall', base: 'latte', foam: 'caramelcream', topping: 'chocodrizzle' } },
   { key: 'butterfly', name: 'Butterfly Pea Lemonade', emoji: '🦋', price: 20, ings: ['tea', 'lemons', 'floral'], hint: 'Blue until the lemon makes it blush.', recipe: { glass: 'jar', base: 'blue', layer: 'berry', topping: 'mint' } },
+  { key: 'honeyoat', name: 'Airi\'s Honey Oat Latte', emoji: '🍯', price: 20, ings: ['oatmilk', 'beans', 'vanilla'], hint: 'Airi\'s own secret, the one she drinks at home. Oaty and sweet.', recipe: { glass: 'mug', base: 'latte', foam: 'milkfoam', topping: 'carameldrizzle' } },
   { key: 'affogato', name: 'Affogato', emoji: '🍨', price: 25, ings: ['beans', 'vanilla', 'cream', 'sugar'], hint: 'A scoop of vanilla drowning in espresso.', recipe: { glass: 'cappuccino', base: 'espresso', foam: 'whipped', topping: 'cocoa' } },
 ];
 const BY_KEY = Object.fromEntries(SECRETS.map((s) => [s.key, s]));

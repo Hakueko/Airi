@@ -95,6 +95,12 @@ async function itemBlock(c, ctx, x, y, it) {
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(img, img.width / 2 - s / 2, img.height * 0.45 - s / 2, s, s, x, y, 320, 320);
   } else { ctx.fillStyle = '#d8c3a0'; ctx.fillRect(x, y, 320, 320); }
+  // seasonal ribbon on the photo
+  if (it.seasonal) {
+    const col = { winter: '#5b7fa6', spring: '#c9708f', summer: '#d79a2b', autumn: '#b5562c' }[it.seasonal] ?? SOFT;
+    ctx.fillStyle = col; ctx.fillRect(x, y + 14, 170, 42);
+    ctx.fillStyle = '#fff6e6'; ctx.font = '26px Chalk'; ctx.fillText(`${it.seasonal} menu`, x + 14, y + 44);
+  }
   // text
   const tx = x + 360; const max = 470;
   ctx.fillStyle = INK; ctx.font = '44px Chalk';
@@ -121,11 +127,12 @@ async function itemBlock(c, ctx, x, y, it) {
     ctx.fillStyle = INK; ctx.fillText(label, ix + 24, iy); ix += w;
   }
   ty = iy + 40;
+  if (it.tags?.length) { ctx.fillStyle = SOFT; ctx.font = 'italic 24px Chalk'; ctx.fillText(it.tags.join(' · '), tx, ty); ty += 34; }
   if (it.sweet) { ctx.fillStyle = SOFT; ctx.font = '24px Chalk'; ctx.fillText(it.counter ? `${it.counter} on the counter` : it.auto ? 'baked fresh when ordered' : 'none baked yet', tx, ty); ty += 34; }
   // quote
   if (it.reviews?.quote?.note && ty < y + 320) {
     ctx.fillStyle = SOFT; ctx.font = 'italic 25px Chalk';
-    const q = wrap(ctx, `“${plain(it.reviews.quote.note)}”`, max);
+    const q = wrap(ctx, `“${plain(it.reviews.quote.note)}”${it.reviews.quote.by && plain(it.reviews.quote.by) ? ` – ${plain(it.reviews.quote.by)}` : ''}`, max);
     for (const l of q.slice(0, Math.max(1, Math.floor((y + 330 - ty) / 30)))) { ctx.fillText(l, tx, ty); ty += 30; }
   }
   // sold out stamp
@@ -183,7 +190,7 @@ async function cover(c, ctx, cv0) {
   const s = cv0.stars;
   for (let i = 0; i < 5; i++) star(ctx, lx - 100 + i * 50, 600, 20, s && i < Math.round(s) ? '#e0a73a' : '#d6c4a4');
   ctx.fillStyle = SOFT; ctx.font = '28px Chalk'; ctx.fillText(s ? `${Number(s).toFixed(1)} stars` : 'no stars yet', lx, 660);
-  ctx.font = '32px Chalk'; ctx.fillText(plain(cv0.weather), lx, 740);
+  ctx.fillStyle = SOFT; ctx.font = '32px Chalk'; ctx.fillText(`${plain(cv0.weather)}${cv0.season ? ` · ${cv0.season} menu` : ''}`, lx, 740);
   if (cv0.special) {
     const img = await photo(c, cv0.special);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(lx - 140, 800, 280, 280);

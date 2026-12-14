@@ -8,35 +8,46 @@ const DAY = 86400e3;
 
 // Ingredients: shelf life in real days (roughly what they'd keep in a real café), and supplier packs [portions, credits]
 const ING = {
-  beans:       { name: 'Coffee beans', emoji: '🫘', days: 30, small: [20, 20], large: [60, 50], basic: true },
-  milk:        { name: 'Milk', emoji: '🥛', days: 5, small: [8, 6], large: [24, 15], basic: true },
-  coconut:     { name: 'Coconut milk', emoji: '🥥', days: 7, small: [6, 8], large: [18, 20] },
-  cream:       { name: 'Cream', emoji: '🍦', days: 5, small: [6, 7], large: [18, 18], basic: true },
-  caramel:     { name: 'Caramel syrup', emoji: '🍯', days: 90, small: [20, 12], large: [60, 30] },
-  vanilla:     { name: 'Vanilla syrup', emoji: '🌼', days: 90, small: [20, 12], large: [60, 30] },
-  hazelnut:    { name: 'Hazelnut syrup', emoji: '🌰', days: 90, small: [20, 12], large: [60, 30] },
-  floral:      { name: 'Lavender syrup', emoji: '💜', days: 90, small: [20, 14], large: [60, 35] },
-  berries:     { name: 'Fresh berries', emoji: '🍓', days: 4, small: [6, 9], large: [18, 22] },
-  fruit:       { name: 'Mango purée', emoji: '🥭', days: 6, small: [8, 9], large: [24, 22] },
-  whitechoc:   { name: 'White chocolate', emoji: '🤍', days: 180, small: [10, 12], large: [30, 30] },
-  cocoa:       { name: 'Cocoa powder', emoji: '🍫', days: 120, small: [15, 10], large: [45, 25], basic: true },
-  chai:        { name: 'Chai spice mix', emoji: '🫖', days: 90, small: [15, 12], large: [45, 30] },
-  matcha:      { name: 'Matcha powder', emoji: '🍵', days: 60, small: [10, 15], large: [30, 38] },
-  tea:         { name: 'Loose-leaf tea', emoji: '🍃', days: 180, small: [20, 10], large: [60, 25] },
-  spice:       { name: 'Cinnamon & spices', emoji: '🌀', days: 180, small: [20, 8], large: [60, 20] },
-  mint:        { name: 'Fresh mint', emoji: '🌿', days: 7, small: [10, 6], large: [30, 15] },
-  ice:         { name: 'Ice', emoji: '🧊', days: 30, small: [20, 4], large: [60, 10], basic: true },
-  flour:       { name: 'Flour', emoji: '🌾', days: 180, small: [12, 6], large: [36, 15], basic: true },
-  butter:      { name: 'Butter', emoji: '🧈', days: 30, small: [10, 10], large: [30, 25], basic: true },
-  eggs:        { name: 'Eggs', emoji: '🥚', days: 21, small: [12, 8], large: [36, 20], basic: true },
-  sugar:       { name: 'Sugar', emoji: '🍬', days: 365, small: [20, 5], large: [60, 12], basic: true },
-  blueberries: { name: 'Blueberries', emoji: '🫐', days: 5, small: [6, 10], large: [18, 25] },
-  apples:      { name: 'Apples', emoji: '🍎', days: 21, small: [6, 8], large: [18, 20] },
-  creamcheese: { name: 'Cream cheese', emoji: '🧀', days: 14, small: [6, 10], large: [18, 25] },
-  almonds:     { name: 'Almonds', emoji: '🥜', days: 120, small: [10, 12], large: [30, 30] },
-  lemons:      { name: 'Lemons', emoji: '🍋', days: 21, small: [6, 6], large: [18, 15] },
-  chocchips:   { name: 'Chocolate chips', emoji: '🍪', days: 180, small: [10, 8], large: [30, 20] },
+  beans:       { name: 'Coffee beans', emoji: '🫘', days: 30, small: [20, 30], large: [60, 72], basic: true },
+  milk:        { name: 'Milk', emoji: '🥛', days: 4, small: [8, 8], large: [24, 20], basic: true },
+  oatmilk:     { name: 'Oat milk', emoji: '🌾', days: 4, small: [8, 10], large: [24, 24] },
+  coconut:     { name: 'Coconut milk', emoji: '🥥', days: 7, small: [6, 9], large: [18, 22] },
+  cream:       { name: 'Cream', emoji: '🍦', days: 5, small: [6, 9], large: [18, 22], basic: true },
+  caramel:     { name: 'Caramel syrup', emoji: '🍯', days: 90, small: [20, 20], large: [60, 48] },
+  vanilla:     { name: 'Vanilla syrup', emoji: '🌼', days: 90, small: [20, 20], large: [60, 48] },
+  hazelnut:    { name: 'Hazelnut syrup', emoji: '🌰', days: 90, small: [20, 20], large: [60, 48] },
+  floral:      { name: 'Lavender syrup', emoji: '💜', days: 90, small: [20, 22], large: [60, 53] },
+  berries:     { name: 'Fresh berries', emoji: '🍓', days: 5, small: [6, 9], large: [18, 22] },
+  fruit:       { name: 'Mango purée', emoji: '🥭', days: 6, small: [8, 10], large: [24, 24] },
+  whitechoc:   { name: 'White chocolate', emoji: '🤍', days: 180, small: [10, 10], large: [30, 24] },
+  cocoa:       { name: 'Cocoa powder', emoji: '🍫', days: 60, small: [15, 15], large: [45, 36], basic: true },
+  chai:        { name: 'Chai spice mix', emoji: '🫖', days: 60, small: [15, 22], large: [45, 54] },
+  matcha:      { name: 'Matcha powder', emoji: '🍵', days: 60, small: [10, 35], large: [30, 84] },
+  tea:         { name: 'Loose-leaf tea', emoji: '🍃', days: 180, small: [20, 15], large: [60, 36] },
+  spice:       { name: 'Cinnamon & spices', emoji: '🌀', days: 180, small: [20, 15], large: [60, 36] },
+  mint:        { name: 'Fresh mint', emoji: '🌿', days: 7, small: [10, 10], large: [30, 24] },
+  ice:         { name: 'Ice', emoji: '🧊', days: 30, small: [20, 5], large: [60, 12], basic: true },
+  flour:       { name: 'Flour', emoji: '🌾', days: 180, small: [12, 12], large: [36, 29], basic: true },
+  butter:      { name: 'Butter', emoji: '🧈', days: 30, small: [10, 20], large: [30, 48], basic: true },
+  eggs:        { name: 'Eggs', emoji: '🥚', days: 21, small: [12, 15], large: [36, 36], basic: true },
+  sugar:       { name: 'Sugar', emoji: '🍬', days: 180, small: [20, 10], large: [60, 24], basic: true },
+  blueberries: { name: 'Blueberries', emoji: '🫐', days: 5, small: [6, 18], large: [18, 43] },
+  apples:      { name: 'Apples', emoji: '🍎', days: 21, small: [6, 15], large: [18, 36] },
+  creamcheese: { name: 'Cream cheese', emoji: '🧀', days: 14, small: [6, 24], large: [18, 58] },
+  almonds:     { name: 'Almonds', emoji: '🥜', days: 120, small: [10, 30], large: [30, 72] },
+  lemons:      { name: 'Lemons', emoji: '🍋', days: 21, small: [6, 12], large: [18, 29] },
+  chocchips:   { name: 'Chocolate chips', emoji: '🍪', days: 180, small: [10, 15], large: [30, 36] },
+  // Festival-only: the supplier only has these while their festival runs
+  gingerbread: { name: 'Gingerbread syrup', emoji: '🍪', days: 90, small: [15, 20], large: [45, 50], festival: 'christmas' },
+  peppermint:  { name: 'Peppermint syrup', emoji: '🍬', days: 90, small: [15, 20], large: [45, 50], festival: 'christmas' },
+  marshmallow: { name: 'Marshmallows', emoji: '☁️', days: 60, small: [15, 15], large: [45, 38], festival: 'christmas' },
+  rose:        { name: 'Rose syrup', emoji: '🌹', days: 90, small: [15, 22], large: [45, 55], festival: 'valentine' },
+  sakura:      { name: 'Sakura syrup', emoji: '🌸', days: 90, small: [15, 22], large: [45, 55], festival: 'blossom' },
+  coconutwater:{ name: 'Coconut water', emoji: '🥥', days: 7, small: [10, 15], large: [30, 38], festival: 'summer' },
+  pumpkin:     { name: 'Pumpkin spice', emoji: '🎃', days: 60, small: [15, 22], large: [45, 55], festival: 'halloween' },
 };
+// Festival ingredients are on sale only during their festival
+const onSale = (k) => !ING[k]?.festival || require('./festival').current()?.id === ING[k].festival;
 
 // Menu recipes. Drinks: per cup. Sweets: per batch of BATCH, which keeps `days` on the counter.
 const BATCH = 6;
@@ -44,21 +55,35 @@ const MENU = {
   CoconutMilkLatte: { beans: 1, coconut: 1 },
   RaspberryWhiteMocha: { beans: 1, milk: 1, whitechoc: 1, berries: 1 },
   CaramelMacchiato: { beans: 1, milk: 1, caramel: 1, vanilla: 1 },
-  ChaiTeaLatte: { chai: 1, milk: 1, spice: 1 },
-  ColdBrewCoffee: { beans: 2, ice: 1 },
+  ChaiTeaLatte: { chai: 2, milk: 1, spice: 1, cream: 1 },
+  ColdBrewCoffee: { beans: 1, ice: 1 },
   HazelnutMocha: { beans: 1, milk: 1, hazelnut: 1, cocoa: 1 },
-  MatchaLatte: { matcha: 1, milk: 1 },
-  SpicedHotChocolate: { cocoa: 1, milk: 1, cream: 1, spice: 1 },
+  MatchaLatte: { matcha: 1, milk: 1, sugar: 1 },
+  SpicedHotChocolate: { cocoa: 3, milk: 2, cream: 1, spice: 1 },
   VanillaBeanFrappuccino: { milk: 1, ice: 1, vanilla: 1, cream: 1 },
-  BlueberryMuffins: { batch: { flour: 2, butter: 1, eggs: 1, sugar: 1, blueberries: 2 }, days: 3 },
-  AppleTurnovers: { batch: { flour: 2, butter: 2, apples: 2, sugar: 1, spice: 1 }, days: 2 },
-  ChocolateBrownie: { batch: { flour: 1, butter: 2, eggs: 2, sugar: 1, cocoa: 1, chocchips: 1 }, days: 4 },
-  Scones: { batch: { flour: 2, butter: 1, cream: 1, sugar: 1 }, days: 2 },
-  ChocolateChipCookies: { batch: { flour: 2, butter: 1, eggs: 1, sugar: 1, chocchips: 2 }, days: 7 },
-  CheeseDanish: { batch: { flour: 2, butter: 2, creamcheese: 2, sugar: 1, eggs: 1 }, days: 2 },
-  CinnamonRolls: { batch: { flour: 2, butter: 1, sugar: 1, spice: 2, milk: 1 }, days: 3 },
-  AlmondCroissant: { batch: { flour: 2, butter: 3, almonds: 2, sugar: 1 }, days: 2 },
-  LemonPoppyseedLoaf: { batch: { flour: 2, butter: 1, eggs: 2, sugar: 1, lemons: 2 }, days: 4 },
+  BlueberryMuffins: { batch: { flour: 4, butter: 3, eggs: 2, sugar: 2, blueberries: 4 }, days: 3 },
+  AppleTurnovers: { batch: { flour: 3, butter: 3, apples: 3, sugar: 1, spice: 1 }, days: 2 },
+  ChocolateBrownie: { batch: { flour: 3, butter: 5, eggs: 4, sugar: 3, cocoa: 5, chocchips: 5 }, days: 4 },
+  Scones: { batch: { flour: 2, butter: 2, cream: 1, sugar: 1 }, days: 2 },
+  ChocolateChipCookies: { batch: { flour: 2, butter: 2, eggs: 1, sugar: 2, chocchips: 2 }, days: 7 },
+  CheeseDanish: { batch: { flour: 4, butter: 6, creamcheese: 8, sugar: 2, eggs: 4 }, days: 2 },
+  CinnamonRolls: { batch: { flour: 6, butter: 6, sugar: 3, spice: 4, milk: 3 }, days: 3 },
+  AlmondCroissant: { batch: { flour: 4, butter: 6, almonds: 4, sugar: 1 }, days: 2 },
+  LemonPoppyseedLoaf: { batch: { flour: 3, butter: 3, eggs: 3, sugar: 3, lemons: 3 }, days: 4 },
+};
+// Festival drinks use their festival's own ingredients
+const FESTIVAL_DRINKS = {
+  f_gingerbread: { beans: 1, milk: 1, gingerbread: 1, cream: 1 },
+  f_peppermint: { cocoa: 1, milk: 1, peppermint: 1, cream: 1 },
+  f_cocoa: { cocoa: 1, milk: 1, marshmallow: 1 },
+  f_kiss: { cocoa: 1, berries: 1, rose: 1, cream: 1 },
+  f_heart: { beans: 1, milk: 1, rose: 1 },
+  f_sakura: { sakura: 1, milk: 1, cream: 1 },
+  f_lavender: { floral: 1, oatmilk: 1, sugar: 1 },
+  f_mango: { fruit: 1, coconutwater: 1, ice: 1 },
+  f_lagoon: { tea: 1, coconutwater: 1, cream: 1, ice: 1 },
+  f_pumpkin: { pumpkin: 1, beans: 1, milk: 1, cream: 1 },
+  f_brew: { berries: 1, floral: 1, pumpkin: 1, ice: 1 },
 };
 
 // House, festival and lab drinks are drawn from parts; the parts tell us the ingredients
@@ -89,6 +114,7 @@ function fromArt(r = {}) {
 function recipeOf(item) {
   if (!item) return { uses: {} };
   if (item.ingredients) return { uses: item.ingredients };
+  if (FESTIVAL_DRINKS[item.id]) return { uses: FESTIVAL_DRINKS[item.id] };
   const m = MENU[item.id];
   if (m?.batch) return { uses: {}, batch: m.batch, days: m.days };
   if (m) return { uses: m };
@@ -196,6 +222,7 @@ async function consume(gid, uses) {
 async function buy(gid, ing, size = 'small', by = 'airi', { allowTill = true, free = false } = {}) {
   const g = ING[ing];
   if (!g) return { ok: false, text: 'That ingredient isn\'t sold here.' };
+  if (!onSale(ing) && !free) return { ok: false, text: `${g.name} is only sold during its festival.` };
   const [qty, cost] = g[size === 'large' ? 'large' : 'small'];
   return locked(gid, async () => {
     const paid = free ? { fromBudget: 0, fromTill: 0 } : await pay(gid, cost, allowTill);
@@ -208,20 +235,29 @@ async function buy(gid, ing, size = 'small', by = 'airi', { allowTill = true, fr
 }
 
 // Bakes a batch of a sweet onto the counter
-async function bake(gid, item, by = 'airi') {
+async function bake(gid, item, by = 'airi', qty = BATCH) {
   const rec = recipeOf(item);
   if (!rec.batch) return { ok: false, text: 'Only sweets are baked.' };
   return locked(gid, async () => {
     const missing = await consume(gid, rec.batch);
     if (missing.length) return { ok: false, missing, text: `Missing ${missing.map((k) => `${ING[k].emoji} ${ING[k].name.toLowerCase()}`).join(', ')}.` };
-    await query('INSERT INTO counter (guild_id, item, qty, expires_at, baked_by) VALUES ($1, $2, $3, $4, $5)', [gid, item.id, BATCH, new Date(Date.now() + rec.days * DAY), by]);
-    await query('INSERT INTO pantry_log (guild_id, kind, what, qty, user_id) VALUES ($1, \'bake\', $2, $3, $4)', [gid, item.id, BATCH, by]);
-    return { ok: true, text: `${item.emoji} **${item.name}** ×${BATCH} on the counter · fresh for ${rec.days} days` };
+    await query('INSERT INTO counter (guild_id, item, qty, expires_at, baked_by) VALUES ($1, $2, $3, $4, $5)', [gid, item.id, qty, new Date(Date.now() + rec.days * DAY), by]);
+    await query('INSERT INTO pantry_log (guild_id, kind, what, qty, user_id) VALUES ($1, \'bake\', $2, $3, $4)', [gid, item.id, qty, by]);
+    return { ok: true, text: `${item.emoji} **${item.name}** ×${qty} on the counter · fresh for ${rec.days} days` };
   });
+}
+
+// What's missing to bake a batch (nothing is used)
+async function canBake(gid, item) {
+  const rec = recipeOf(item);
+  if (!rec.batch) return ['not a sweet'];
+  const st = await stock(gid);
+  return Object.keys(rec.batch).filter((k) => (st[k] ?? 0) < rec.batch[k]);
 }
 
 // Airi quietly buys what's missing (auto mode, small packs, budget first)
 async function emergency(gid, ings) {
+  if (ings.some((k) => !onSale(k))) return false; // festival ingredients can't be ordered outside their festival
   for (const k of ings) {
     const r = await buy(gid, k, 'small', 'airi');
     if (!r.ok) return false;
@@ -294,9 +330,11 @@ async function restock(gid, items) {
   const used = usedBy(items);
   const s = await stock(gid);
   const bought = [];
-  const order = Object.keys(used).sort((a, b) => used[b] - used[a]);
+  const order = Object.keys(used).filter(onSale).sort((a, b) => used[b] - used[a]);
+  const most = {}; // the most one recipe needs of each ingredient (a batch can need 8 cream cheese)
+  for (const it of items) { const r = recipeOf(it); for (const [k, n] of Object.entries(r.batch ?? r.uses)) most[k] = Math.max(most[k] ?? 0, n); }
   for (const k of order) {
-    const target = ING[k].basic ? 16 : 8;
+    const target = Math.max(ING[k].basic ? 16 : 8, 2 * (most[k] ?? 0));
     let have = s[k] ?? 0;
     while (have < target) {
       const r = await buy(gid, k, target - have > ING[k].small[0] ? 'large' : 'small', 'airi', { allowTill: false });
@@ -313,7 +351,8 @@ async function starterKit(gid) {
   const had = await query("SELECT 1 FROM pantry_log WHERE guild_id = $1 AND kind = 'starter' LIMIT 1", [gid]);
   if (had.rowCount) return false;
   for (const [k, g] of Object.entries(ING)) {
-    const [qty] = g[g.basic ? 'large' : 'small'];
+    if (!onSale(k)) continue;
+    const [qty] = g.large; // a generous first delivery
     await query('INSERT INTO pantry (guild_id, ing, qty, expires_at, source) VALUES ($1, $2, $3, $4, \'airi\')', [gid, k, qty, new Date(Date.now() + g.days * DAY)]);
   }
   await query('INSERT INTO pantry_log (guild_id, kind, what) VALUES ($1, \'starter\', \'kit\')', [gid]);
@@ -422,7 +461,7 @@ async function morning(client) {
 }
 
 module.exports = {
-  ING, MENU, BATCH, recipeOf, fromArt, isSweet, ingLine, budget, budgetFor, pay, stock, lots, counterStock, availability,
-  ensure, take, putBack, buy, bake, toss, expire, restock, starterKit, usedBy, specialFor, pickSpecial, loadSpecials,
+  ING, MENU, FESTIVAL_DRINKS, onSale, BATCH, recipeOf, fromArt, isSweet, ingLine, budget, budgetFor, pay, stock, lots, counterStock, availability,
+  ensure, take, putBack, buy, bake, canBake, toss, expire, restock, starterKit, usedBy, specialFor, pickSpecial, loadSpecials,
   missed, morning, morningFor, staffChannel, LOW, locked, __consume: consume,
 };

@@ -27,7 +27,7 @@ module.exports = {
       `-# +${goals.REWARD.credits} credits and ${goals.REWARD.xp} XP each · +${goals.REWARD.bonus} bonus for all three · new goals <t:${Math.floor(midnight / 1000)}:R>`,
       ...g.goals.map((x) => `${x.have >= x.need ? '✅' : '⬜'} ${goals.GOALS[x.key].emoji} ${goals.GOALS[x.key].text} · ${x.have}/${x.need}`),
       '📚 **Your collections**',
-      `-# ☕ drinks tried ${tried.rows[0].n}/${menuSize} · 🪑 regulars befriended ${met.rows[0].met}/10 · 💞 best friends ${met.rows[0].best} · 🧪 secret drinks in this café ${lab.rows[0].n}/12 · 🧭 pet souvenirs ${pets.rows[0]?.n ?? 0}`,
+      `-# ☕ drinks tried ${tried.rows[0].n}/${menuSize} · 🪑 regulars befriended ${met.rows[0].met}/10 · 💞 best friends ${met.rows[0].best} · 🧪 secret drinks in this café ${lab.rows[0].n}/13 · 🧭 pet souvenirs ${pets.rows[0]?.n ?? 0}`,
     ];
     return interaction.reply({ content: lines.join('\n'), flags: MessageFlags.Ephemeral });
   },

@@ -7,9 +7,32 @@ const pantry = require('../../lib/pantry');
 const scheduler = require('../../lib/scheduler');
 const { ING } = pantry;
 
-const DRINK_ING = ['beans', 'milk', 'coconut', 'cream', 'caramel', 'vanilla', 'hazelnut', 'floral', 'berries', 'fruit', 'whitechoc', 'cocoa', 'chai', 'matcha', 'tea', 'spice', 'mint', 'ice'];
+const DRINK_ING = ['beans', 'milk', 'oatmilk', 'coconut', 'cream', 'caramel', 'vanilla', 'hazelnut', 'floral', 'berries', 'fruit', 'whitechoc', 'cocoa', 'chai', 'matcha', 'tea', 'spice', 'mint', 'ice'];
 const BAKE_ING = ['flour', 'butter', 'eggs', 'sugar', 'blueberries', 'apples', 'creamcheese', 'almonds', 'lemons', 'chocchips'];
 const SWEETS = ITEMS.filter((i) => i.type === 'sweet');
+
+// Baking: a short step game like brewing. Clean and quick = a bonus sweet, a messy one burns a couple.
+const BAKE_STEPS = [
+  { id: 'mix', label: 'Mix the dough', emoji: '🥣' }, { id: 'shape', label: 'Shape it', emoji: '✋' },
+  { id: 'oven', label: 'Into the oven', emoji: '🔥' }, { id: 'check', label: 'Check the colour', emoji: '👀' }, { id: 'cool', label: 'Cool on the rack', emoji: '🧊' },
+];
+const baking = new Map(); // `${guild}:${user}` -> { item, idx, mistakes, started }
+const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+function bakeView(g, note = '') {
+  const it = ITEM[g.item];
+  const done = BAKE_STEPS.slice(0, g.idx).map((x) => `~~${x.label}~~`);
+  const next = BAKE_STEPS[g.idx];
+  return {
+    content: [
+      `🔥 **Baking ${it.emoji} ${it.name}** · a batch of ${pantry.BATCH}`,
+      '-# press the steps in order · clean and within 20s bakes one extra · three mistakes burn a couple',
+      `${done.length ? `${done.join(' → ')} → ` : ''}**${next.emoji} ${next.label}**${g.mistakes ? ` · ❌ ${g.mistakes}` : ''}`,
+      note,
+    ].filter(Boolean).join('\n'),
+    components: [new ActionRowBuilder().addComponents(shuffle(BAKE_STEPS).map((x) => new ButtonBuilder().setCustomId(`pantry:bstep:${x.id}`)
+      .setLabel(x.label).setEmoji(x.emoji).setStyle(ButtonStyle.Secondary).setDisabled(BAKE_STEPS.indexOf(x) < g.idx)))],
+  };
+}
 
 const isStaff = (member, cafe) => Boolean(member?.permissions?.has(P.ManageGuild) || (cafe.barista_role && member?.roles?.cache?.has(cafe.barista_role)));
 const left = (d) => {
@@ -40,11 +63,13 @@ async function view(guild, cafe, member, note = '') {
     ? counter.map((c) => `${ITEM[c.item]?.emoji ?? '🍰'} ${ITEM[c.item]?.name ?? c.item} **${c.n}** · ${left(c.soonest)}`).join('   ')
     : 'nothing baked yet';
   const staff = isStaff(member, cafe);
+  const festive = Object.keys(ING).filter((k) => ING[k].festival && (pantry.onSale(k) || per[k]));
   const lines = [
     note,
     `🧺 **The pantry** · ${cafe.name ?? guild.name}`,
     `-# 💰 ${b.left}/${b.total} budget left today · till ${b.till}${b.locked ? ' 🔒' : ''} · ${b.mode === 'auto' ? '🤖 Airi restocks every morning' : '🧑‍🍳 the baristas manage it'}`,
     '**☕ Drinks shelf**', ...shelf(DRINK_ING),
+    ...(festive.length ? ['**🎄 Festival shelf**', ...shelf(festive)] : []),
     '**🧁 Baking shelf**', ...shelf(BAKE_ING),
     `**🍰 On the counter**`, `-# ${sweets}`,
     `-# 🟢 plenty · 🟡 low or expiring within a day · 🔴 out · times show when the oldest batch expires${staff ? '' : ' · only baristas can buy and bake'}`,
@@ -53,12 +78,13 @@ async function view(guild, cafe, member, note = '') {
   if (staff) {
     const buyMenu = (id, keys, ph) => new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(id).setPlaceholder(ph)
       .addOptions(keys.map((k) => ({ label: `${ING[k].name} · ${ING[k].small[1]} or ${ING[k].large[1]} credits`, value: k, emoji: ING[k].emoji, description: `${ING[k].small[0]} or ${ING[k].large[0]} portions · keeps ${ING[k].days} days` }))));
-    rows.push(buyMenu('pantry:pick', DRINK_ING, '🛒 Buy for drinks…'));
+    rows.push(buyMenu('pantry:pick', [...DRINK_ING, ...festive.filter(pantry.onSale)], '🛒 Buy for drinks…'));
     rows.push(buyMenu('pantry:pick2', BAKE_ING, '🛒 Buy for baking…'));
     const have = Object.fromEntries(counter.map((c) => [c.item, c.n]));
     rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('pantry:bake').setPlaceholder('🔥 Bake a batch of 6…')
       .addOptions(SWEETS.map((s) => ({ label: `${s.name}${have[s.id] ? ` · ${have[s.id]} on the counter` : ''}`, value: s.id, emoji: s.emoji, description: pantry.ingLine(pantry.recipeOf(s).batch).join(', ').slice(0, 100) })))));
-    const btns = [new ButtonBuilder().setCustomId('pantry:tosslist').setLabel('Throw away…').setEmoji('🗑️').setStyle(ButtonStyle.Secondary),
+    const btns = [new ButtonBuilder().setCustomId('pantry:batches:0').setLabel('Every batch').setEmoji('📦').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('pantry:tosslist').setLabel('Throw away…').setEmoji('🗑️').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId('pantry:refresh').setLabel('Refresh').setEmoji('🔄').setStyle(ButtonStyle.Secondary)];
     if (member.permissions.has(P.ManageGuild)) {
       btns.push(new ButtonBuilder().setCustomId('pantry:mode').setLabel(b.mode === 'auto' ? 'Let baristas manage' : 'Let Airi restock').setEmoji(b.mode === 'auto' ? '🧑‍🍳' : '🤖').setStyle(ButtonStyle.Primary));
@@ -66,7 +92,28 @@ async function view(guild, cafe, member, note = '') {
     }
     rows.push(new ActionRowBuilder().addComponents(btns));
   }
+  if (!staff) rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('pantry:batches:0').setLabel('Every batch').setEmoji('📦').setStyle(ButtonStyle.Secondary)));
   return { content: lines.join('\n').slice(0, 1990), components: rows, allowedMentions: { parse: [] } };
+}
+
+// Every batch on its own line (nothing stacks), oldest first per ingredient, 20 per page
+async function batchesView(gid, page = 0) {
+  const lots = await pantry.lots(gid);
+  const per = 20; const pages = Math.max(1, Math.ceil(lots.length / per));
+  const p = Math.max(0, Math.min(pages - 1, page));
+  const who = (src) => (src === 'airi' ? 'Airi' : src === 'merchant' ? 'the merchant' : src === 'pet' ? 'a pet' : src === 'gift' ? 'a free crate' : src === 'returned' ? 'returned' : src ? `<@${src}>` : '');
+  const lines = [
+    `📦 **Every batch in the pantry** · ${lots.length} batch${lots.length === 1 ? '' : 'es'}`,
+    '-# every purchase is its own batch with its own date · the oldest one is used first',
+    ...lots.slice(p * per, p * per + per).map((l) => `-# ${ING[l.ing]?.emoji ?? '•'} ${ING[l.ing]?.name ?? l.ing} · ${l.qty} left · expires in ${left(l.expires_at)}${who(l.source) ? ` · from ${who(l.source)}` : ''}`),
+  ];
+  return {
+    content: lines.join('\n').slice(0, 1990), allowedMentions: { parse: [] },
+    components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`pantry:batches:${p - 1}`).setEmoji('◀️').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
+      new ButtonBuilder().setCustomId('pantry:noop').setLabel(`${p + 1} / ${pages}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
+      new ButtonBuilder().setCustomId(`pantry:batches:${p + 1}`).setEmoji('▶️').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1))],
+  };
 }
 
 module.exports = {
@@ -87,6 +134,10 @@ module.exports = {
     pantry: async (interaction, [action, a, b]) => {
       const gid = interaction.guildId;
       const cafe = await getCafe(gid);
+      if (action === 'batches') { // anyone can look
+        const v = await batchesView(gid, Number(a) || 0);
+        return interaction.message?.content?.startsWith('📦') ? interaction.update(v) : interaction.reply({ ...v, flags: MessageFlags.Ephemeral });
+      }
       if (!isStaff(interaction.member, cafe)) return interaction.reply({ content: '🧺 Only baristas and staff can do that.', flags: MessageFlags.Ephemeral });
       const fromNews = interaction.message?.flags?.has?.('Ephemeral') === false; // buttons in the barista news
       const back = async (note) => (fromNews
@@ -111,11 +162,28 @@ module.exports = {
         if (action === 'buy' && !fromNews && interaction.message?.content?.startsWith(ING[a].emoji)) return interaction.update({ content: msg, components: [] });
         return back(msg);
       }
-      if (action === 'bake') {
+      if (action === 'bake') { // check the ingredients, then the baking game
         const it = ITEM[interaction.values[0]];
-        const r = await pantry.bake(gid, it, interaction.user.id);
+        const missing = await pantry.canBake(gid, it);
+        if (missing.length) return back(`🔥 Can't bake ${it.name}: missing ${missing.map((k) => `${ING[k]?.emoji ?? ''} ${ING[k]?.name.toLowerCase() ?? k}`).join(', ')}.`);
+        const g = { item: it.id, idx: 0, mistakes: 0, started: Date.now() };
+        baking.set(`${gid}:${interaction.user.id}`, g);
+        return interaction.reply({ ...bakeView(g), flags: MessageFlags.Ephemeral });
+      }
+      if (action === 'bstep') {
+        const g = baking.get(`${gid}:${interaction.user.id}`);
+        if (!g) return interaction.update({ content: '🔥 This batch is gone. Bake again from **/pantry**.', components: [] });
+        if (BAKE_STEPS[g.idx].id !== a) { g.mistakes += 1; return interaction.update(bakeView(g, `-# ❌ not that one! next is ${BAKE_STEPS[g.idx].label}`)); }
+        g.idx += 1;
+        if (g.idx < BAKE_STEPS.length) return interaction.update(bakeView(g));
+        baking.delete(`${gid}:${interaction.user.id}`);
+        const secs = (Date.now() - g.started) / 1000;
+        const qty = g.mistakes === 0 && secs <= 20 ? pantry.BATCH + 1 : g.mistakes >= 3 ? pantry.BATCH - 2 : pantry.BATCH;
+        const it = ITEM[g.item];
+        const r = await pantry.bake(gid, it, interaction.user.id, qty);
         if (r.ok) require('../../lib/goals').bump(gid, interaction.user.id, 'bake').catch(() => {});
-        return back(r.ok ? `🔥 Baked ${r.text}` : `🔥 Can't bake ${it.name}: ${r.text}`);
+        const how = qty > pantry.BATCH ? '⭐ perfect bake, one extra!' : qty < pantry.BATCH ? '😬 a couple got a little burnt' : '👍 nicely baked';
+        return interaction.update({ content: r.ok ? `🔥 ${r.text}\n-# ${how} · ${secs.toFixed(1)}s · ${g.mistakes} mistake${g.mistakes === 1 ? '' : 's'}` : `🔥 Can't bake ${it.name}: ${r.text}`, components: [] });
       }
       if (action === 'tosslist') {
         const lots = (await pantry.lots(gid)).sort((x, y) => new Date(x.expires_at) - new Date(y.expires_at)).slice(0, 25);

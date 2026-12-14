@@ -30,6 +30,7 @@ function toItem(row) {
     id: `c${row.id}`, dbId: row.id, guildId: row.guild_id, name: row.name, emoji: row.emoji || '☕', price: row.price,
     type: 'drink', recipe, hot: describe(recipe).hot, deleted: Boolean(row.deleted_at), custom: true,
     tags: tagsFor(recipe),
+    ...(row.ingredients && Object.keys(row.ingredients).length ? { ingredients: row.ingredients } : {}), // chosen in the designer (v1.1)
   };
 }
 
