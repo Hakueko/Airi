@@ -97,3 +97,6 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 - `/memory`: 4×4 face-down café treats, flip two at a time; fewer moves = bigger reward (≤12 moves ×1.6).
 - `/paranoia @player`: Airi whispers a question (only the target can read it), they answer with a name, a coin flip reveals the question or not, then they pick who goes next.
 - All three count for the weekly tournament (`games.played`).
+
+## Family
+- `/family adopt @user` (they accept; your partner is a parent too; one family per kid; up to 6 kids; no adopting your partner or anyone above you in the tree), `/family view [@user]` (family photo card: framed photo on the sill, parents / you + partner / kids on the chalkboard, siblings), `/family leave @user` (let a kid go or leave your parents). Stored as bonds kind `child` (a = parent, b = kid). `bot/lib/family.js`.
