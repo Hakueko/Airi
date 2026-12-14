@@ -12,18 +12,48 @@ function same(a, b) {
   return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y);
 }
 
-// The web endpoint
-async function webhook(req, res, { readJson, send, client }) {
-  if (!process.env.TOPGG_WEBHOOK_AUTH || !same(req.headers.authorization, process.env.TOPGG_WEBHOOK_AUTH)) return send(res, 401, { error: 'unauthorized' });
-  const body = await readJson(req);
-  if (!/^\d{5,25}$/.test(String(body.user ?? ''))) return send(res, 400, { error: 'no user' });
-  if (body.type === 'test') { console.log('[topgg] test vote from', body.user); }
-  await query('INSERT INTO votes (user_id, weekend) VALUES ($1, $2)', [body.user, !!body.isWeekend]);
-  send(res, 200, { ok: true });
+// The web endpoint. Two kinds of top.gg webhooks:
+//  - signed (current dashboard): header x-topgg-signature "t=<unix>,v1=<hex>", HMAC-SHA256 of "<t>.<raw body>" with TOPGG_WEBHOOK_SECRET (whs_…)
+//    body { type: 'vote.create' | 'webhook.test', data: { id, weight, user: { platform_id } } }
+//  - legacy: header Authorization = TOPGG_WEBHOOK_AUTH, body { user, type: 'upvote' | 'test', isWeekend }
+async function rawBody(req) {
+  let raw = '';
+  for await (const chunk of req) { raw += chunk; if (raw.length > 20_000) break; }
+  return raw;
+}
+
+function signed(req, raw) {
+  const secret = process.env.TOPGG_WEBHOOK_SECRET; const h = String(req.headers['x-topgg-signature'] ?? '');
+  if (!secret || !h) return false;
+  const parts = Object.fromEntries(h.split(',').map((p) => p.trim().split('=')));
+  const t = Number(parts.t);
+  if (!t || Math.abs(Date.now() / 1000 - t) > 300) return false; // older than 5 minutes: refuse
+  const want = crypto.createHmac('sha256', secret).update(`${parts.t}.${raw}`).digest('hex');
+  return same(want, parts.v1);
+}
+
+async function webhook(req, res, { send, client }) {
+  const raw = await rawBody(req);
+  let body = {}; try { body = JSON.parse(raw || '{}'); } catch { return send(res, 400, { error: 'bad json' }); }
+  let vote = null; // { user, weekend, id, test }
+  if (req.headers['x-topgg-signature']) {
+    if (!signed(req, raw)) return send(res, 401, { error: 'bad signature' });
+    const u = String(body.data?.user?.platform_id ?? '');
+    vote = { user: u, weekend: Number(body.data?.weight ?? 1) >= 2, id: body.data?.id ? String(body.data.id) : null, test: body.type === 'webhook.test' };
+  } else {
+    if (!process.env.TOPGG_WEBHOOK_AUTH || !same(req.headers.authorization, process.env.TOPGG_WEBHOOK_AUTH)) return send(res, 401, { error: 'unauthorized' });
+    vote = { user: String(body.user ?? ''), weekend: !!body.isWeekend, id: null, test: body.type === 'test' };
+  }
+  if (!/^\d{5,25}$/.test(vote.user)) return send(res, 400, { error: 'no user' });
+  if (vote.test) console.log('[topgg] test vote from', vote.user);
+  // test votes count too (so the owner can try /vote); a retried vote with the same id is ignored
+  const r = await query('INSERT INTO votes (user_id, weekend, ext_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id', [vote.user, vote.weekend, vote.id]);
+  send(res, 200, { ok: true }); // answer quickly (top.gg waits 5 seconds at most)
+  if (!r.rowCount) return;
   // a little thank-you in DMs (they just voted, so they expect to hear from Airi)
-  const u = await client?.users.fetch(body.user).catch(() => null);
-  const vote = client?.application?.commands.cache.find((c) => c.name === 'vote');
-  u?.send(`☕ Thank you for voting for Airi!${body.isWeekend ? ' Weekend votes count double.' : ''} Your reward is waiting: use ${vote ? `</vote:${vote.id}>` : '**/vote**'} in any server with Airi.\n-# It stays for ${KEEP_DAYS} days. You can vote again in 12 hours.`).catch(() => {});
+  const u = await client?.users.fetch(vote.user).catch(() => null);
+  const cmd = client?.application?.commands.cache.find((c) => c.name === 'vote');
+  u?.send(`☕ Thank you for voting for Airi!${vote.weekend ? ' Weekend votes count double.' : ''} Your reward is waiting: use ${cmd ? `</vote:${cmd.id}>` : '**/vote**'} in any server with Airi.\n-# It stays for ${KEEP_DAYS} days. You can vote again in 12 hours.`).catch(() => {});
 }
 
 // Claim every waiting vote in this server. Returns { votes, credits, xp, level, badge, total, next }

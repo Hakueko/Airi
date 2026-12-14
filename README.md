@@ -84,7 +84,7 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 - Update tip: the first time an admin of a server without a café uses a command, Airi adds one private note pointing to /start (once per server, settings key `updateTip`). `bot/lib/updatetip.js`.
 
 ## Votes
-- top.gg webhook: `POST /topgg` on the Render URL, Authorization = `TOPGG_WEBHOOK_AUTH`. Each vote waits 7 days; `/vote` claims it in that server: 30 credits + 20 XP per vote (double on weekends), Supporter badge at 10 votes, thank-you DM. `bot/lib/topgg.js`, table `votes` (migration 030).
+- top.gg webhook: `POST /topgg` on the Render URL. Signed webhooks (current dashboard): `TOPGG_WEBHOOK_SECRET` = the `whs_…` secret top.gg shows after saving the URL. Legacy webhooks: Authorization = `TOPGG_WEBHOOK_AUTH`. Retries of the same vote are ignored (`votes.ext_id`). Each vote waits 7 days; `/vote` claims it in that server: 30 credits + 20 XP per vote (double on weekends), Supporter badge at 10 votes, thank-you DM. `bot/lib/topgg.js`, table `votes` (migration 030).
 
 ## Server events
 - Rush drops: when a rush hour or café party starts, a bean drop is scheduled at a random moment in it (`drop.fall`); first three to press Grab get 15/10/5 credits (open 90 s).
