@@ -62,7 +62,7 @@ async function endTrip(client, { guildId: gid, userId: uid }) {
     }
   }
   const xp = Math.round(10 * (p.trip_hours ?? 2) * (1 + 0.1 * care));
-  await query(`UPDATE pets SET xp = xp + $3, souvenirs = (SELECT array_agg(DISTINCT x) FROM unnest(souvenirs || $4::text[]) x) WHERE guild_id = $1 AND user_id = $2`, [gid, uid, xp, souvenirs]);
+  await query(`UPDATE pets SET xp = xp + $3, souvenirs = COALESCE((SELECT array_agg(DISTINCT x) FROM unnest(souvenirs || $4::text[]) x), '{}') WHERE guild_id = $1 AND user_id = $2`, [gid, uid, xp, souvenirs]);
   await levelUp(gid, uid);
   if (credits) await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [gid, uid, credits]);
   if (p.trips + 0 >= 10) await require('./badges').award(gid, uid, 'explorer').catch(() => {});
