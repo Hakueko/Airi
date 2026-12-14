@@ -20,7 +20,7 @@ async function view(guild, cafe) {
   const best = (await query(
     `SELECT item, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' GROUP BY item ORDER BY n DESC LIMIT 1`, [gid])).rows[0];
   const top = (await query(
-    `SELECT barista_id, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL
+    `SELECT barista_id, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL AND barista_id <> user_id
        AND created_at > now() - interval '7 days' GROUP BY barista_id ORDER BY n DESC LIMIT 1`, [gid])).rows[0];
   const barista = top ? await guild.members.fetch(top.barista_id).then((m) => m.displayName).catch(() => null) : null;
   const pic = await cafeCard({

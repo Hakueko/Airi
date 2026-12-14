@@ -14,7 +14,7 @@ const BOARDS = {
     show: (v) => `${v}`, mine: 'SELECT 1 + count(*)::int AS pos FROM wallets WHERE guild_id = $1 AND credits > COALESCE((SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2), 0)',
   },
   baristas: {
-    title: 'Best baristas', sql: "SELECT barista_id AS user_id, count(*)::int AS v FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL GROUP BY barista_id ORDER BY v DESC LIMIT 8",
+    title: 'Best baristas', sql: "SELECT barista_id AS user_id, count(*)::int AS v FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL AND barista_id <> user_id GROUP BY barista_id ORDER BY v DESC LIMIT 8",
     show: (v) => `${v} brews`, mine: null,
   },
   pets: {

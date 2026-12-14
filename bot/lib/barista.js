@@ -14,7 +14,7 @@ const rankFor = (n) => [...RANKS].reverse().find((r) => n >= r.min);
 const nextRank = (n) => RANKS.find((r) => r.min > n) ?? null;
 
 async function brews(guildId, userId) {
-  return (await query("SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND barista_id = $2 AND status = 'served'", [guildId, userId])).rows[0].n;
+  return (await query("SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND barista_id = $2 AND status = 'served' AND barista_id <> user_id", [guildId, userId])).rows[0].n;
 }
 
 async function openShift(guildId, userId) {

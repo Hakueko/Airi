@@ -99,7 +99,7 @@ const ticketButtons = (o) => [new ActionRowBuilder().addComponents(
 // Under a served ticket: tip the barista (if a person brewed it) and rate the drink
 const tipRow = (o) => {
   const row = new ActionRowBuilder();
-  if (o.barista_id && !o.npc) row.addComponents(new ButtonBuilder().setCustomId(`order:tip:${o.id}`).setLabel(o.tip ? 'Tipped, thank you!' : 'Tip the barista')
+  if (o.barista_id && !o.npc && o.barista_id !== o.user_id) row.addComponents(new ButtonBuilder().setCustomId(`order:tip:${o.id}`).setLabel(o.tip ? 'Tipped, thank you!' : 'Tip the barista')
     .setEmoji('💝').setStyle(ButtonStyle.Secondary).setDisabled(Boolean(o.tip)));
   if (!o.npc) row.addComponents(new ButtonBuilder().setCustomId(`order:rate:${o.id}`).setLabel('Rate it').setEmoji('⭐').setStyle(ButtonStyle.Secondary));
   return row;
@@ -128,8 +128,10 @@ async function serve(client, orderId, quality, baristaId = null) {
   const cafeNow = await getCafe(o.guild_id);
   const expires = new Date(Date.now() + levels.freshMs(cafeNow, it.type));
   if (o.npc) return serveRegular(client, o, quality, baristaId, cafeNow);
+  // A barista brewing their own order: allowed, but it pays nothing and doesn't count for ranks, goals or badges
+  const selfBrew = Boolean(baristaId && baristaId === o.user_id);
   require('../../lib/goals').bump(o.guild_id, o.user_id, 'order').catch(() => {});
-  if (baristaId) require('../../lib/goals').bump(o.guild_id, baristaId, quality === 'perfect' ? 'perfect' : 'brew').catch(() => {});
+  if (baristaId && !selfBrew) require('../../lib/goals').bump(o.guild_id, baristaId, quality === 'perfect' ? 'perfect' : 'brew').catch(() => {});
   const trayRow = (await query(
     'INSERT INTO tray (guild_id, user_id, item, perfect, made_by, expires_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
     [o.guild_id, o.for_user ?? o.user_id, o.item, quality === 'perfect', baristaId ?? 'airi', expires],
@@ -142,7 +144,7 @@ async function serve(client, orderId, quality, baristaId = null) {
   let wage = 0;
   let before = 0;
   let shift = null;
-  if (baristaId) {
+  if (baristaId && !selfBrew) {
     const worth = o.free ? it.price : o.price; // free drinks: Airi pays the barista as usual
     before = (await barista.brews(o.guild_id, baristaId)) - 1; // this order already counts as served
     shift = await barista.openShift(o.guild_id, baristaId);
@@ -157,7 +159,7 @@ async function serve(client, orderId, quality, baristaId = null) {
       [o.guild_id, baristaId, wage],
     );
   }
-  const toTill = o.free ? 0 : baristaId ? o.price - Math.round(o.price * SPLIT.barista) : o.price;
+  const toTill = o.free ? 0 : baristaId && !selfBrew ? o.price - Math.round(o.price * SPLIT.barista) : o.price;
   await query('UPDATE cafes SET till = till + $2, total_sales = total_sales + $3 WHERE guild_id = $1', [o.guild_id, toTill, o.price]);
   const critic = o.critic ? CRITIC[quality] ?? CRITIC.okay : null;
   const grew = await levels.gain(o.guild_id, (o.free ? it.price : o.price) + (quality === 'perfect' ? levels.XP.perfectBonus : 0) + (critic?.xp ?? 0));
@@ -165,10 +167,10 @@ async function serve(client, orderId, quality, baristaId = null) {
 
   const by = baristaId ? `<@${baristaId}>` : 'Airi';
   o.regular = (await servedCount(o.guild_id, o.user_id)) >= 5;
-  const ch = await editTicket(client, o, `served by ${by} · ${QUALITY[quality]} · fresh ${stamp(expires)}`, [tipRow(o)]);
+  const ch = await editTicket(client, o, `${selfBrew ? `brewed by ${by} themselves` : `served by ${by}`} · ${QUALITY[quality]} · fresh ${stamp(expires)}`, [tipRow(o)]);
 
   // Badges
-  if (baristaId) {
+  if (baristaId && !selfBrew) {
     await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'first_brew'));
     const b = (await query(
       `SELECT count(*)::int AS n, count(*) FILTER (WHERE quality = 'perfect')::int AS p FROM orders
@@ -232,7 +234,7 @@ async function serve(client, orderId, quality, baristaId = null) {
     allowedMentions: { parse: [] },
     files: [await require('../../lib/decor').itemPicture(o.guild_id, o.item, guestId)],
   }).catch(() => {}); // DMs closed: the channel ping is enough
-  return { o, wage };
+  return { o, wage, selfBrew };
 }
 
 // The mini-game panel the barista sees (only them)
@@ -567,7 +569,7 @@ module.exports = {
       if (action === 'claim') {
         if (!cafe.barista_role && !o.npc) return say('🤖 This café has no barista role, so Airi brews every order herself.');
         if (cafe.barista_role && !interaction.member.roles.cache.has(cafe.barista_role)) return say(`🫖 Only <@&${cafe.barista_role}> can brew orders.`);
-        if (interaction.user.id === o.user_id) return say("😄 You can't brew your own order. Let a fellow barista do it!");
+        // Baristas may brew their own order (no credits or XP for it); people without the role still can't brew
         const r = await query(
           "UPDATE orders SET status = 'brewing', barista_id = $2, claimed_at = now() WHERE id = $1 AND status = 'waiting' RETURNING *",
           [orderId, interaction.user.id],
@@ -621,7 +623,9 @@ module.exports = {
         await interaction.deferUpdate();
         const res = await serve(interaction.client, orderId, quality, interaction.user.id);
         return interaction.editReply({
-          content: res
+          content: res?.selfBrew
+            ? `${QUALITY[quality]}!\n-# your own order, enjoy it · served in ${secs.toFixed(1)}s · no credits or XP for brewing your own`
+            : res
             ? `${QUALITY[quality]}!\n-# served in ${secs.toFixed(1)}s · ${g.mistakes} mistake${g.mistakes === 1 ? '' : 's'} · ${emoji.coins} +${res.wage} credits${quality === 'perfect' ? ' with the perfect bonus' : ''}${res.extra ? ` · ${res.extra}` : ''}`
             : 'Airi already served this one.',
           components: [], embeds: [],
@@ -652,7 +656,7 @@ module.exports = {
         const r = await query(
           `SELECT DISTINCT ON (o.guild_id) o.guild_id, o.barista_id, count(*)::int AS n, c.channel_id
            FROM orders o JOIN cafes c ON c.guild_id = o.guild_id AND c.is_open
-           WHERE o.status = 'served' AND o.barista_id IS NOT NULL AND o.served_at > now() - interval '7 days'
+           WHERE o.status = 'served' AND o.barista_id IS NOT NULL AND o.barista_id <> o.user_id AND o.served_at > now() - interval '7 days'
            GROUP BY o.guild_id, o.barista_id, c.channel_id ORDER BY o.guild_id, n DESC`);
         for (const row of r.rows) {
           await badges.award(row.guild_id, row.barista_id, 'barista_week');

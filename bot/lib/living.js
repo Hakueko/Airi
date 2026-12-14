@@ -204,7 +204,7 @@ async function gazette(client) {
       if (!s.cups) continue;
       const { ITEM } = require('./cafe');
       const [bar, drink, best, gb, trips, disc] = await Promise.all([
-        query(`SELECT barista_id, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL AND served_at > now() - interval '7 days' GROUP BY barista_id ORDER BY n DESC LIMIT 1`, [gid]),
+        query(`SELECT barista_id, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL AND barista_id <> user_id AND served_at > now() - interval '7 days' GROUP BY barista_id ORDER BY n DESC LIMIT 1`, [gid]),
         query(`SELECT item, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND served_at > now() - interval '7 days' GROUP BY item ORDER BY n DESC LIMIT 1`, [gid]),
         query(`SELECT item, avg(stars)::float AS a, count(*)::int AS n FROM reviews WHERE guild_id = $1 AND at > now() - interval '7 days' GROUP BY item HAVING count(*) >= 2 ORDER BY a DESC LIMIT 1`, [gid]),
         query(`SELECT user_id, text FROM guestbook WHERE guild_id = $1 AND signed_at > now() - interval '7 days' ORDER BY random() LIMIT 1`, [gid]),
