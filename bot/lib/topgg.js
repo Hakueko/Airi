@@ -82,27 +82,47 @@ async function claim(client, guildId, userId) {
   return out;
 }
 
-// Server count on the top.gg page (needs TOPGG_TOKEN from Integrations & API → Token). Every 30 minutes,
-// and a minute after joining or leaving a server.
-let lastPosted = null; let warned = false; let soon = null;
+// Server count and command list on the top.gg page. TOPGG_TOKEN = a token from top.gg → Integrations & API → Token
+// (Write permission). Current API: Bearer token, PATCH /api/v1/projects/@me/metrics and PUT …/commands.
+// Older tokens only work on the legacy API (no Bearer, /api/bots/:id/stats), so that is the fallback.
+const V1 = 'https://top.gg/api/v1/projects/@me';
+let lastPosted = null; let warned = false; let soon = null; let legacy = false;
+async function call(method, url, body, bearer = true) {
+  const r = await fetch(url, {
+    method, signal: AbortSignal.timeout(10000),
+    headers: { Authorization: bearer ? `Bearer ${process.env.TOPGG_TOKEN}` : process.env.TOPGG_TOKEN, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw Object.assign(new Error(`top.gg answered ${r.status} ${(await r.text().catch(() => '')).slice(0, 120)}`), { status: r.status });
+}
 async function postStats(client) {
-  const token = process.env.TOPGG_TOKEN;
-  if (!token || !client?.isReady?.()) return;
+  if (!process.env.TOPGG_TOKEN || !client?.isReady?.()) return;
   const n = client.guilds.cache.size;
   if (n === lastPosted) return;
   try {
-    const r = await fetch(`https://top.gg/api/bots/${client.user.id}/stats`, {
-      method: 'POST', signal: AbortSignal.timeout(10000),
-      headers: { Authorization: token, 'content-type': 'application/json' }, body: JSON.stringify({ server_count: n }),
-    });
-    if (!r.ok) throw new Error(`top.gg answered ${r.status}`);
+    if (!legacy) {
+      try { await call('PATCH', `${V1}/metrics`, { server_count: n }); } catch (e) {
+        if (e.status !== 401 && e.status !== 403) throw e;
+        legacy = true; // an older token: use the legacy API from now on
+      }
+    }
+    if (legacy) await call('POST', `https://top.gg/api/bots/${client.user.id}/stats`, { server_count: n }, false);
     lastPosted = n; warned = false; console.log(`[topgg] server count posted: ${n}`);
   } catch (e) { if (!warned) console.warn('[topgg] posting the server count failed:', e.message); warned = true; }
 }
+// The command list for top.gg's Commands tab (once per start; only with a current token)
+async function postCommands(client, commands) {
+  if (!process.env.TOPGG_TOKEN || legacy) return;
+  const list = [...commands.values()].filter((c) => c.category !== 'dev').map((c) => c.data.toJSON());
+  try { await call('PUT', `${V1}/commands`, list); console.log(`[topgg] command list posted: ${list.length}`); } catch (e) { console.warn('[topgg] posting the command list failed:', e.message); }
+}
 function watchStats(client) {
   const later = () => { clearTimeout(soon); soon = setTimeout(() => postStats(client), 60e3); };
-  client.once('ready', () => { postStats(client); setInterval(() => postStats(client), 30 * 60e3).unref(); });
+  client.once('ready', async () => {
+    await postStats(client); setInterval(() => postStats(client), 30 * 60e3).unref();
+    if (client.commands) await postCommands(client, client.commands);
+  });
   client.on('guildCreate', later); client.on('guildDelete', later);
 }
 
-module.exports = { REWARD, KEEP_DAYS, SUPPORTER, webhook, claim, postStats, watchStats };
+module.exports = { REWARD, KEEP_DAYS, SUPPORTER, webhook, claim, postStats, postCommands, watchStats };

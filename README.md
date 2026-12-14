@@ -85,7 +85,7 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 
 ## Votes
 - top.gg webhook: `POST /topgg` on the Render URL. Signed webhooks (current dashboard): `TOPGG_WEBHOOK_SECRET` = the `whs_…` secret top.gg shows after saving the URL. Legacy webhooks: Authorization = `TOPGG_WEBHOOK_AUTH`. Retries of the same vote are ignored (`votes.ext_id`).
-- Server count on top.gg: set `TOPGG_TOKEN` (top.gg → Integrations & API → Token); Airi posts it at start, every 30 min, and a minute after joining/leaving a server. Each vote waits 7 days; `/vote` claims it in that server: 30 credits + 20 XP per vote (double on weekends), Supporter badge at 10 votes, thank-you DM. `bot/lib/topgg.js`, table `votes` (migration 030).
+- top.gg page data: set `TOPGG_TOKEN` (top.gg → Integrations & API → Token, Write permission). Airi posts the server count (v1 `PATCH /api/v1/projects/@me/metrics`, legacy fallback) at start, every 30 min and a minute after joining/leaving, and the command list (`PUT …/commands`) once per start. Each vote waits 7 days; `/vote` claims it in that server: 30 credits + 20 XP per vote (double on weekends), Supporter badge at 10 votes, thank-you DM. `bot/lib/topgg.js`, table `votes` (migration 030).
 
 ## Server events
 - Rush drops: when a rush hour or café party starts, a bean drop is scheduled at a random moment in it (`drop.fall`); first three to press Grab get 15/10/5 credits (open 90 s).
