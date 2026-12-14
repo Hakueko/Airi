@@ -5,10 +5,10 @@ const { boardCard, seasonal } = require('../../lib/boardcard');
 
 // Pages, in order. `from` = command folders shown on that page.
 const PAGES = [
-  { id: 'cafe', name: 'Café', emoji: '☕', icon: 'cup', color: 'gold', from: ['cafe'], intro: 'Order drinks, earn credits, raise a pet and run your café together.' },
+  { id: 'cafe', name: 'Café', emoji: '☕', icon: 'cup', color: 'gold', from: ['cafe'], intro: 'The menu book, orders, the pantry, regulars, pets, the lab and the café\'s own life.' },
   { id: 'fun', name: 'Games', emoji: '🎲', icon: 'dice', color: 'blue', from: ['fun'], intro: 'Little games for the café tables. Wins give credits and XP (up to a daily cap).' },
   { id: 'interaction', name: 'Friends', emoji: '💕', icon: 'heart', color: 'pink', from: ['interaction'], intro: 'Hugs, pats and cheers with picture cards, plus besties and café weddings.' },
-  { id: 'profile', name: 'Profile', emoji: '⭐', icon: 'star', color: 'green', from: ['profile'], intro: 'Your café card, levels and the regulars\' leaderboard.' },
+  { id: 'profile', name: 'Profile', emoji: '⭐', icon: 'star', color: 'green', from: ['profile'], intro: 'Your café card, levels, barista skills, daily goals and the leaderboard.' },
   { id: 'chat', name: 'Talk to Airi', emoji: '💬', icon: 'chat', color: 'warm', from: ['chat'], intro: 'Mention Airi or say her name and she answers. She can even place orders for you: "airi, get Mochi a latte, it\'s on me".' },
   { id: 'utility', name: 'Tools', emoji: '🧰', icon: 'note', color: 'dim', from: ['utility'], intro: 'Handy extras: reminders, polls, birthdays, study timers and more.' },
 ];
@@ -52,7 +52,7 @@ const STEPS = (map) => [
 const FIRST = new Set(['start', 'settings']);
 
 function pageText(page, cmds, map, compact = false) {
-  const lines = [`## ${page.emoji} ${page.name}`, `-# ${page.intro}`];
+  const lines = [`${page.emoji} **${page.name}**`, `-# ${page.intro}`];
   if (page.id === 'setup') { lines.push('**First steps**', ...STEPS(map), '', '**More for admins**'); cmds = cmds.filter((c) => !FIRST.has(c.name)); }
   for (const c of cmds) {
     const subs = (c.options ?? []).flatMap((o) => (o.type === SUB ? [o.name] : o.type === GROUP ? (o.options ?? []).map((s) => `${o.name} ${s.name}`) : []));
@@ -62,7 +62,7 @@ function pageText(page, cmds, map, compact = false) {
     lines.push(`-# ${subs.map((s) => mention(map, c.name, s)).join(' ')}`);
   }
   if (page.id === 'chat') lines.push('-# She answers when mentioned or replied to; admins pick how chatty she is.');
-  if (page.id !== 'setup') lines.push('', `-# 🛠️ Admin commands are on the **Setup** page.`);
+  if (page.id !== 'setup') lines.push(`-# 🛠️ admin commands are on the Setup page · 📚 guides explain everything step by step`);
   const text = lines.join('\n');
   return text.length > 1900 && !compact ? pageText(page, cmds, map, true) : text.slice(0, 1990);
 }
@@ -80,6 +80,7 @@ function menu(current) {
       { label: 'Café guide', value: 'home', emoji: '📖', description: 'Back to the overview', default: current === 'home' },
       ...PAGES.map((p) => ({ label: p.name, value: p.id, emoji: p.emoji, default: current === p.id })),
       { label: 'Setup (admins)', value: 'setup', emoji: SETUP.emoji, description: 'Open the café, /settings and more', default: current === 'setup' },
+      ...Object.entries(require('../../lib/guides').GUIDES).map(([id, g]) => ({ label: `Guide · ${g.name}`, value: `g_${id}`, emoji: g.emoji, description: g.about, default: current === `g_${id}` })),
     ]));
 }
 
@@ -107,13 +108,19 @@ async function home(interaction) {
   const counts = PAGES.map((p) => listFor(interaction.client, p).length);
   const pic = await guideCard(interaction.client);
   const map = await commandIds(interaction);
-  const content = `-# New here? Start with ${mention(map, 'daily')}, then ${mention(map, 'order')} your first drink ☕`;
+  const content = [`📖 **Airi's café guide** · v${require('../../lib/guides').VERSION}`,
+    `-# new here? ${mention(map, 'daily')} for your first credits, then open the ${mention(map, 'menu')} book · ✨ pick "What's new" below for the latest update`].join('\n');
   if (pic) return { content, files: [pic], components: [menu('home'), links(interaction.client)] };
   // no picture: the same overview as text
   return { content: [`## 📖 Airi's café guide`, ...PAGES.map((p, i) => `${p.emoji} **${p.name}** · ${p.id === 'chat' ? 'just say hi' : `${counts[i]} commands`}`), content].join('\n'), components: [menu('home'), links(interaction.client)] };
 }
 
 async function page(interaction, id) {
+  if (id.startsWith('g_')) {
+    const g = require('../../lib/guides').GUIDES[id.slice(2)];
+    const map = await commandIds(interaction);
+    if (g) return { content: g.text((n, sub) => mention(map, n, sub)).join('\n').slice(0, 1990), files: [], attachments: [], components: [menu(id), links(interaction.client)] };
+  }
   const p = id === 'setup' ? SETUP : PAGES.find((x) => x.id === id);
   if (!p) return home(interaction);
   return { content: pageText(p, listFor(interaction.client, p), await commandIds(interaction)), files: [], attachments: [], components: [menu(p.id), links(interaction.client)] };
@@ -123,7 +130,8 @@ module.exports = {
   data: new SlashCommandBuilder()
     .setName('help')
     .setDescription('Airi\'s café guide: every command, page by page 📖')
-    .addStringOption((o) => o.setName('page').setDescription('Open a page right away').addChoices(...PAGES.map((p) => ({ name: p.name, value: p.id })), { name: 'Setup (admins)', value: 'setup' })),
+    .addStringOption((o) => o.setName('page').setDescription('Open a page right away').addChoices(...PAGES.map((p) => ({ name: p.name, value: p.id })), { name: 'Setup (admins)', value: 'setup' },
+      ...Object.entries(require('../../lib/guides').GUIDES).map(([id, g]) => ({ name: `Guide: ${g.name}`, value: `g_${id}` })))),
 
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -132,6 +140,12 @@ module.exports = {
   },
 
   components: {
+    async guide(interaction) {
+      const g = require('../../lib/guides').GUIDES[interaction.values?.[0]];
+      if (!g) return interaction.deferUpdate();
+      const map = interaction.guild ? await commandIds(interaction) : await idsFor(interaction.client.guilds.cache.first() ?? { client: interaction.client, commands: { fetch: async () => null } });
+      return interaction.reply({ content: g.text((n, sub) => mention(map, n, sub)).join('\n').slice(0, 1990), ...(interaction.guild ? { flags: MessageFlags.Ephemeral } : {}), allowedMentions: { parse: [] } });
+    },
     async help(interaction) {
       const id = interaction.values?.[0] ?? 'home';
       await interaction.deferUpdate();
@@ -157,23 +171,25 @@ async function idsFor(guild) {
 }
 
 function welcomeText(guild, owner, map) {
+  const m = (n, sub) => mention(map, n, sub);
   return [
-    `☕ Hi ${owner ? owner.displayName ?? owner.user?.username : 'there'}! Thanks for inviting me to **${guild.name}**.`,
-    'I\'m Airi, a cozy café bot. Your members order drinks, earn credits, raise café pets, play little games and chat with me.',
-    '',
-    '**Open your café in 3 steps** (use these in your server)',
-    ...STEPS(map),
-    '',
-    `Everything else is in ${mention(map, 'help')}, and the setup commands are on its **Setup** page.`,
-    '-# Only admins can see and use the setup commands.',
-  ].join('\n');
+    `☕ **Hi ${owner ? owner.displayName ?? owner.user?.username : 'there'}, thanks for inviting me to ${guild.name}!**`,
+    '-# I\'m Airi, a cozy café bot: your members order drinks from a menu book, brew them as baristas, meet the regulars, raise pets, play games and chat with me',
+    ...require('../../lib/guides').GUIDES.setup.text(m).slice(1),
+    '**Want to know more?** Pick a guide below for a deep dive into each part of the café.',
+  ].join('\n').slice(0, 1990);
+}
+// The deep-dive menu under the welcome message (works in DMs and in the server)
+function guideMenu() {
+  return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('guide:open').setPlaceholder('📚 Deep dive into…')
+    .addOptions(Object.entries(require('../../lib/guides').GUIDES).filter(([id]) => id !== 'setup').map(([id, g]) => ({ label: g.name, value: id, emoji: g.emoji, description: g.about }))));
 }
 
 async function welcomeOwner(guild, to = null) {
   const owner = to ?? await guild.fetchOwner().catch(() => null);
   const map = await idsFor(guild);
   const pic = await guideCard(guild.client).catch(() => null);
-  const msg = { content: welcomeText(guild, owner, map), files: pic ? [pic] : [], allowedMentions: { parse: [] } };
+  const msg = { content: welcomeText(guild, owner, map), files: pic ? [pic] : [], components: [guideMenu()], allowedMentions: { parse: [] } };
   if (owner && await owner.send(msg).then(() => true).catch(() => false)) return 'dm';
   // DMs closed: a short note in the server instead
   const me = guild.members.me;

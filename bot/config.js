@@ -1,7 +1,7 @@
 // Everything Airi looks like lives here, so the style stays the same everywhere.
 module.exports = {
-  version: 'v0.2',
-  news: 'Airi moved to a brand-new engine: real timers, faster replies and more to come!',
+  version: 'v1.1',
+  news: 'The Living Café: a menu book, a real pantry, regulars with stories, solo shifts, a recipe lab, pet expeditions and more. See /help → What\'s new.',
   supportUrl: 'https://discord.gg/rcY7UmDMjG',
   colors: {
     main: 0xc7b299,

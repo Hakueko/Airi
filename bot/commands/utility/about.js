@@ -8,26 +8,11 @@ function aboutCard(interaction) {
   const { client } = interaction;
   const response = Math.max(0, Date.now() - interaction.createdTimestamp);
   const shard = interaction.guild?.shardId ?? 0;
-  return card(colors.dark)
-    .setTitle('About Airi')
-    .setThumbnail(client.user.displayAvatarURL({ size: 256 }))
-    .setDescription([
-      '## ☕ Airi, your cozy café bot',
-      'Run a coffee shop with your server, adopt a pet, play games and hang out together.',
-      '',
-      `**Status** · updated <t:${Math.floor(Date.now() / 1000)}:T>`,
-      `${emoji.ping} **Ping:** \`${Math.max(0, Math.round(client.ws.ping))} ms\``,
-      `${emoji.response} **Response:** \`${response} ms\``,
-      `${emoji.node} **Node:** \`Frankfurt\` · **Shard:** \`${shard}\``,
-      `${emoji.state} **State:** ${emoji.online} Online and brewing`,
-      '',
-      '**Bot**',
-      `${emoji.version} **Version:** \`${version}\` · **Servers:** \`${client.guilds.cache.size}\``,
-      '',
-      "**What's new**",
-      `> ${news}`,
-    ].join('\n'))
-    .setFooter({ text: `Thanks for hanging out at the café! · build ${(process.env.RENDER_GIT_COMMIT ?? 'local').slice(0, 7)}` });
+  return [
+    `☕ **Airi, your cozy café bot** · ${version} · ${emoji.online} online and brewing`,
+    `-# ping ${Math.max(0, Math.round(client.ws.ping))} ms · response ${response} ms · Frankfurt · shard ${shard} · ${client.guilds.cache.size} servers · build ${(process.env.RENDER_GIT_COMMIT ?? 'local').slice(0, 7)}`,
+    `-# ✨ ${news}`,
+  ].join('\n');
 }
 
 function buttons(client) {
@@ -46,11 +31,11 @@ function buttons(client) {
 module.exports = {
   data: new SlashCommandBuilder().setName('about').setDescription('Meet Airi: status, version and useful links ☕'),
   async execute(interaction) {
-    await interaction.reply({ embeds: [aboutCard(interaction)], components: buttons(interaction.client) });
+    await interaction.reply({ content: aboutCard(interaction), components: buttons(interaction.client) });
   },
   components: {
     about: async (interaction) => {
-      await interaction.update({ embeds: [aboutCard(interaction)], components: buttons(interaction.client) });
+      await interaction.update({ content: aboutCard(interaction), embeds: [], components: buttons(interaction.client) });
     },
   },
 };

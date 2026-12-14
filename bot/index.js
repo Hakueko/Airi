@@ -1,4 +1,5 @@
 const { Client, GatewayIntentBits, Partials, Events, MessageFlags } = require('discord.js');
+require('./lib/plain').install(require('discord.js')); // v1.1: no embeds anywhere, the minimal style instead
 const db = require('./db');
 const scheduler = require('./lib/scheduler');
 const { loadCommands } = require('./lib/loader');

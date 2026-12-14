@@ -110,6 +110,8 @@ const itemBanner = (id, date = new Date()) => (season(date) === 'winter' ? `item
 
 // The daily special comes from the seasonal menu
 function dailySpecial(guildId, date = new Date()) {
+  const picked = require('./pantry').specialFor(guildId, date); // something about to expire, picked in the morning
+  if (picked && ITEM[picked]) return picked;
   const key = `${guildId}:${date.toISOString().slice(0, 10)}`;
   let h = 0;
   for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -125,3 +127,6 @@ module.exports = {
   ITEMS, ITEM, CUSTOM, stepsFor, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, saveCafe, getWallet, closedText,
   dailySpecial, priceFor, season, SEASON, itemBanner,
 };
+
+// Lab drinks register themselves as items (ITEM['l_dirtychai']); load them with the menu
+require('./lab');

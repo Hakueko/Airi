@@ -59,13 +59,27 @@ function select(draftId, field, placeholder, current, withNone) {
     .setCustomId(`hd:set:${draftId}:${field}`).setPlaceholder(placeholder).addOptions(opts));
 }
 
+// Pantry ingredients a house drink can use (2 to 5). Empty = worked out from its parts.
+const HD_ING = ['beans', 'milk', 'oatmilk', 'coconut', 'cream', 'caramel', 'vanilla', 'hazelnut', 'floral', 'berries', 'fruit', 'whitechoc', 'cocoa', 'chai', 'matcha', 'tea', 'spice', 'mint', 'ice', 'sugar', 'almonds', 'lemons', 'chocchips', 'apples', 'blueberries'];
+function ingredientsOf(d) {
+  const pantry = require('../../lib/pantry');
+  return d.ingredients && Object.keys(d.ingredients).length ? d.ingredients : pantry.fromArt(clean(d.recipe));
+}
+function ingredientSelect(d) {
+  const pantry = require('../../lib/pantry');
+  const cur = Object.keys(ingredientsOf(d));
+  return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`hd:ing:${d.id}`)
+    .setPlaceholder('🧺 Ingredients from the pantry (2 to 5)').setMinValues(2).setMaxValues(5)
+    .addOptions(HD_ING.map((k) => ({ label: pantry.ING[k].name, value: k, emoji: pantry.ING[k].emoji, default: cur.includes(k) }))));
+}
+
 async function builderView(d, note = '') {
   const r = clean(d.recipe);
   const name = d.name || 'Your drink';
   const pic = await drinkCard(r, name);
   const info = `${d.emoji || '☕'} **${name}** · \`${d.price ?? PRICE.start}\` credits${d.name ? '' : ' · *press **Name and price** to name it*'}`;
   const page = d.page === 2
-    ? [select(d.id, 'foam', `${PICK_EMOJI.foam} Foam or cream on top`, r.foam, true), select(d.id, 'topping', `${PICK_EMOJI.topping} Topping`, r.topping, true)]
+    ? [select(d.id, 'foam', `${PICK_EMOJI.foam} Foam or cream on top`, r.foam, true), select(d.id, 'topping', `${PICK_EMOJI.topping} Topping`, r.topping, true), ingredientSelect(d)]
     : [select(d.id, 'glass', `${PICK_EMOJI.glass} Glass`, r.glass), select(d.id, 'base', `${PICK_EMOJI.base} Drink`, r.base), select(d.id, 'layer', `${PICK_EMOJI.layer} Second layer`, r.layer, true)];
   const buttons = new ActionRowBuilder().addComponents(
     d.page === 2
@@ -75,7 +89,8 @@ async function builderView(d, note = '') {
     new ButtonBuilder().setCustomId(`hd:save:${d.id}`).setLabel(d.drink_id ? 'Save changes' : 'Add to the menu').setEmoji('💾').setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId(`hd:cancel:${d.id}`).setLabel('Cancel').setStyle(ButtonStyle.Secondary),
   );
-  const step = d.page === 2 ? '-# Step 2 of 2 · foam and topping' : '-# Step 1 of 2 · glass and drink';
+  const ings = require('../../lib/pantry').ingLine(ingredientsOf(d)).join(' · ');
+  const step = d.page === 2 ? `-# Step 2 of 2 · foam, topping and ingredients · uses ${ings}${d.ingredients ? '' : ' (from its parts: pick your own below)'}` : '-# Step 1 of 2 · glass and drink';
   return {
     content: [info, step, note ? `-# ${note}` : ''].filter(Boolean).join('\n'),
     embeds: [], files: pic ? [pic] : [], attachments: [], components: [...page, buttons], allowedMentions: { parse: [] },
@@ -88,6 +103,10 @@ async function newDraft(guildId, userId, drink) {
     'INSERT INTO drink_drafts (guild_id, user_id, drink_id, recipe, name, emoji, price) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
     [guildId, userId, drink?.dbId ?? null, JSON.stringify(drink?.recipe ?? STARTER), drink?.name ?? null, drink?.emoji ?? null, drink?.price ?? PRICE.start],
   );
+  if (drink?.ingredients) {
+    const x = await query('UPDATE drink_drafts SET ingredients = $2 WHERE id = $1 RETURNING *', [r.rows[0].id, JSON.stringify(drink.ingredients)]);
+    return x.rows[0];
+  }
   return r.rows[0];
 }
 
@@ -175,6 +194,12 @@ module.exports = {
         return interaction.editReply(await builderView(r.rows[0]));
       }
 
+      if (action === 'ing') {
+        const ings = Object.fromEntries(interaction.values.slice(0, 5).map((k) => [k, 1]));
+        const r = await query('UPDATE drink_drafts SET ingredients = $2 WHERE id = $1 RETURNING *', [d.id, JSON.stringify(ings)]);
+        return interaction.editReply(await builderView(r.rows[0], 'Ingredients saved: they\'re used from the pantry for every cup'));
+      }
+
       if (action === 'page') {
         const r = await query('UPDATE drink_drafts SET page = $2 WHERE id = $1 RETURNING *', [d.id, Number(arg) === 2 ? 2 : 1]);
         return interaction.editReply(await builderView(r.rows[0]));
@@ -220,16 +245,16 @@ module.exports = {
         let row;
         if (d.drink_id) {
           row = (await query(
-            `UPDATE custom_drinks SET name = $3, emoji = $4, price = $5, recipe = $6, updated_by = $7, updated_at = now()
+            `UPDATE custom_drinks SET name = $3, emoji = $4, price = $5, recipe = $6, updated_by = $7, updated_at = now(), ingredients = $8
              WHERE id = $1 AND guild_id = $2 AND deleted_at IS NULL RETURNING *`,
-            [d.drink_id, gid, d.name, d.emoji || '☕', d.price, recipe, uid])).rows[0];
+            [d.drink_id, gid, d.name, d.emoji || '☕', d.price, recipe, uid, d.ingredients ? JSON.stringify(d.ingredients) : null])).rows[0];
         } else {
           if (house.listFor(gid).length >= levels.perks(cafe.level).customDrinks) {
             return interaction.editReply(await builderView(d, '🔒 All your house drink slots are used.'));
           }
           row = (await query(
-            'INSERT INTO custom_drinks (guild_id, name, emoji, price, recipe, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-            [gid, d.name, d.emoji || '☕', d.price, recipe, uid])).rows[0];
+            'INSERT INTO custom_drinks (guild_id, name, emoji, price, recipe, created_by, ingredients) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
+            [gid, d.name, d.emoji || '☕', d.price, recipe, uid, d.ingredients ? JSON.stringify(d.ingredients) : null])).rows[0];
         }
         await query('DELETE FROM drink_drafts WHERE id = $1', [d.id]);
         if (!row) return interaction.editReply(await listView(gid, '⌛ That drink was removed in the meantime.'));

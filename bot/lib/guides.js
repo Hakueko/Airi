@@ -1,0 +1,118 @@
+// Guides (v1.1): step-by-step setup and a deep dive into every part of the café.
+// Used by the welcome DM to server owners ("Deep dive" menu) and by /help (guide pages).
+// m(name, sub) makes a clickable command mention.
+const VERSION = '1.1';
+
+const GUIDES = {
+  setup: {
+    name: 'Set up your café', emoji: '🛠️', about: 'Every step, from zero to open',
+    text: (m) => [
+      '🛠️ **Set up your café, step by step**',
+      `**1. Open the café** · ${m('start')}`,
+      '-# press **Set up for me**: Airi creates a ☕ café channel, a 📰 café news channel, a private 📋 barista news channel and a Barista role (she needs Manage Channels and Manage Roles for that, and tells you if they\'re missing)',
+      '-# or pick your own channels and role in the menus · then **Café details** for the name and tagline · then **Open the café** 🎉 (members get a welcome gift)',
+      '**2. Baristas** · give the Barista role to the people who should brew',
+      `-# orders appear in the café channel with **Claim & brew** · baristas brew a short step game · ${m('shift')} clocks them in so only on-duty baristas get pinged · no role? Airi brews everything herself`,
+      `**3. Your server's extras** · ${m('settings')}`,
+      '-# welcome cards, birthday wishes, suggestions, the favourites wall, and 🧺 **pantry, regulars & barista news**',
+      `**4. Airi's chat** · ${m('airi', 'mode')} and ${m('airi', 'channel')}`,
+      '-# she starts shy (answers when mentioned) · make her chattier, or keep her out of channels · she already stays quiet in news, rules and staff channels',
+      `**5. Levels and events** · ${m('levels', 'role-add')} and ${m('events', 'status')}`,
+      '-# give roles at levels · turn on a counting channel, rush-hour bean drops and the weekly game tournament',
+      '-# that\'s it! Everything else runs by itself: regulars walk in, the pantry restocks, the Gazette comes out on Sundays.',
+    ],
+  },
+  pantry: {
+    name: 'Menu, pantry & orders', emoji: '🧺', about: 'The menu book, ingredients that expire, sold out',
+    text: (m) => [
+      '🧺 **Menu, pantry & orders**',
+      `**The menu book** · ${m('menu')}`,
+      '-# turn the pages: every drink and sweet with its photo, price, ingredients (🟢 in stock · 🟡 low · 🔴 out), tags, reviews and a quote from a guest · seasonal picks wear a ribbon · order straight from the page',
+      `**Ordering** · ${m('order')}`,
+      '-# a ticket appears in the café channel · a barista (or Airi) brews it · it lands on your tray · rate it ⭐ afterwards, the best reviews show in the book',
+      `**The pantry** · ${m('pantry')}`,
+      '-# every drink uses real ingredients (about a third of its price) · everything is bought in batches that really expire (milk in 4 days, beans in 30…) and the oldest is used first · "Every batch" shows them all',
+      '-# sweets are baked in batches of 6 with a short baking game: clean and quick bakes one extra, a messy one burns a couple',
+      '-# festivals bring their own ingredients (gingerbread syrup, rose syrup, pumpkin spice…) that the supplier only sells while they last',
+      '-# the café gets a daily supplier budget (100 + 20 per café level), then the till pays · staff can lock the till',
+      '**Two modes** (in /settings or /pantry)',
+      '-# 🤖 **Airi restocks** (default): she buys the basics every morning, nothing ever runs out',
+      '-# 🧑‍🍳 **Baristas manage**: you buy, bake and plan · sold-out orders and a morning report (what expires, what\'s low, what went off) go to the private barista news',
+      '-# today\'s special is picked from what\'s about to expire',
+      `-# house drinks (${m('house-drinks')}) use the ingredients you pick for them in the designer`,
+    ],
+  },
+  regulars: {
+    name: 'Regulars, solo shifts & the lab', emoji: '🪑', about: 'The café cast, playing alone, secret drinks',
+    text: (m) => [
+      '🪑 **Regulars, solo shifts & the lab**',
+      `**The regulars** · ${m('regulars')}`,
+      '-# ten hand-written characters walk into your café on their own schedule (and the weather) and order like everyone else · anyone can brew their order if there\'s no barista role',
+      '-# serving them earns tips and ❤️ hearts · chat with them and bring gifts from your tray · hearts unlock their story, four chapters each',
+      '-# they sign the guest book, react to their drink, and keep the café\'s ⭐ stars up when they leave happy',
+      `**Solo shift** · ${m('shift')}`,
+      '-# five regulars in a row, just for you · clean, quick brews build a 🔥 combo · pick their favourite latte art for a bigger tip · 3 a day',
+      `**The recipe lab** · ${m('lab')}`,
+      '-# mix 2–4 pantry ingredients · 13 secret drinks to discover · the first discoverer\'s name goes on the drink and it joins the menu · rumours and a mysterious customer drop hints',
+      `**Barista ranks** · ${m('barista')}`,
+      '-# Trainee → Barista → Senior → Head barista → Master roaster · every rank gives a skill point: ⚡ speed, 🎨 latte art, 💬 charm, 🐾 pet care',
+    ],
+  },
+  pets: {
+    name: 'Pets', emoji: '🐾', about: 'Adopt, feed, explore, jobs',
+    text: (m) => [
+      '🐾 **Pets**',
+      `**Adopt** · ${m('pet', 'adopt')} · ten café pets, each with a favourite sweet`,
+      `**Care** · ${m('pet', 'feed')} · ${m('pet', 'play')} · ${m('pet', 'train')} · ${m('pet', 'shop')}`,
+      '-# they eat sweets from your tray (their favourite counts double), get hungry over time, learn tricks and wear cute things · they grow 🌱 little → 🌿 young → 🌳 grown',
+      `**Expeditions** · ${m('pet', 'explore')}`,
+      '-# 2, 4 or 8 hours out in town · they come back with credits, ingredients for the café pantry, snacks or souvenirs, and a little story in the café news',
+      `**Café jobs** · ${m('pet', 'job')}`,
+      '-# 👋 greeter (+2 on regulars\' tips) · 🐭 pantry guard (one batch keeps a day longer each morning) · 🎶 singer (regulars visit more often)',
+      `**Playdates** · ${m('pet', 'playdate')} · both pets get happier and learn something`,
+      '-# careful: hungry pets sometimes cause mischief at the tables 🐾',
+    ],
+  },
+  games: {
+    name: 'Games & events', emoji: '🎲', about: 'Mini-games, tournaments, mysteries, the league',
+    text: (m) => [
+      '🎲 **Games & events**',
+      `**Mini-games** · ${m('hangman')} ${m('memory')} ${m('brewdle')} ${m('trivia')} ${m('guessflag')} ${m('tictactoe')} ${m('nhie')} ${m('paranoia')} ${m('wyr')} ${m('tord')}`,
+      '-# wins give credits and XP (up to a daily cap) and points for the weekly tournament',
+      `**Weekly tournament** · ${m('tournament')} · the top three every Sunday win prizes and a 🏆 badge`,
+      `**Weekly mystery** · ${m('story', 'mystery')} · a new one every Monday, clues on Tue/Thu/Sat, solve it first with ${m('story', 'solve')}`,
+      `**Café league** · ${m('league')} · every café with Airi competes for the most cups served each week`,
+      '**The café lives**',
+      '-# rush hours, bean drops, a counting channel, surprises (a power cut, a busker, a free crate), a travelling merchant, the 📰 Café Gazette every Sunday and Airi\'s own story as the café grows',
+      `-# ${m('story', 'airi')} · ${m('goals')} for three small goals a day`,
+    ],
+  },
+  you: {
+    name: 'You: levels, goals & friends', emoji: '⭐', about: 'Progress, collections, friends and family',
+    text: (m) => [
+      '⭐ **You: levels, goals & friends**',
+      `**Your card** · ${m('profile', 'view')} · ${m('wallet')} · ${m('daily')}`,
+      '-# credits come from chatting, voice time, your daily tip, games, brewing and goals · XP raises your level (servers can give roles)',
+      `**Daily goals** · ${m('goals')} · three small goals a day and your collections (drinks tried, regulars befriended, secret drinks, souvenirs)`,
+      `**Stamps & loyalty** · ${m('loyalty')} · ${m('passport')} · ten orders fill a card for a free drink · every café you visit gets a passport stamp`,
+      `**Friends** · ${m('hug')} ${m('pat')} ${m('cheers')} · ${m('bestie')} · ${m('marry')} · ${m('family', 'view')}`,
+      `**Airi** · just say her name · she chats, remembers the regulars and can really place an order for you ("airi, get Mochi a latte, it's on me")`,
+    ],
+  },
+  new: {
+    name: `What's new in v${VERSION}`, emoji: '✨', about: 'The Living Café update',
+    text: (m) => [
+      `✨ **What's new in v${VERSION} · The Living Café**`,
+      `-# 📜 ${m('menu')} is a book now: photos, ingredients, reviews, sold-out stamps, order from the page`,
+      `-# 🧺 ${m('pantry')}: real ingredients that expire, a daily budget, a baking game, festival ingredients, sold-out orders and a morning report for baristas`,
+      `-# 🎨 ${m('house-drinks')}: pick the ingredients of your own drinks`,
+      `-# 🪑 ${m('regulars')}: ten characters with stories walk in, order, tip and sign the guest book`,
+      `-# 🧑‍🍳 solo shifts in ${m('shift')} · 🧪 ${m('lab')} with 13 secret drinks · 🎨 latte art · ⭐ ratings and café stars`,
+      `-# 🐾 pet expeditions, jobs, growth and playdates · 🫖 ${m('barista')} ranks and skills · 🎯 ${m('goals')}`,
+      `-# 🌦️ weather and time of day · surprises, a travelling merchant · 📰 the Sunday Gazette · 🏆 ${m('league')} · 📖 ${m('story', 'airi')} and a weekly mystery`,
+      '-# and a cleaner look everywhere: no more big boxes, just short lines and pictures',
+    ],
+  },
+};
+
+module.exports = { VERSION, GUIDES };

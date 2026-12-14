@@ -40,23 +40,40 @@ const SECTIONS = {
 const status = (ch) => (ch ? `🟢 On in <#${ch}>` : '🔴 Off');
 
 function home(guild, s, cafe = {}) {
-  const embed = card(colors.dark)
-    .setAuthor({ name: guild.name, iconURL: guild.iconURL() ?? undefined })
-    .setTitle("⚙️ Airi's settings")
-    .setDescription([
-      '**☕ Coffee Shop**',
-      cafe.is_open ? `🟢 **${cafe.name}** is open in <#${cafe.channel_id}> · manage it with **/start**` : '🔴 Closed · open it with **/start**',
-      '',
-      ...Object.values(SECTIONS).flatMap((x) => [`**${x.emoji} ${x.label}**`, status(s[x.key]), '']),
-      '**✨ Always on**',
-      '📊 Polls · 💤 AFK · ⏰ Reminders · 📖 Study café',
-      '',
-      '-# Pick a feature below to change it.',
-    ].join('\n'))
-    .setFooter({ text: 'Only staff with Manage Server can see this' });
+  const lines = [
+    "⚙️ **Airi's settings**",
+    `-# ${cafe.is_open ? `☕ ${cafe.name} is open in <#${cafe.channel_id}> · manage it with /start` : '☕ the café is closed · open it with /start'} · only staff see this`,
+    ...Object.values(SECTIONS).map((x) => `${x.emoji} **${x.label}** · ${status(s[x.key])}`),
+    `🧺 **Pantry & regulars** · ${cafe.pantry_mode === 'managed' ? 'baristas manage the pantry' : 'Airi restocks'} · regulars ${cafe.regulars_on === false ? 'off' : 'walk in'} · barista news ${cafe.staff_channel_id ? `<#${cafe.staff_channel_id}>` : 'off'}`,
+    '-# always on: polls · AFK · reminders · study café · pick a feature below to change it',
+  ];
   const menu = new StringSelectMenuBuilder().setCustomId('settings:open').setPlaceholder('Choose a feature to set up…')
-    .addOptions(Object.entries(SECTIONS).map(([id, x]) => ({ label: x.label, value: id, emoji: x.emoji })));
-  return { content: '', embeds: [embed], components: [new ActionRowBuilder().addComponents(menu)] };
+    .addOptions([...Object.entries(SECTIONS).map(([id, x]) => ({ label: x.label, value: id, emoji: x.emoji })),
+      { label: 'Pantry, regulars & barista news', value: 'living', emoji: '🧺' }]);
+  return { content: lines.join('\n'), embeds: [], components: [new ActionRowBuilder().addComponents(menu)], allowedMentions: { parse: [] } };
+}
+
+// v1.1: the pantry mode, the regulars and the private barista news channel
+function living(cafe, note = '') {
+  const lines = [
+    note,
+    '🧺 **Pantry, regulars & barista news**',
+    `-# pantry: ${cafe.pantry_mode === 'managed' ? '🧑‍🍳 the baristas buy, bake and plan (sold-out items and the morning report go to the barista news)' : '🤖 Airi restocks the basics every morning, nothing ever runs out'}`,
+    `-# regulars: ${cafe.regulars_on === false ? '🔴 they stay home' : '🟢 they walk in now and then and order (only when people are around)'}`,
+    `-# barista news: ${cafe.staff_channel_id ? `🟢 <#${cafe.staff_channel_id}>` : '🔴 off · pick a private channel for your baristas'}`,
+  ].filter(Boolean);
+  return {
+    content: lines.join('\n'), embeds: [], allowedMentions: { parse: [] },
+    components: [
+      new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId('settings:staff').setPlaceholder('📋 Barista news channel (private)…')
+        .setChannelTypes(ChannelType.GuildText).setMinValues(0).setMaxValues(1)),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('settings:home').setLabel('Back').setEmoji('⬅️').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('settings:pmode').setLabel(cafe.pantry_mode === 'managed' ? 'Let Airi restock' : 'Let baristas manage').setEmoji(cafe.pantry_mode === 'managed' ? '🤖' : '🧑‍🍳').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('settings:regs').setLabel(cafe.regulars_on === false ? 'Regulars on' : 'Regulars off').setEmoji('🪑').setStyle(ButtonStyle.Secondary),
+      ),
+    ],
+  };
 }
 
 function section(guild, s, id, note = '') {
@@ -140,7 +157,22 @@ module.exports = {
              WHERE m.guild_id = $1 AND u.birthday_month IS NOT NULL`, [g.id]);
           s._bdayCount = c.rows[0].n;
         }
+        if (id2 === 'living') return interaction.editReply(living(await getCafe(g.id)));
         return interaction.editReply(section(g, s, id2));
+      }
+      if (action === 'staff') {
+        const ch = interaction.channels.first();
+        if (ch && !ch.permissionsFor(g.members.me)?.has([P.ViewChannel, P.SendMessages])) return interaction.editReply(living(await getCafe(g.id), `⚠️ I can't post in ${ch} yet. Please let me see it and send messages there.`));
+        await query('UPDATE cafes SET staff_channel_id = $2 WHERE guild_id = $1', [g.id, ch?.id ?? null]);
+        return interaction.editReply(living(await getCafe(g.id), ch ? `✅ Barista news goes to ${ch}. Keep it private for your baristas.` : '✅ Barista news is off.'));
+      }
+      if (action === 'pmode') {
+        await query("UPDATE cafes SET pantry_mode = CASE WHEN pantry_mode = 'auto' THEN 'managed' ELSE 'auto' END WHERE guild_id = $1", [g.id]);
+        return interaction.editReply(living(await getCafe(g.id), '✅ Saved.'));
+      }
+      if (action === 'regs') {
+        await query('UPDATE cafes SET regulars_on = NOT regulars_on WHERE guild_id = $1', [g.id]);
+        return interaction.editReply(living(await getCafe(g.id), '✅ Saved.'));
       }
 
       if (action === 'channel') {

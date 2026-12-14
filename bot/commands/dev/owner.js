@@ -4,12 +4,16 @@
 //   airi take credits @user 200     → removes credits (never below 0)
 //   airi cafe max / airi cafe level 12 → sets this server's café level (20 = every unlock)
 //   airi usage / airi usage 7 / airi usage 30 → Airi chat tokens and cost across all servers (today, or the last N days)
+//   airi preview update log → shows the v1.1 Update Log here · airi send update log → posts it in every café's news once
+//   airi visit / airi visit juniper → a regular walks into this café now
 const { query } = require('../../db');
 
 const LINE = /^airi,?\s+(give|take)\s+(xp|credits?)\s+<@!?(\d+)>\s+(\d{1,7})\s*$/i;
 const CAFE = /^airi,?\s+caf[eé]\s+(?:level\s+)?(max|\d{1,2})\s*$/i;
 const USAGE = /^airi,?\s+usage(?:\s+(\d{1,3}))?\s*$/i;
-const isOwnerLine = (t) => LINE.test(t) || CAFE.test(t) || USAGE.test(t);
+const UPDATE = /^airi,?\s+(preview|send)\s+update(?:\s+log)?\s*$/i;
+const VISIT = /^airi,?\s+(?:regular|visit)(?:\s+([a-z]+))?\s*$/i;
+const isOwnerLine = (t) => LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
@@ -60,9 +64,24 @@ module.exports = {
   setup(client) {
     client.on('messageCreate', async (message) => {
       const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
-      if (!message.guild || message.author.bot || (!m && !c && !u)) return;
+      const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
+      if (up) { // the v1.1 Update Log: preview here, or send to every café's news once
+        const log = require('../../lib/updatelog');
+        if (up[1].toLowerCase() === 'preview') return message.channel.send(log.message()).catch(() => {});
+        await message.reply({ content: '📣 Sending the Update Log to every café… I\'ll tell you when it\'s done.', allowedMentions: { parse: [] } }).catch(() => {});
+        const r = await log.sendAll(client, (s2, f2, total) => message.channel.send({ content: `-# 📣 ${s2 + f2}/${total}…` }).catch(() => {}));
+        return message.reply({ content: `📣 **Update Log sent** to ${r.sent} café${r.sent === 1 ? '' : 's'}${r.failed ? ` · ${r.failed} couldn't be reached (no channel or no permission)` : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
+      }
+      if (vi) { // a regular walks in right now (for testing and the showroom)
+        const npcs = require('../../lib/npcs');
+        const key = vi[1]?.toLowerCase();
+        if (key && !npcs.NPC[key]) return message.reply({ content: `-# regulars: ${npcs.KEYS.join(', ')}`, allowedMentions: { parse: [] } }).catch(() => {});
+        const r = await npcs.visit(client, message.guild.id, { force: true, npcKey: key ?? null }).catch((e) => ({ error: e.message }));
+        return message.react(r && !r.error ? '☕' : '⚠️').catch(() => {});
+      }
       if (u) {
         const days = u[1] ? Math.max(1, Math.min(365, Number(u[1]))) : 0;
         const parts = await usageReport(client, days).catch((e) => [`⚠️ ${e.message}`]);

@@ -29,6 +29,7 @@ const LAYOUT = [
   { name: '☕ The café', channels: [
     { key: 'cafe', name: '☕・café', topic: 'Order here! /order, /menu, /tray. Baristas brew in this channel.' },
     { key: 'cafenews', name: '🔔・café-news', ro: true, topic: 'Café news: level-ups, festivals, pets showing off.' },
+    { key: 'baristanews', name: '📋・barista-news', ro: true, topic: 'What the baristas see: sold-out orders, the pantry and the morning report (private in a normal server).' },
     { key: 'chat', name: '💬・chat', topic: 'Chat with everyone. Say hi to Airi!' },
     { key: 'games', name: '🎲・games', topic: '/brewdle, /trivia, /guessflag, /tictactoe, /tord, /wyr, /nhie' },
     { key: 'favorites', name: '⭐・favorites', ro: true, topic: 'The café favourites wall.' },
@@ -92,8 +93,8 @@ async function build(guild, say) {
   const gid = guild.id;
   await query(`INSERT INTO cafes (guild_id) VALUES ($1) ON CONFLICT DO NOTHING`, [gid]);
   await query(`UPDATE cafes SET name = $2, tagline = $3, channel_id = $4, barista_role = $5, log_channel_id = $6, is_open = true,
-                 opened_at = COALESCE(opened_at, now()), chat_mode = 'chatty' WHERE guild_id = $1`,
-  [gid, 'Airi\'s Café', 'Try everything here before you add Airi ☕', ch.cafe.id, role.barista.id, ch.cafenews.id]);
+                 opened_at = COALESCE(opened_at, now()), chat_mode = 'chatty', staff_channel_id = $7 WHERE guild_id = $1`,
+  [gid, 'Airi\'s Café', 'Try everything here before you add Airi ☕', ch.cafe.id, role.barista.id, ch.cafenews.id, ch.baristanews?.id ?? null]);
   await setSettings(gid, { welcomeCh: ch.welcome.id, suggestCh: ch.suggestions.id, favoritesCh: ch.favorites.id, birthdayCh: ch.birthdays.id });
   for (const r of ROLES.filter((x) => x.level)) {
     await query('INSERT INTO level_roles (guild_id, level, role_id) VALUES ($1, $2, $3) ON CONFLICT (guild_id, level) DO UPDATE SET role_id = $3', [gid, r.level, role[r.key].id]);

@@ -35,18 +35,16 @@ module.exports = {
     }
     const f = p.festival;
     const gid = interaction.guildId;
-    const e = card(colors.main).setTitle(`${f.emoji} ${f.name} festival`)
-      .setDescription([
-        f.intro,
-        '',
-        ...f.items.map((i) => `${i.emoji} **${i.name}** · \`${priceFor(i, gid)}\``),
-        '',
-        `**Café goal** ${bar(Math.min(p.served, f.goal), f.goal)} \`${Math.min(p.served, f.goal)}/${f.goal}\`${p.done ? ' 🎆 reached!' : ''}`,
-        `**You** ${p.mine >= p.personal ? `✅ ${f.emoji} badge earned` : `${p.mine}/${p.personal} festival drinks for the badge`}`,
-      ].join('\n'))
-      .setFooter({ text: `Until ${fmt(f.end)} · order with /order · everyone who helps reach the goal gets ${festival.REWARD.credits} credits` });
     const pic = f.items[0] && require('../../lib/housedrinks').bannerFile(f.items[0].id);
-    return interaction.reply({ embeds: [pic ? e.setImage(`attachment://${f.items[0].id}.png`) : e], files: pic ? [pic] : [], flags: MessageFlags.Ephemeral });
+    return interaction.reply({
+      content: [
+        `${f.emoji} **${f.name} festival** · until ${fmt(f.end)}`,
+        `-# ${f.intro}`,
+        `-# ${f.items.map((i) => `${i.emoji} ${i.name} ${priceFor(i, gid)}`).join(' · ')}`,
+        `-# café goal ${Math.min(p.served, f.goal)}/${f.goal}${p.done ? ' 🎆 reached!' : ''} · you: ${p.mine >= p.personal ? `${f.emoji} badge earned` : `${p.mine}/${p.personal} festival drinks for the badge`} · helpers get ${festival.REWARD.credits} credits when the goal is reached`,
+      ].join('\n'),
+      files: pic ? [pic] : [], flags: MessageFlags.Ephemeral,
+    });
   },
 
   async setup() {

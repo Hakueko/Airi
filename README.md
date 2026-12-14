@@ -108,3 +108,21 @@ Works on phones (portrait: swipe to look around; tap a chair, then tap again to 
 ## Activity extras
 - Quick emotes: 👋 ☕ 💕 😂 😴 buttons in the bar when seated (`POST /api/emote`, one per 2 s); a bubble shows above the seat for everyone for ~7 s (kept in memory).
 - Drinks on the table: the newest unexpired item on each person's tray shows next to their seat (`state()` → `p.drink`).
+
+## v1.1 · The Living Café
+
+- **Style**: no embeds anywhere (`bot/lib/plain.js` converts any embed into a bold headline, the text and `-#` grey lines; `/embed` keeps real embeds with `keepEmbeds: true`).
+- **Menu book** `/menu` (`bot/lib/menubook.js`): two items per page, photos cropped from the banners, ingredients with stock dots, reviews, sold-out stamps; chapters Coffee, Tea & more, Sweets, Festival, House drinks, Discovered. Order from the page.
+- **Reviews**: "Rate it" under served tickets (1–5 stars + a short note). Café stars (`bot/lib/stars.js`) from reviews, the food critic and how happy the regulars are.
+- **Pantry** `/pantry` (`bot/lib/pantry.js`): 29 ingredients plus 7 festival-only ones (sold only during their festival), real shelf lives, ingredients ≈ 27–38% of an item's price, a short baking game (clean = one extra, messy = two burnt), an "Every batch" view, every purchase is its own batch (oldest used first), sweets baked in batches of 6, a daily budget of 100 + 20 × café level (then the till, which staff can lock). Modes: `auto` (Airi restocks every morning, default) and `managed`. Sold out → a friendly reply and one grouped note per day in the private barista news (`cafes.staff_channel_id`) with restock buttons; a morning report at 06:00 UTC. Today's special prefers something about to expire.
+- **Regulars** `/regulars` (`bot/lib/npcs.js`): ten hand-written characters visit active cafés (people around in the last 6 hours), order on the board (anyone can brew them if there's no barista role), tip, give hearts, unlock four story chapters each, sign the guest book. Rare visitors: the travelling merchant, the mystery customer (lab hints). Owner line `airi visit [name]`.
+- **Solo shift** in `/shift` (`bot/lib/solo.js`): five regulars in a row, combos, latte art, 3 a day. **Latte art**: the art step asks for a pattern; regulars tip more for their favourite.
+- **Recipe lab** `/lab` (`bot/lib/lab.js`): 13 secret drinks (one is Airi's Honey Oat Latte) (exact ingredient sets), 5 tries a day, the first discoverer is named, discovered drinks join the menu (`l_<key>` items).
+- **Pets** (`bot/lib/petlife.js`): `/pet explore` (2/4/8h, finds + a story), `/pet job` (greeter, pantry guard, singer), growth stages, `/pet playdate`.
+- **Barista** `/barista` (`bot/lib/skills.js`): ranks up to Master roaster, one skill point per rank (speed, art, charm, care).
+- **Goals** `/goals` (`bot/lib/goals.js`): three daily goals and collections.
+- **Living café** (`bot/lib/living.js`, `bot/lib/weather.js`): weather and time of day per server, surprises (power cut, busker, free crate), the Sunday Café Gazette, the café league `/league` between servers, `/story airi` chapters by café level and a weekly mystery (`/story solve`).
+- **Help & welcome** (`bot/lib/guides.js`): guide pages in `/help`, and the owner's welcome DM explains setup first, then a "Deep dive" menu.
+- **Update Log**: owner lines `airi preview update log` (here) and `airi send update log` (every café's news, once).
+- **House drinks** pick 2–5 pantry ingredients in the designer (`custom_drinks.ingredients`, migration 034); without a pick they're worked out from the drink's parts. The menu book shows seasonal ribbons, tags and who wrote each quote.
+- Migrations `033_v1_1_living_cafe.sql` and `034_house_drink_ingredients.sql`. Version 1.1.0.

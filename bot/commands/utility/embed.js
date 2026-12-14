@@ -24,7 +24,7 @@ function toEmbed(d, preview = false) {
 function view(d, note = '') {
   return {
     content: `📝 **Embed preview** · will be sent to <#${d.channelId}>${note ? `\n${note}` : ''}`,
-    embeds: [toEmbed(d, true)],
+    embeds: [toEmbed(d, true)], keepEmbeds: true,
     components: [new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('embed:text').setLabel('Edit text').setEmoji('✏️').setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId('embed:style').setLabel('Colour & images').setEmoji('🎨').setStyle(ButtonStyle.Secondary),
@@ -110,7 +110,7 @@ module.exports = {
         }
         const channel = await interaction.guild.channels.fetch(d.channelId).catch(() => null);
         if (!channel) return interaction.update({ content: '☕ That channel is gone. Start again with **/embed**.', embeds: [], components: [] });
-        await channel.send({ embeds: [toEmbed(d)] });
+        await channel.send({ embeds: [toEmbed(d)], keepEmbeds: true });
         drafts.delete(key(interaction));
         return interaction.update({ content: `✅ **Sent** to ${channel}!`, embeds: [], components: [] });
       }

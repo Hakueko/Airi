@@ -25,16 +25,18 @@ module.exports = {
       if (today.rowCount) return interaction.reply({ content: '📖 You already signed today. Come back tomorrow!', flags: MessageFlags.Ephemeral });
       const note = interaction.options.getString('note').replace(/\n/g, ' ');
       await query('INSERT INTO guestbook (guild_id, user_id, text) VALUES ($1, $2, $3)', [gid, interaction.user.id, note]);
+      require('../../lib/goals').bump(gid, interaction.user.id, 'guestbook').catch(() => {});
       return interaction.reply({ content: `-# 📖 **${interaction.member.displayName}** signed the guest book: *"${note}"*`, allowedMentions: { parse: [] } });
     }
 
     await interaction.deferReply();
+    const { NPC } = require('../../lib/npcs');
     const r = await query('SELECT *, count(*) OVER ()::int AS total FROM guestbook WHERE guild_id = $1 ORDER BY signed_at DESC LIMIT 10', [gid]);
-    const lines = r.rows.map((x) => `> *"${x.text}"*\n-# <@${x.user_id}> · ${stamp(x.signed_at, 'D')}`);
+    const who = (id) => (id.startsWith('npc:') ? `${NPC[id.slice(4)]?.emoji ?? ''} ${NPC[id.slice(4)]?.name ?? 'a regular'}` : `<@${id}>`);
+    const lines = r.rows.map((x) => `> *"${x.text}"*\n-# ${who(x.user_id)} · ${stamp(x.signed_at, 'D')}`);
     await interaction.editReply({
-      embeds: [card(colors.dark).setTitle(`📖 ${cafe.name} · guest book`)
-        .setDescription(lines.length ? lines.join('\n') : 'The pages are still empty. Be the first with **/guestbook sign**!')
-        .setFooter({ text: `${r.rows[0]?.total ?? 0} notes · one per person per day` })],
+      content: [`📖 **${cafe.name} · guest book**`, `-# ${r.rows[0]?.total ?? 0} notes · one per person per day · regulars sign it too`,
+        ...(lines.length ? lines : ['-# the pages are still empty · be the first with /guestbook sign'])].join('\n').slice(0, 1990),
       allowedMentions: { parse: [] },
     });
   },
