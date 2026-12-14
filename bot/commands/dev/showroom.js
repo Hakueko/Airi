@@ -46,6 +46,7 @@ const LAYOUT = [
   ] },
   { name: '🔒 Team', team: true, channels: [
     { key: 'teamchat', name: 'team-chat', topic: 'Team only.' },
+    { key: 'errors', name: 'airi-errors', topic: 'Errors from every server (put this channel\'s ID in ERROR_CHANNEL_ID on Render).' },
   ] },
 ];
 
@@ -186,7 +187,7 @@ module.exports = {
       const say = (text) => status?.edit(text).catch(() => {});
       try {
         const { ch } = await build(message.guild, say);
-        await say(`✅ Done! Start at ${ch.welcome}. Next: Server Settings → **Server Template** to make a template link.\n-# Airi's café here is open, chatty, with level roles at 5, 10, 15 and 30. Make yourself **Airi Team** in Server Settings → Roles.`);
+        await say(`✅ Done! Start at ${ch.welcome}. Next: Server Settings → **Server Template** to make a template link.\n-# Airi's café here is open, chatty, with level roles at 5, 10, 15 and 30. Make yourself **Airi Team** in Server Settings → Roles.\n-# For error reports, put this ID in **ERROR_CHANNEL_ID** on Render: \`${ch.errors.id}\``);
       } catch (e) {
         console.error('[showroom]', e);
         await say(`⚠️ ${e.message}`);

@@ -72,7 +72,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     if (interaction.isChatInputCommand()) {
       const cmd = commands.get(interaction.commandName);
-      if (cmd) await cmd.execute(interaction);
+      if (cmd) { await cmd.execute(interaction); await require('./lib/updatetip').maybeTip(interaction); }
       return;
     }
     if (interaction.isButton() || interaction.isModalSubmit() || interaction.isAnySelectMenu()) {
@@ -82,11 +82,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
   } catch (err) {
     console.error(`[interaction] ${interaction.commandName ?? interaction.customId}:`, err);
+    require('./lib/report').report(client, err, { what: interaction.commandName ? `/${interaction.commandName}${interaction.options?.getSubcommand?.(false) ? ` ${interaction.options.getSubcommand(false)}` : ''}` : `button ${interaction.customId.split(':').slice(0, 2).join(':')}`, guild: interaction.guild, user: interaction.user?.id });
     await safeReply(interaction, oops);
   }
 });
 
-process.on('unhandledRejection', (err) => console.error('[unhandled]', err));
+process.on('unhandledRejection', (err) => { console.error('[unhandled]', err); require('./lib/report').report(client, err, { what: 'Unhandled error' }); });
+client.on(Events.Error, (err) => { console.error('[client]', err); require('./lib/report').report(client, err, { what: 'Discord connection error' }); });
 
 (async () => {
   // On a Render web service the café Activity page is served here; it also tells Render this copy is up
