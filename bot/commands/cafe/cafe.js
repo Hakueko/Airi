@@ -35,8 +35,15 @@ async function view(guild, cafe) {
     new ButtonBuilder().setCustomId('cafe:unlocks').setLabel('Unlocks').setEmoji('🔓').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('cafe:decor').setLabel('Decorate').setEmoji('🪴').setStyle(ButtonStyle.Secondary),
   );
-  // Just the picture and the buttons (no embed)
-  if (pic) return { content: '', embeds: [], files: [pic], components: [buttons], allowedMentions: { parse: [] } };
+  // The picture, two small lines (v1.1) and the buttons
+  const w = require('../../lib/weather').now(gid);
+  const rank = await require('../../lib/living').rankOf(gid).catch(() => null);
+  const sur = await require('../../lib/living').surpriseNow(gid).catch(() => null);
+  const head = [
+    `☕ **${cafe.name}** · level ${cafe.level} · ${require('../../lib/stars').show(cafe.stars)}`,
+    `-# ${w.line}${rank ? ` · #${rank.rank} of ${rank.total} in the café league` : ''} · pantry: ${cafe.pantry_mode === 'managed' ? 'run by the baristas' : 'Airi restocks'}${sur ? ` · ${require('../../lib/living').SURPRISES[sur].emoji} ${require('../../lib/living').SURPRISES[sur].what}` : ''}`,
+  ].join('\n');
+  if (pic) return { content: head, embeds: [], files: [pic], components: [buttons], allowedMentions: { parse: [] } };
 
   // Text card if the picture can't be drawn
   const e = card(colors.dark).setTitle(`☕ ${cafe.name} · level ${cafe.level}`).setDescription([

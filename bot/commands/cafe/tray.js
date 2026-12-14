@@ -27,19 +27,22 @@ async function trayView(guildId, userId, note = '') {
   const lines = rows.map((t, i) => {
     const it = ITEM[t.item];
     const by = t.made_by === 'airi' ? 'Airi' : `<@${t.made_by}>`;
-    return `**${i + 1}.** ${it.emoji} **${it.name}**${t.perfect ? ' ⭐' : ''}\n-# by ${by} · fresh ${stamp(t.expires_at)}`;
+    return `${i + 1}. ${it.emoji} **${it.name}**${t.perfect ? ' ⭐' : ''}\n-# by ${by} · fresh ${stamp(t.expires_at)}`;
   });
   const enjoying = w?.perk_until && new Date(w.perk_until) > new Date()
-    ? `\n\n${emoji.coffee} Enjoying a **${ITEM[w.perk_item]?.name ?? 'treat'}** · **+${w.perk_xp}% XP** until ${stamp(w.perk_until, 't')}` : '';
-  const embed = card(colors.main).setTitle(`🍽️ Your tray · ${rows.length}/${trayMax}`)
-    .setDescription((lines.length ? lines.join('\n') : 'Your tray is empty. Order something with **/order**! ☕') + enjoying + (note ? `\n\n${note}` : ''))
-    .setFooter({ text: 'Enjoy it for an XP boost, gift it to a friend, or share it with the table' });
+    ? `-# ${emoji.coffee} enjoying a ${ITEM[w.perk_item]?.name ?? 'treat'} · +${w.perk_xp}% XP until ${stamp(w.perk_until, 't')}` : '';
+  const content = [
+    note,
+    `🍽️ **Your tray** · ${rows.length}/${trayMax}`,
+    lines.length ? '-# enjoy it for an XP boost, gift it to a friend, or share it with the table' : '-# empty · order something with /order ☕',
+    ...lines, enjoying,
+  ].filter(Boolean).join('\n');
   const components = rows.map((t, i) => new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`tray:enjoy:${t.id}`).setLabel(`${i + 1}. Enjoy`).setEmoji(ITEM[t.item].type === 'drink' ? '☕' : '😋').setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId(`tray:gift:${t.id}`).setLabel('Gift').setEmoji('🎁').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId(`tray:share:${t.id}`).setLabel('Share with the table').setEmoji('🤝').setStyle(ButtonStyle.Secondary),
   ));
-  return { embeds: [embed], components, allowedMentions: { parse: [] } };
+  return { content, embeds: [], components, allowedMentions: { parse: [] } };
 }
 
 // Takes one item off someone's tray (only if it's still theirs and still fresh)

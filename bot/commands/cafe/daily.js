@@ -58,19 +58,15 @@ module.exports = {
     const parts = [`${D.base} tip`];
     if (bonus) parts.push(`+${bonus} streak`);
     if (weekly) parts.push(`+${weekly} weekly bonus 🎁`);
+    const vote = await require('../../lib/votenudge').voteLine(interaction.client, interaction.user.id);
     await interaction.editReply({
-      embeds: [card(weekly ? colors.gold : colors.main)
-        .setAuthor({ name: `${interaction.member.displayName}'s tip jar`, iconURL: interaction.user.displayAvatarURL() })
-        .setTitle(`💰 +${total} credits`)
-        .setDescription([
-          `Airi slides a warm cup and your tip across the counter at **${cafe.name}**. ☕`,
-          '',
-          note,
-          `${emoji.arrow} **This week** · ${week(streak)}`,
-          `${emoji.coins} **Wallet** · \`${r.rows[0].credits}\` credits`,
-          `-# ${parts.join(' · ')} · next tip ${stamp(now + DAY)}`,
-          await require('../../lib/votenudge').voteLine(interaction.client, interaction.user.id),
-        ].filter((x) => x !== null).join('\n'))],
+      content: [
+        `💰 **+${total} credits** · Airi slides your tip across the counter at ${cafe.name}`,
+        `-# ${note.replace(/\*\*/g, '')} · this week ${week(streak)}`,
+        `-# ${parts.join(' · ')} · wallet ${r.rows[0].credits} · next tip ${stamp(now + DAY)}`,
+        vote,
+      ].filter(Boolean).join('\n'),
+      allowedMentions: { parse: [] },
     });
   },
 };

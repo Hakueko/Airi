@@ -22,7 +22,7 @@ const MAX_TRIES = 5; // per person per day
 
 // Lab drinks are items like house drinks (ITEM['l_dirtychai']), with fixed ingredients
 for (const s of SECRETS) {
-  const hot = require('./drinkart').describe(s.recipe).hot;
+  const hot = !['iced', 'jar'].includes(s.recipe.glass); // (no drinkart here: it would load in a circle with cafe.js)
   CUSTOM.set(`l_${s.key}`, {
     id: `l_${s.key}`, name: s.name, emoji: s.emoji, price: s.price, type: 'drink', recipe: s.recipe, lab: s.key, hot,
     ingredients: Object.fromEntries(s.ings.map((k) => [k, 1])), tags: ['discovered', hot ? 'hot' : 'cold'],

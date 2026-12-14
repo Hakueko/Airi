@@ -39,15 +39,15 @@ module.exports = {
       badges: earned.length, messages: w.messages, voiceHours: Math.round(w.voice_min / 60),
     });
     if (pic) {
-      const lines = [
-        ready ? `${emoji.arrow} Daily tip is **ready!** Use **/daily**` : `${emoji.arrow} Next daily tip ${stamp(next)}`,
-        perk, badgeLine,
-        self ? '-# Chatting and hanging out in voice (with someone) earn credits, up to a limit each day.' : '',
-        self ? await require('../../lib/votenudge').voteLine(interaction.client, user.id) : '',
-      ].filter(Boolean);
+      const vote = self ? await require('../../lib/votenudge').voteLine(interaction.client, user.id) : '';
       return interaction.editReply({
-        embeds: [card().setDescription(lines.join('\n')).setImage('attachment://wallet.png').setFooter({ text: footer })],
-        files: [pic],
+        content: [
+          `👛 **${member?.displayName ?? user.username}'s wallet** · ${w.credits} credits`,
+          `-# ${ready ? 'daily tip ready: /daily' : `next daily tip ${stamp(next)}`}${perk ? ` · ${perk.replace(/\*\*/g, '')}` : ''} · ${footer}`,
+          earned.length ? `-# ${earned.map((b) => `${b.emoji} ${b.name}`).join(' · ')}` : '',
+          vote,
+        ].filter(Boolean).join('\n'),
+        files: [pic], allowedMentions: { parse: [] },
       });
     }
 

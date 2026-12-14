@@ -46,8 +46,10 @@ async function panel(guild, cafe, note = '') {
       .setPlaceholder('Café news channel (optional): badges, seats, upgrades…').setChannelTypes(ChannelType.GuildText).setMinValues(0).setMaxValues(1)),
     new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId('start:role')
       .setPlaceholder('Barista role (optional)…').setMinValues(0).setMaxValues(1)),
+    new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId('start:staffchannel')
+      .setPlaceholder('📋 Barista news (private): sold out, pantry, morning report…').setChannelTypes(ChannelType.GuildText).setMinValues(0).setMaxValues(1)),
     new ActionRowBuilder().addComponents(
-      ...(!cafe.channel_id || !cafe.log_channel_id || !cafe.barista_role
+      ...(!cafe.channel_id || !cafe.log_channel_id || !cafe.barista_role || !cafe.staff_channel_id
         ? [new ButtonBuilder().setCustomId('start:auto').setLabel('Set up for me').setEmoji('✨').setStyle(ButtonStyle.Primary)] : []),
       new ButtonBuilder().setCustomId('start:details').setLabel('Café details').setEmoji('✏️').setStyle(cafe.name ? ButtonStyle.Secondary : ButtonStyle.Primary),
       new ButtonBuilder().setCustomId('start:mischief').setLabel(cafe.mischief === false ? 'Turn mischief on' : 'Turn mischief off').setEmoji('🐾').setStyle(ButtonStyle.Secondary),
@@ -85,9 +87,9 @@ async function autoSetup(g, cafe) {
     }
     if (role) patch.barista_role = role.id;
   }
-  const needCafe = !(await have(cafe.channel_id)); const needNews = !(await have(cafe.log_channel_id));
+  const needCafe = !(await have(cafe.channel_id)); const needNews = !(await have(cafe.log_channel_id)); const needStaff = !(await have(cafe.staff_channel_id));
   let parent = null;
-  if (needCafe || needNews) {
+  if (needCafe || needNews || needStaff) {
     parent = await g.channels.create({ name: '☕ Café', type: ChannelType.GuildCategory, reason: 'Airi café setup (/start)' }).catch(() => null);
   }
   if (needCafe) {
@@ -105,6 +107,15 @@ async function autoSetup(g, cafe) {
     }).catch((e) => { failed.push(`the café news channel (${e.message})`); return null; });
     if (ch) { made.push(`${ch}`); patch.log_channel_id = ch.id; }
   }
+  if (needStaff) { // private: only the baristas (and staff, who see everything) read it
+    const ch = await g.channels.create({
+      name: '📋・barista-news', type: ChannelType.GuildText, parent: parent?.id, topic: 'For baristas: sold-out orders, the pantry, the morning report and the travelling merchant',
+      permissionOverwrites: [{ id: g.roles.everyone.id, deny: [P.ViewChannel] }, { id: me.id, allow: mine },
+        ...(role ?? (patch.barista_role || cafe.barista_role) ? [{ id: (role?.id ?? patch.barista_role ?? cafe.barista_role), allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory] }] : [])],
+      reason: 'Airi café setup (/start)',
+    }).catch((e) => { failed.push(`the barista news channel (${e.message})`); return null; });
+    if (ch) { made.push(`${ch}`); patch.staff_channel_id = ch.id; }
+  }
   if (!cafe.name) patch.name = `${g.name.replace(/[^\p{L}\p{N} '&.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 34) || 'Cozy'} Café`;
   if (Object.keys(patch).length) cafe = await saveCafe(g.id, patch);
   const lines = [];
@@ -120,19 +131,13 @@ async function autoSetup(g, cafe) {
 }
 
 function grandOpening(cafe) {
-  const embed = card(colors.gold)
-    .setTitle(`🎉 ${cafe.name} is now open!`)
-    .setDescription([
-      cafe.tagline ? `*${cafe.tagline}*\n` : '',
-      'The lamps are on, the espresso machine is humming and the first croissants just came out of the oven. Pull up a chair! ☕',
-      '',
-      `${emoji.coins} Every guest gets a **welcome gift of ${cafe.welcome_gift} credits**. Press the button below to grab yours!`,
-      `${emoji.arrow} Then try **/menu** to see what we serve.`,
-    ].join('\n'))
-    .setImage('attachment://grand_opening.png')
-    .setFooter({ text: 'One gift per guest · enjoy your stay' });
+  const content = [
+    `🎉 **${cafe.name} is now open!**${cafe.tagline ? ` · *${cafe.tagline}*` : ''}`,
+    '-# the lamps are on, the espresso machine is humming and the first croissants just came out of the oven · pull up a chair ☕',
+    `-# every guest gets a welcome gift of ${cafe.welcome_gift} credits: press the button · then open the menu book with /menu`,
+  ].join('\n');
   return {
-    embeds: [embed],
+    content,
     files: [file('grand_opening.png')],
     components: [new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('start:gift').setLabel('Get your welcome gift').setEmoji('🎁').setStyle(ButtonStyle.Success),
@@ -205,6 +210,18 @@ module.exports = {
         return interaction.editReply(await panel(g, cafe, note));
       }
 
+      if (action === 'staffchannel') {
+        const ch = interaction.channels.first();
+        if (!ch) {
+          cafe = await saveCafe(g.id, { staff_channel_id: null });
+          return interaction.editReply(await panel(g, cafe, '✅ No barista news channel: sold-out notes and the morning report are off.'));
+        }
+        if (!ch.permissionsFor(g.members.me)?.has([P.ViewChannel, P.SendMessages])) {
+          return interaction.editReply(await panel(g, cafe, `⚠️ I can't post in ${ch} yet. Please let me see it and send messages there.`));
+        }
+        cafe = await saveCafe(g.id, { staff_channel_id: ch.id });
+        return interaction.editReply(await panel(g, cafe, `✅ Barista news goes to ${ch}: sold-out orders, the pantry and the morning report. Keep it private for your baristas.`));
+      }
       if (action === 'logchannel') {
         const ch = interaction.channels.first();
         if (!ch) {
