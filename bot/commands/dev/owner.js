@@ -22,7 +22,7 @@ async function usageReport(client, days) {
     FROM chat_usage WHERE ${where} GROUP BY guild_id HAVING SUM(replies) > 0 OR SUM(in_tokens) > 0 ORDER BY SUM(in_tokens) + 5 * SUM(out_tokens) DESC`, days ? [days] : [])).rows
     .map((r) => ({ ...r, i: Number(r.i), o: Number(r.o) }));
   const title = days ? `last ${days} day${days === 1 ? '' : 's'}` : 'today (UTC)';
-  if (!rows.length) return `📊 **Airi chat usage** · ${title}\nNo server has talked to her yet.`;
+  if (!rows.length) return [`📊 **Airi chat usage** · ${title}\nNo server has talked to her yet.`];
   const tot = rows.reduce((a, r) => ({ replies: a.replies + r.replies, i: a.i + r.i, o: a.o + r.o }), { replies: 0, i: 0, o: 0 });
   const lines = [
     `📊 **Airi chat usage** · ${title}`,
@@ -31,16 +31,28 @@ async function usageReport(client, days) {
     '',
   ].filter((x, i) => x || i === 3);
   const top = rows.slice(0, 15);
-  top.forEach((r, i) => {
-    const name = client.guilds.cache.get(r.guild_id)?.name ?? `a server Airi left (${r.guild_id})`;
+  for (const [i, r] of top.entries()) {
+    const g = client.guilds.cache.get(r.guild_id);
+    const name = g?.name ?? `a server Airi left (${r.guild_id})`;
     lines.push(`\`${String(i + 1).padStart(2)}.\` **${name.slice(0, 40)}** · ${r.replies} replies · ${k(r.i)} / ${k(r.o)} tokens · ${money(usd(r.i, r.o))}`);
-  });
+    if (g) {
+      const owner = g.ownerId && (client.users.cache.get(g.ownerId) ?? (await client.users.fetch(g.ownerId).catch(() => null)));
+      const who = owner ? `@${owner.username} (${g.ownerId})` : g.ownerId ? `unknown user (${g.ownerId})` : 'unknown';
+      lines.push(`-# ⠀⠀Owner ${who} · ${Number(g.memberCount ?? 0).toLocaleString('en-US')} members · server id ${g.id}`);
+    }
+  }
   if (rows.length > top.length) {
     const rest = rows.slice(top.length).reduce((a, r) => ({ replies: a.replies + r.replies, i: a.i + r.i, o: a.o + r.o }), { replies: 0, i: 0, o: 0 });
     lines.push(`-# …and ${rows.length - top.length} more servers: ${rest.replies} replies · ${money(usd(rest.i, rest.o))}`);
   }
   lines.push(`-# Prices: $${PRICE.in.toFixed(2)} in / $${PRICE.out.toFixed(2)} out per million tokens (Claude Haiku 5.5). Days are UTC. Café news comments count too.`);
-  return lines.join('\n').slice(0, 1990);
+  // Split into Discord-sized messages (2,000 characters), never inside a line
+  const out = [''];
+  for (const l of lines) {
+    if ((out[out.length - 1] + '\n' + l).length > 1990) out.push('');
+    out[out.length - 1] += (out[out.length - 1] ? '\n' : '') + l;
+  }
+  return out;
 }
 
 module.exports = {
@@ -53,7 +65,10 @@ module.exports = {
       if (!owners.includes(message.author.id)) return;
       if (u) {
         const days = u[1] ? Math.max(1, Math.min(365, Number(u[1]))) : 0;
-        return message.reply({ content: await usageReport(client, days).catch((e) => `⚠️ ${e.message}`), allowedMentions: { parse: [] } }).catch(() => {});
+        const parts = await usageReport(client, days).catch((e) => [`⚠️ ${e.message}`]);
+        await message.reply({ content: parts[0], allowedMentions: { parse: [] } }).catch(() => {});
+        for (const p of parts.slice(1)) await message.channel.send({ content: p, allowedMentions: { parse: [] } }).catch(() => {});
+        return;
       }
       if (c) {
         const lv = c[1].toLowerCase() === 'max' ? 20 : Math.max(1, Math.min(99, Number(c[1])));
