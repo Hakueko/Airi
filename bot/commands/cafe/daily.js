@@ -69,7 +69,8 @@ module.exports = {
           `${emoji.arrow} **This week** · ${week(streak)}`,
           `${emoji.coins} **Wallet** · \`${r.rows[0].credits}\` credits`,
           `-# ${parts.join(' · ')} · next tip ${stamp(now + DAY)}`,
-        ].join('\n'))],
+          await require('../../lib/votenudge').voteLine(interaction.client, interaction.user.id),
+        ].filter((x) => x !== null).join('\n'))],
     });
   },
 };

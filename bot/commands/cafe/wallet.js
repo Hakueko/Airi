@@ -43,6 +43,7 @@ module.exports = {
         ready ? `${emoji.arrow} Daily tip is **ready!** Use **/daily**` : `${emoji.arrow} Next daily tip ${stamp(next)}`,
         perk, badgeLine,
         self ? '-# Chatting and hanging out in voice (with someone) earn credits, up to a limit each day.' : '',
+        self ? await require('../../lib/votenudge').voteLine(interaction.client, user.id) : '',
       ].filter(Boolean);
       return interaction.editReply({
         embeds: [card().setDescription(lines.join('\n')).setImage('attachment://wallet.png').setFooter({ text: footer })],
@@ -65,6 +66,8 @@ module.exports = {
         `🎧 Voice ${bar(w.voice_today, RULES.voice.dailyCap)} \`${w.voice_today}/${RULES.voice.dailyCap}\``,
         '-# Chatting and hanging out in voice (with someone) earn credits, up to these limits each day.',
       );
+      const vote = await require('../../lib/votenudge').voteLine(interaction.client, user.id);
+      if (vote) lines.push(vote);
     }
     await interaction.editReply({
       embeds: [card().setAuthor({ name: `${user.username} at ${cafe.name}`, iconURL: user.displayAvatarURL() })

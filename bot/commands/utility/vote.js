@@ -22,5 +22,5 @@ module.exports = {
     return interaction.editReply({ content: lines.join('\n'), components: [row] });
   },
 
-  setup(client) { topgg.watchStats(client); }, // keeps the server count on top.gg up to date
+  setup(client) { topgg.watchStats(client); require('../../lib/botlists').watch(client); }, // server count on top.gg and the other bot lists
 };

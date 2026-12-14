@@ -1,6 +1,6 @@
 // /help: a café guide card (chalkboard with every category) and a menu to open each page.
 // Pages are built from the loaded commands, so new commands show up by themselves.
-const { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
 const { boardCard, seasonal } = require('../../lib/boardcard');
 
 // Pages, in order. `from` = command folders shown on that page.
@@ -67,6 +67,11 @@ function pageText(page, cmds, map, compact = false) {
   return text.length > 1900 && !compact ? pageText(page, cmds, map, true) : text.slice(0, 1990);
 }
 
+// Add Airi + Vote links under every help page
+function links(client) {
+  return require('../../lib/invite').inviteRow(client, 'Add Airi').addComponents(new ButtonBuilder().setLabel('Vote').setEmoji('⭐').setStyle(ButtonStyle.Link).setURL(`https://top.gg/bot/${client.user.id}/vote`));
+}
+
 function menu(current) {
   return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
     .setCustomId('help:page')
@@ -103,15 +108,15 @@ async function home(interaction) {
   const pic = await guideCard(interaction.client);
   const map = await commandIds(interaction);
   const content = `-# New here? Start with ${mention(map, 'daily')}, then ${mention(map, 'order')} your first drink ☕`;
-  if (pic) return { content, files: [pic], components: [menu('home')] };
+  if (pic) return { content, files: [pic], components: [menu('home'), links(interaction.client)] };
   // no picture: the same overview as text
-  return { content: [`## 📖 Airi's café guide`, ...PAGES.map((p, i) => `${p.emoji} **${p.name}** · ${p.id === 'chat' ? 'just say hi' : `${counts[i]} commands`}`), content].join('\n'), components: [menu('home')] };
+  return { content: [`## 📖 Airi's café guide`, ...PAGES.map((p, i) => `${p.emoji} **${p.name}** · ${p.id === 'chat' ? 'just say hi' : `${counts[i]} commands`}`), content].join('\n'), components: [menu('home'), links(interaction.client)] };
 }
 
 async function page(interaction, id) {
   const p = id === 'setup' ? SETUP : PAGES.find((x) => x.id === id);
   if (!p) return home(interaction);
-  return { content: pageText(p, listFor(interaction.client, p), await commandIds(interaction)), files: [], attachments: [], components: [menu(p.id)] };
+  return { content: pageText(p, listFor(interaction.client, p), await commandIds(interaction)), files: [], attachments: [], components: [menu(p.id), links(interaction.client)] };
 }
 
 module.exports = {

@@ -60,7 +60,7 @@ module.exports = {
     const o = await gather(interaction.guild, user);
     const pic = await profileCard(o);
     const line = `-# ${o.rankEmoji} ${o.rank} · level ${o.level} · next level in ${o.need - o.into} XP`;
-    return interaction.editReply(pic ? { content: line, files: [pic] } : {
+    return interaction.editReply(pic ? { content: line, files: [pic], components: [require('../../lib/invite').inviteRow(interaction.client)] } : {
       content: [`🪪 **${o.name}** · ${o.rankEmoji} ${o.rank} · level ${o.level} (${o.into}/${o.need} XP)`,
         `🪙 ${o.credits} credits · ☕ ${o.orders} orders · ⭐ ${o.badges} badges · #${o.position} here`,
         o.bio && `> ${o.bio}`].filter(Boolean).join('\n'),

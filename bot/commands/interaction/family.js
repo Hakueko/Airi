@@ -25,7 +25,7 @@ module.exports = {
       const lonely = !f.partner && !f.parents.length && !f.kids.length && !f.sibs.length;
       const text = lonely ? `-# 👪 Just ${u.id === me ? 'you' : 'them'} for now. Grow the family with /family adopt or /marry propose.`
         : `-# 👪 ${[f.partner && 'married', f.parents.length && `${f.parents.length} parent${f.parents.length === 1 ? '' : 's'}`, f.kids.length && `${f.kids.length} kid${f.kids.length === 1 ? '' : 's'}`, f.sibs.length && `${f.sibs.length} sibling${f.sibs.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}`;
-      if (f.pic) return interaction.editReply({ content: text, files: [f.pic] });
+      if (f.pic) return interaction.editReply({ content: text, files: [f.pic], components: [require('../../lib/invite').inviteRow(interaction.client)] });
       const name = (id) => f.people.get(id)?.name ?? 'someone';
       return interaction.editReply({ content: [`## 👪 ${name(u.id)}'s family`, f.partner ? `💍 Partner: **${name(f.partner.id)}**` : null, f.parents.length ? `🏡 Parents: ${f.parents.map((x) => `**${name(x)}**`).join(', ')}` : null, f.kids.length ? `🧸 Kids: ${f.kids.map((x) => `**${name(x)}**`).join(', ')}` : null, f.sibNames.length ? `🫂 Siblings: ${f.sibNames.join(', ')}` : null, text].filter(Boolean).join('\n') });
     }
