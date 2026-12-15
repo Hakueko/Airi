@@ -104,15 +104,15 @@ async function ensureRoles(guild) {
   const role = {};
   for (const r of allRoles()) {
     if (role[r.name]) continue;
-    role[r.name] = guild.roles.cache.find((x) => x.name === r.name)
+    role[r.name] = style.findRole(guild, r.name)
       ?? await guild.roles.create({ name: r.name, color: r.color ?? 0, hoist: !!r.hoist, mentionable: !!r.mentionable, permissions: r.permissions ?? [], reason: 'Airi community' });
     if (r.permissions?.length && !role[r.name].permissions.has(r.permissions)) await role[r.name].setPermissions(role[r.name].permissions.add(r.permissions)).catch(() => {});
   }
   // Put the Airi roles in this order, using only the slots they already hold (other roles are not moved)
   const order = [...allRoles().map((r) => r.name).filter((n, i, a) => a.indexOf(n) === i)];
-  const barista = guild.roles.cache.find((x) => x.name === 'Barista');
+  const barista = style.findRole(guild, 'Barista');
   if (barista) order.splice(order.indexOf('Partner'), 0, 'Barista');
-  const mine = order.map((n) => role[n] ?? guild.roles.cache.find((x) => x.name === n)).filter((r) => r && r.editable);
+  const mine = order.map((n) => role[n] ?? style.findRole(guild, n)).filter((r) => r && r.editable);
   const slots = mine.map((r) => r.position).sort((a, b) => b - a);
   const moves = mine.map((r, i) => ({ role: r.id, position: slots[i] })).filter((m, i) => mine[i].position !== m.position);
   if (moves.length) await guild.roles.setPositions(moves).catch((e) => console.error('[community] role order', e.message));
@@ -406,21 +406,22 @@ async function pick(interaction, [, key]) {
   const names = list.map(roleName);
   const want = new Set(interaction.values.map((v) => roleName(list[Number(v)])).filter(Boolean));
   const member = interaction.member;
-  const roles = names.map((n) => interaction.guild.roles.cache.find((r) => r.name === n)).filter(Boolean);
-  const add = roles.filter((r) => want.has(r.name) && !member.roles.cache.has(r.id));
-  const remove = roles.filter((r) => !want.has(r.name) && member.roles.cache.has(r.id));
+  const roles = names.map((n) => style.findRole(interaction.guild, n)).filter(Boolean);
+  const wanted = (r) => want.has(style.plainOf(r.name));
+  const add = roles.filter((r) => wanted(r) && !member.roles.cache.has(r.id));
+  const remove = roles.filter((r) => !wanted(r) && member.roles.cache.has(r.id));
   try {
     if (add.length) await member.roles.add(add, 'Self roles');
     if (remove.length) await member.roles.remove(remove, 'Self roles');
   } catch {
     return interaction.reply({ content: '🛑 **I can\'t change those roles**\n-# My role needs to be above them in Server Settings → Roles. The team has been told.', flags: MessageFlags.Ephemeral });
   }
-  const now = roles.filter((r) => want.has(r.name)).map((r) => r.name);
+  const now = roles.filter(wanted).map((r) => r.name);
   return interaction.reply({ content: `🎭 **Roles updated**\n-# ${now.length ? now.join(' · ') : `no ${key} roles`}`, flags: MessageFlags.Ephemeral });
 }
 
 async function ownerRole(interaction) {
-  const r = interaction.guild.roles.cache.find((x) => x.name === 'Café Owner');
+  const r = style.findRole(interaction.guild, 'Café Owner');
   if (!r) return interaction.reply({ content: '🛑 **No Café Owner role here yet**', flags: MessageFlags.Ephemeral });
   if (interaction.member.roles.cache.has(r.id)) return interaction.reply({ content: '🏪 **You\'re already a Café Owner**\n-# The owners\' lounge is in the sidebar.', flags: MessageFlags.Ephemeral });
   const uid = interaction.user.id;
@@ -434,12 +435,12 @@ async function ownerRole(interaction) {
 
 async function myRoles(interaction) {
   const names = new Set([...PINGS.map(roleName), ...PRONOUNS.map((x) => x.name), ...REGIONS.map((x) => x.name), 'Café Owner']);
-  const mine = interaction.member.roles.cache.filter((r) => names.has(r.name)).map((r) => r.name);
+  const mine = interaction.member.roles.cache.filter((r) => names.has(style.plainOf(r.name))).map((r) => r.name);
   return interaction.reply({ content: `🎭 **Your roles**\n-# ${mine.length ? mine.join(' · ') : 'none yet: pick some from the menus'}`, flags: MessageFlags.Ephemeral });
 }
 
 // ---------- tickets ----------
-const isStaff = (member) => member.permissions.has(P.ManageThreads) || member.roles.cache.some((r) => ['Airi Team', 'Moderator', 'Support'].includes(r.name));
+const isStaff = (member) => member.permissions.has(P.ManageThreads) || member.roles.cache.some((r) => ['Airi Team', 'Moderator', 'Support'].includes(style.plainOf(r.name)));
 const ticketName = (user) => `🎫 ${user.username}`.slice(0, 90);
 const findLog = (guild) => guild.channels.cache.find((c) => c.name === 'ticket-log' || style.styledKey(c.name) === 'ticketlog');
 
@@ -455,7 +456,7 @@ async function openTicket(interaction) {
     autoArchiveDuration: 10080, reason: `Ticket for ${interaction.user.tag ?? interaction.user.username}`,
   });
   await thread.members.add(interaction.user.id);
-  const staff = ['Support', 'Airi Team'].map((n) => interaction.guild.roles.cache.find((r) => r.name === n)).filter(Boolean);
+  const staff = ['Support', 'Airi Team'].map((n) => style.findRole(interaction.guild, n)).filter(Boolean);
   await thread.send({
     content: [`🎫 **Hi ${interaction.user}, thanks for reaching out!**`,
       '-# Tell us what\'s going on: your server, the command, and a screenshot or message link if you have one.',
@@ -501,9 +502,9 @@ module.exports = {
       const status = await message.reply(plain ? '☕ Putting the plain names back…' : '🎀 Making the server cozy…').catch(() => null);
       const say = (text) => status?.edit(text).catch(() => {});
       try {
-        const { renamed, missing } = await style.apply(message.guild, { plain, say });
+        const { renamed, missing, roles } = await style.apply(message.guild, { plain, say });
         await say([
-          plain ? `✅ **Plain names are back** · ${renamed} renamed` : `✅ **The café is all cozy now** · ${renamed} renamed`,
+          plain ? `✅ **Plain names are back** · ${renamed} channels and ${roles} roles renamed` : `✅ **The café is all cozy now** · ${renamed} channels and ${roles} roles renamed`,
           missing ? `-# ${missing} channels from the layout aren't in this server, so I skipped them (run \`airi build community\` to add them)` : null,
           plain ? '-# `airi style server` makes it cozy again' : '-# Don\'t like it? `airi style server plain` puts the old names back · Discord allows 2 renames per channel every 10 minutes',
         ].filter(Boolean).join('\n'));

@@ -100,10 +100,55 @@ async function apply(guild, { plain = false, say = async () => {} } = {}) {
     if (moves.length) await guild.channels.setPositions(moves).catch((e) => console.error('[style] order', e.message));
   }
   if (catMoves.length) await guild.channels.setPositions(catMoves).catch((e) => console.error('[style] categories', e.message));
-  return { renamed, missing };
+  await say('🎀 Channels done, now the roles…');
+  const roles = await applyRoles(guild, plain);
+  return { renamed, missing, roles };
+}
+
+
+// ---------- roles ----------
+// Plain role name -> the cozy one. Each group has its own decoration, like the channels.
+const R = {
+  staff: (n, e) => `✘⌕ : ${n} ⁝${e}`,
+  cafe: (n, e) => `°ฅ・${e} ${n}`,
+  special: (n, e) => `˚₊‧➳❥ ${n} ${e}`,
+  level: (n, e) => `⁚₊✦ ${n} ॥${e}`,
+  ping: (n, e) => `꒰ ${e} ꒱ ${n}`,
+  pronoun: (n) => `ʚ ${n} ɞ`,
+  region: (n, e) => `⌦ .｡.: ${n} ${e}`,
+};
+const ROLE_STYLE = new Map([
+  ['Airi Team', R.staff('airi team', '💼')], ['Moderator', R.staff('moderator', '🛡️')], ['Support', R.staff('support', '🧸')], ['Helper', R.staff('helper', '🌱')],
+  ['Barista', R.cafe('barista', '☕')], ['Café Owner', R.cafe('café owner', '🏪')],
+  ['Partner', R.special('partner', '🤝')], ['Contributor', R.special('contributor', '🪵')], ['Translator', R.special('translator', '🌍')],
+  ['Bug Hunter', R.special('bug hunter', '🐞')], ['Event Winner', R.special('event winner', '🏆')], ['Supporter', R.special('supporter', '🤎')],
+  ['Café royalty', R.level('café royalty', '👑')], ['Café legend', R.level('café legend', '🌟')], ['Coffee connoisseur', R.level('coffee connoisseur', '☕')],
+  ['Local favourite', R.level('local favourite', '💖')], ['Café friend', R.level('café friend', '🌷')], ['Regular', R.level('regular', '🌰')],
+  ['News ping', R.ping('news', '📢')], ['Status ping', R.ping('status', '🟢')], ['Event ping', R.ping('events', '🎉')], ['Giveaway ping', R.ping('giveaways', '🎁')],
+  ['Poll ping', R.ping('polls', '📊')], ['Testing Airi', R.ping('tester', '🧪')],
+  ['she/her', R.pronoun('she/her')], ['he/him', R.pronoun('he/him')], ['they/them', R.pronoun('they/them')], ['any pronouns', R.pronoun('any pronouns')], ['ask my pronouns', R.pronoun('ask my pronouns')],
+  ['Europe', R.region('europe', '🌍')], ['North America', R.region('north america', '🌎')], ['South America', R.region('south america', '🌎')],
+  ['Asia', R.region('asia', '🌏')], ['Oceania', R.region('oceania', '🌏')], ['Africa', R.region('africa', '🌍')],
+]);
+const PLAIN_OF = new Map([...ROLE_STYLE].map(([plain, cozy]) => [norm(cozy), plain]));
+// The plain name of a role, whether it's styled or not
+const plainOf = (name) => PLAIN_OF.get(norm(name)) ?? name;
+// Finds a role by its plain name, styled or not
+const findRole = (guild, plain) => guild.roles.cache.find((r) => r.name === plain || (ROLE_STYLE.has(plain) && norm(r.name) === norm(ROLE_STYLE.get(plain)))) ?? null;
+
+async function applyRoles(guild, plain) {
+  await guild.roles.fetch();
+  let renamed = 0;
+  for (const [name, cozy] of ROLE_STYLE) {
+    const r = findRole(guild, name);
+    if (!r || r.managed || r.editable === false) continue;
+    const want = plain ? name : cozy;
+    if (r.name !== want) { await r.setName(want, 'Airi server style').catch((e) => console.error('[style] role', name, e.message)); renamed++; }
+  }
+  return renamed;
 }
 
 // Same channel name, ignoring case, spaces vs dashes and the invisible emoji mark
 const same = (a, b) => norm(a) === norm(b);
 
-module.exports = { same, STYLE, apply, existing, existingCat, isStyled, styledKey, catTitle };
+module.exports = { findRole, plainOf, ROLE_STYLE, same, STYLE, apply, existing, existingCat, isStyled, styledKey, catTitle };

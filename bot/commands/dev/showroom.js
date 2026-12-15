@@ -66,7 +66,7 @@ async function build(guild, say) {
   // roles (top to bottom: each new role lands at the bottom, so creating in order keeps this order)
   const role = {};
   for (const r of ROLES) {
-    role[r.key] = guild.roles.cache.find((x) => x.name === r.name)
+    role[r.key] = style.findRole(guild, r.name)
       ?? await guild.roles.create({ name: r.name, color: r.color ?? 0, hoist: !!r.hoist, mentionable: !!r.mentionable, permissions: r.permissions ?? [], reason: 'Airi showroom' });
   }
   await say('🧱 Roles ready, building channels…');
