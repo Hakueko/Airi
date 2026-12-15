@@ -4,6 +4,7 @@
 // Safe to run again: things that already exist (same name) are reused, not doubled.
 const { ChannelType, PermissionFlagsBits: P } = require('discord.js');
 const { query, setSettings } = require('../../db');
+const style = require('../../lib/serverstyle');
 
 const TRIGGER = /^airi,?\s+build\s+showroom(\s+force)?\s*$/i;
 
@@ -76,14 +77,14 @@ async function build(guild, say) {
     const catOverwrites = cat.team
       ? [{ id: everyone.id, deny: [P.ViewChannel] }, { id: role.team.id, allow: [P.ViewChannel] }, { id: me.id, allow: [P.ViewChannel] }]
       : [];
-    const category = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === cat.name)
+    const category = style.existingCat(guild, cat.name) ?? guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === cat.name)
       ?? await guild.channels.create({ name: cat.name, type: ChannelType.GuildCategory, permissionOverwrites: catOverwrites, reason: 'Airi showroom' });
     for (const c of cat.channels) {
       const ow = [...catOverwrites];
       if (c.ro) ow.push({ id: everyone.id, deny: [P.SendMessages, P.CreatePublicThreads, P.CreatePrivateThreads] },
         { id: role.team.id, allow: [P.SendMessages] }, { id: me.id, allow: [P.SendMessages, P.EmbedLinks, P.AttachFiles] });
       const type = c.voice ? ChannelType.GuildVoice : ChannelType.GuildText;
-      ch[c.key] = guild.channels.cache.find((x) => x.parentId === category.id && x.name === c.name.toLowerCase().replace(/\s+/g, '-') || (x.parentId === category.id && x.name === c.name))
+      ch[c.key] = style.existing(guild, c.key) ?? guild.channels.cache.find((x) => x.parentId === category.id && style.same(x.name, c.name))
         ?? await guild.channels.create({ name: c.name, type, parent: category.id, topic: c.voice ? undefined : c.topic, permissionOverwrites: ow, reason: 'Airi showroom' });
     }
   }
@@ -180,7 +181,7 @@ module.exports = {
       if (!message.guild || message.author.bot || !t || !TRIGGER.test(t)) return;
       if (!(await ownerIds(client).catch(() => [])).includes(message.author.id)) return;
       const force = /force\s*$/i.test(t);
-      const others = message.guild.channels.cache.filter((c) => !LAYOUT.some((cat) => cat.name === c.name || cat.channels.some((x) => x.name === c.name)));
+      const others = message.guild.channels.cache.filter((c) => !style.isStyled(c.name) && !LAYOUT.some((cat) => cat.name === c.name || cat.channels.some((x) => style.same(c.name, x.name))));
       if (others.size > 8 && !force) {
         return message.reply('🛑 This server already has lots of channels. I only build in a fresh server. (Type `airi build showroom force` if you\'re sure.)').catch(() => {});
       }

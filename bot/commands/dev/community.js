@@ -8,8 +8,10 @@ const {
 } = require('discord.js');
 const { query } = require('../../db');
 const showroom = require('./showroom');
+const style = require('../../lib/serverstyle');
 
 const TRIGGER = /^airi,?\s+build\s+community(\s+force)?\s*$/i;
+const STYLE_LINE = /^airi,?\s+style\s+server(\s+plain)?\s*$/i;
 const MOD = [P.ManageMessages, P.ModerateMembers, P.ManageNicknames, P.KickMembers, P.ViewAuditLog, P.ManageThreads];
 
 // Top to bottom. Roles already made by the showroom (Airi Team, Barista, level roles, Testing Airi, News ping) are reused.
@@ -137,7 +139,7 @@ async function ensureChannels(guild, role) {
     let catOw = [];
     if (cat.team) catOw = [{ id: everyone.id, deny: [P.ViewChannel] }, { id: me.id, allow: [P.ViewChannel] }, ...staff.map((r) => ({ id: r.id, allow: [P.ViewChannel] }))];
     if (cat.owners) catOw = [{ id: everyone.id, deny: [P.ViewChannel] }, { id: me.id, allow: [P.ViewChannel] }, { id: role['Café Owner'].id, allow: [P.ViewChannel] }, ...staff.map((r) => ({ id: r.id, allow: [P.ViewChannel] }))];
-    const category = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === cat.name)
+    const category = style.existingCat(guild, cat.name) ?? guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === cat.name)
       ?? await guild.channels.create({ name: cat.name, type: ChannelType.GuildCategory, permissionOverwrites: merge(catOw), reason: 'Airi community' });
     for (const c of cat.channels) {
       const ow = [...catOw];
@@ -148,7 +150,7 @@ async function ensureChannels(guild, role) {
       }
       const type = c.forum ? ChannelType.GuildForum : c.voice ? ChannelType.GuildVoice : ChannelType.GuildText;
       const slug = c.voice ? c.name : c.name.toLowerCase().replace(/\s+/g, '-');
-      ch[c.key] = guild.channels.cache.find((x) => x.parentId === category.id && (x.name === slug || x.name === c.name))
+      ch[c.key] = style.existing(guild, c.key) ?? guild.channels.cache.find((x) => x.parentId === category.id && style.same(x.name, c.name))
         ?? await guild.channels.create({
           name: c.name, type, parent: category.id, topic: c.voice ? undefined : c.topic, permissionOverwrites: merge(ow), reason: 'Airi community',
           ...(c.forum ? { availableTags: FORUM_TAGS.map((t) => ({ name: t.name, emoji: { name: t.emoji }, moderated: t.name === 'Solved' })) } : {}),
@@ -349,8 +351,9 @@ async function build(guild, say) {
   const role = await ensureRoles(guild);
   await say('🪑 Adding the community channels…');
   const ch = await ensureChannels(guild, role);
+  for (const cat of showroom.LAYOUT) for (const x of cat.channels) ch[x.key] ??= style.existing(guild, x.key) ?? undefined;
   for (const c of guild.channels.cache.values()) { // the showroom's channels too
-    for (const cat of showroom.LAYOUT) for (const x of cat.channels) if (!ch[x.key] && (c.name === x.name || c.name === x.name.toLowerCase().replace(/\s+/g, '-'))) ch[x.key] = c;
+    for (const cat of showroom.LAYOUT) for (const x of cat.channels) if (!ch[x.key] && style.same(c.name, x.name)) ch[x.key] = c;
   }
   // the old help channel's job moves to the support forum
   if (ch.help && ch.help.topic !== `Quick questions. Longer problems → the support forum.`) await ch.help.setTopic('Quick questions. Longer problems → the support forum.').catch(() => {});
@@ -438,7 +441,7 @@ async function myRoles(interaction) {
 // ---------- tickets ----------
 const isStaff = (member) => member.permissions.has(P.ManageThreads) || member.roles.cache.some((r) => ['Airi Team', 'Moderator', 'Support'].includes(r.name));
 const ticketName = (user) => `🎫 ${user.username}`.slice(0, 90);
-const findLog = (guild) => guild.channels.cache.find((c) => c.name === 'ticket-log');
+const findLog = (guild) => guild.channels.cache.find((c) => c.name === 'ticket-log' || style.styledKey(c.name) === 'ticketlog');
 
 async function openTicket(interaction) {
   const channel = interaction.channel;
@@ -492,10 +495,29 @@ module.exports = {
   setup(client) {
     client.on('messageCreate', async (message) => {
       const t = message.content?.trim();
+      if (!message.guild || message.author.bot || !t || !STYLE_LINE.test(t)) return;
+      if (!(await showroom.ownerIds(client).catch(() => [])).includes(message.author.id)) return;
+      const plain = /plain\s*$/i.test(t);
+      const status = await message.reply(plain ? '☕ Putting the plain names back…' : '🎀 Making the server cozy…').catch(() => null);
+      const say = (text) => status?.edit(text).catch(() => {});
+      try {
+        const { renamed, missing } = await style.apply(message.guild, { plain, say });
+        await say([
+          plain ? `✅ **Plain names are back** · ${renamed} renamed` : `✅ **The café is all cozy now** · ${renamed} renamed`,
+          missing ? `-# ${missing} channels from the layout aren't in this server, so I skipped them (run \`airi build community\` to add them)` : null,
+          plain ? '-# `airi style server` makes it cozy again' : '-# Don\'t like it? `airi style server plain` puts the old names back · Discord allows 2 renames per channel every 10 minutes',
+        ].filter(Boolean).join('\n'));
+      } catch (e) {
+        console.error('[style]', e);
+        await say(`⚠️ ${e.message}`);
+      }
+    });
+    client.on('messageCreate', async (message) => {
+      const t = message.content?.trim();
       if (!message.guild || message.author.bot || !t || !TRIGGER.test(t)) return;
       if (!(await showroom.ownerIds(client).catch(() => [])).includes(message.author.id)) return;
       const force = /force\s*$/i.test(t);
-      const known = (name) => [...showroom.LAYOUT, ...LAYOUT].some((cat) => cat.name === name || cat.channels.some((x) => x.name === name || x.name.toLowerCase().replace(/\s+/g, '-') === name));
+      const known = (name) => style.isStyled(name) || [...showroom.LAYOUT, ...LAYOUT].some((cat) => cat.name === name || cat.channels.some((x) => style.same(name, x.name)));
       const others = message.guild.channels.cache.filter((c) => !known(c.name) && !c.isThread?.());
       if (others.size > 8 && !force) {
         return message.reply('🛑 **This server has lots of channels I didn\'t make**\n-# I only build in Airi\'s own server. Type `airi build community force` if you\'re sure.').catch(() => {});
