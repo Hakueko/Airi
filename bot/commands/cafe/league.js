@@ -20,8 +20,8 @@ module.exports = {
     const lines = [
       '🏆 **The café league** · this week',
       `-# cups served by every café with Airi · orders for the regulars count too · ends <t:${Math.floor(sunday / 1000)}:R>`,
-      ...top.map((t) => `${medal(t.rank)} ${t.guild_id === gid ? '**' : ''}${(t.name ?? 'a café').slice(0, 32)}${t.guild_id === gid ? '** ← you' : ''} · ${t.cups} cups`),
-      mine && mine.rank > 10 ? `-# your café: #${mine.rank} of ${mine.total} · ${mine.cups} cups` : !mine ? '-# your café hasn\'t served a cup this week yet' : '',
+      ...top.map((t) => `${medal(t.rank)} ${t.guild_id === gid ? '**' : ''}${(t.name ?? 'a café').slice(0, 32)}${t.guild_id === gid ? '** ← you' : ''} · ${t.cups} cup${t.cups === 1 ? '' : 's'}`),
+      mine && mine.rank > 10 ? `-# your café: #${mine.rank} of ${mine.total} · ${mine.cups} cup${mine.cups === 1 ? '' : 's'}` : !mine ? '-# your café hasn\'t served a cup this week yet' : '',
       last.rows.length ? `-# last week: ${last.rows.map((r) => `${medal(r.rank)} ${r.name}`).join(' · ')}` : '',
     ].filter(Boolean);
     return interaction.reply({ content: lines.join('\n'), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });

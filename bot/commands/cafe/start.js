@@ -174,7 +174,7 @@ module.exports = {
           [g.id, interaction.user.id, cafe.welcome_gift],
         );
         if (!r.rowCount) return interaction.editReply('🎁 You already got your welcome gift. Enjoy the café! ☕');
-        return interaction.editReply(`🎁 Welcome to **${cafe.name}**! Here are **${cafe.welcome_gift} credits** ${emoji.coins}\nYou now have **${r.rows[0].credits}**. Try **/shop** to spend them!`);
+        return interaction.editReply(`🎁 Welcome to **${cafe.name}**! Here are **${cafe.welcome_gift} credits** ${emoji.coins}\nYou now have **${r.rows[0].credits}**. Open the menu book with **/menu** and order with **/order**!`);
       }
 
       if (!interaction.memberPermissions?.has(P.ManageGuild)) {
