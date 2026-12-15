@@ -93,7 +93,7 @@ async function view(interaction, n = 0) {
       new ButtonBuilder().setCustomId(`menu:go:${s + 1}`).setEmoji('▶️').setStyle(ButtonStyle.Secondary).setDisabled(s >= L.spreads - 1),
     ),
     new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('menu:ch').setPlaceholder('📑 Jump to a chapter…')
-      .addOptions([{ label: 'Cover', value: '0', emoji: '📜' }, ...L.index.map((c) => ({ label: c.name, value: String(L.spreadOf(c.page)), description: `page ${c.page}` }))])),
+      .addOptions([{ label: 'Cover', value: '0', emoji: '📜' }, ...L.index.map((c, i) => ({ label: c.name, value: `${L.spreadOf(c.page)}:${i}`, description: `page ${c.page}` }))])),
   ];
   if (onPage.length) {
     const av = await pantry.availability(gid, onPage);
@@ -123,7 +123,7 @@ module.exports = {
   components: {
     menu: async (interaction, [action, n]) => {
       if (action === 'go') { await interaction.deferUpdate(); return interaction.editReply(await view(interaction, Number(n))); }
-      if (action === 'ch') { await interaction.deferUpdate(); return interaction.editReply(await view(interaction, Number(interaction.values[0]))); }
+      if (action === 'ch') { await interaction.deferUpdate(); return interaction.editReply(await view(interaction, Number(interaction.values[0].split(':')[0]))); }
       if (action === 'order') {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const r = await require('./order').place(interaction.client, interaction.guild, interaction.user.id, { item: interaction.values[0] });
