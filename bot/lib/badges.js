@@ -40,18 +40,21 @@ const BADGES = {
   festival_goal: { emoji: '🎆', name: 'Festival helper', about: 'Helped the café reach a festival goal' },
 };
 
+// Milestone badges (club_200, club_300, …) aren't listed above: they're made from their number
+const info = (k) => BADGES[k] ?? (/^club_(\d+)$/.test(k) ? { emoji: '🎂', name: `${k.slice(5)} Club`, about: `Celebrated Airi reaching ${k.slice(5)} servers` } : null);
+
 // Returns the badge if it's new for them, otherwise null
 async function award(guildId, userId, badge) {
   const r = await query(
     'INSERT INTO badges (guild_id, user_id, badge) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING badge',
     [guildId, userId, badge],
   );
-  return r.rowCount ? BADGES[badge] : null;
+  return r.rowCount ? info(badge) : null;
 }
 
 async function list(guildId, userId) {
   const r = await query('SELECT badge FROM badges WHERE guild_id = $1 AND user_id = $2 ORDER BY earned_at', [guildId, userId]);
-  return r.rows.map((x) => BADGES[x.badge]).filter(Boolean);
+  return r.rows.map((x) => info(x.badge)).filter(Boolean);
 }
 
 // A small line in the channel when someone earns one
@@ -61,4 +64,4 @@ async function announce(channel, userId, badge) {
   await ch?.send({ content: `-# ${badge.emoji} <@${userId}> earned the **${badge.name}** badge!`, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
-module.exports = { BADGES, award, list, announce };
+module.exports = { BADGES, info, award, list, announce };

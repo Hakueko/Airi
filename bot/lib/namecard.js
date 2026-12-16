@@ -74,4 +74,4 @@ async function namedBanner(base, text, box, name) {
 // The free line on the chalkboard of birthday_named.png / welcome_named.png
 const BOARD_SLOT = { x: 835, y: 254, w: 178, h: 26 };
 
-module.exports = { namedBanner, BOARD_SLOT, clean };
+module.exports = { namedBanner, BOARD_SLOT, clean, getCanvas };
