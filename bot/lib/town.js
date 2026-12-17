@@ -241,7 +241,9 @@ async function needFor(gid, building, level) {
   const scale = await require('./road').scaleFor(gid);
   const L = BUILDINGS[building].levels[level - 1];
   const need = Object.fromEntries(Object.entries(L.cost).map(([k, n]) => [k, Math.round(n * scale)]));
-  return { need, helps: Math.max(L.helps, Math.round(L.helps * Math.min(2, scale))) };
+  // helps: one per person per day, so a small café is never asked for more hands than it has (at least 2)
+  const people = await require('./road').activeFor(gid);
+  return { need, helps: Math.max(2, Math.min(Math.round(L.helps * Math.min(2, scale)), people * 2)) };
 }
 async function startLevel(gid, building, level) {
   const { need, helps } = await needFor(gid, building, level);

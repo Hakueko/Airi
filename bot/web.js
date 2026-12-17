@@ -279,7 +279,9 @@ async function api(req, res, url) {
       const r = town.BUILDINGS[b] ? await town.bring(client, ok.guild.id, user.id, b) : null;
       if (!r || r.idle) return send(res, 409, { error: 'That building isn\'t being built right now.' });
       if (!r.total) return send(res, 409, { error: 'You have nothing it still needs. Run an /errand in Discord to gather some!' });
-      return send(res, 200, { ok: true, text: `You brought ${town.matLine(r.gave)} 🧱${r.done ? ' and finished it! 🎉' : ''}`, town: await townState(ok.guild, user.id) });
+      const row = await town.row(ok.guild.id, b);
+      const allIn = row && town.building(row) && Object.values(town.remaining(row)).every((n) => n === 0);
+      return send(res, 200, { ok: true, text: `You brought ${town.matLine(r.gave)} 🧱${r.done ? ' and finished it! 🎉' : allIn ? ' · all materials in! Now it needs helps: Help build, once a day each' : ''}`, town: await townState(ok.guild, user.id) });
     }
     if (url.pathname === '/api/town/help' && req.method === 'POST') {
       const b = String(body.building ?? '');

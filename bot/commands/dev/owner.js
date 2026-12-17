@@ -9,6 +9,7 @@
 //   airi setup stats → how many servers are active, quiet, closed or never set up
 //   airi preview v1.2 → DMs you the v1.2 Update Log with its Send button again · airi test v1.2 on|off → v1.2 in this server before release
 //   airi road finish → finishes this café's current road level · airi road level 20 → jumps the road (quietly, unlocks included)
+//   airi town finish → finishes everything being built in this café's town (testing)
 //   airi give materials @user 50 → 50 of every town material
 //   airi preview milestone [200] → shows the server-count thank-you here · airi send milestone [200] → posts it in every café's news once
 const { query } = require('../../db');
@@ -22,8 +23,9 @@ const SETUP_STATS = /^airi,?\s+setup\s+stats\s*$/i;
 const MILESTONE = /^airi,?\s+(preview|send)\s+milestone(?:\s+(\d{3,6}))?\s*$/i;
 const V12 = /^airi,?\s+(preview\s+v?1\.2|test\s+v?1\.2\s+(on|off))\s*$/i;
 const ROAD = /^airi,?\s+road\s+(finish|level\s+(\d{1,3}))\s*$/i;
+const TOWNFIN = /^airi,?\s+town\s+finish\s*$/i;
 const MATS = /^airi,?\s+give\s+materials\s+<@!?(\d+)>\s+(\d{1,4})\s*$/i;
-const isOwnerLine = (t) => V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
+const isOwnerLine = (t) => TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
@@ -75,8 +77,8 @@ module.exports = {
     client.on('messageCreate', async (message) => {
       const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
       const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t); const ms = t && MILESTONE.exec(t); const ss = t && SETUP_STATS.test(t);
-      const v12 = t && V12.exec(t); const rd = t && ROAD.exec(t); const mt = t && MATS.exec(t);
-      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt)) return;
+      const v12 = t && V12.exec(t); const rd = t && ROAD.exec(t); const mt = t && MATS.exec(t); const tf = t && TOWNFIN.test(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
       if (v12) { // v1.2: the Send DM again, or switch this server in/out of the test
@@ -109,6 +111,15 @@ module.exports = {
         }
         await query('UPDATE road SET level = $2, parts = $3, stars = $4, started_at = now() WHERE guild_id = $1', [gid, to, JSON.stringify(road.goalFor(to, await road.scaleFor(gid))), JSON.stringify(stars)]);
         return message.reply({ content: `🗺️ **Road set to level ${to}** · unlocks and plots up to here are in`, allowedMentions: { parse: [] } }).catch(() => {});
+      }
+      if (tf) { // testing the town: finish whatever is being built
+        const town = require('../../lib/town');
+        const rows = (await town.buildings(message.guild.id)).filter((r) => town.building(r));
+        for (const r of rows) {
+          await query('INSERT INTO town_help (guild_id, building, user_id, amount) VALUES ($1, $2, $3, 1) ON CONFLICT DO NOTHING', [message.guild.id, r.building, message.author.id]);
+          await town.finish(client, message.guild.id, r.building, r.building_to);
+        }
+        return message.reply({ content: rows.length ? `🏗️ **Finished:** ${rows.map((r) => `${town.BUILDINGS[r.building].name} lv ${r.building_to}`).join(' · ')}` : '-# nothing is being built here', allowedMentions: { parse: [] } }).catch(() => {});
       }
       if (mt) { // testing the town
         const town = require('../../lib/town');

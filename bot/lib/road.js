@@ -131,12 +131,15 @@ function goalFor(lv, scale = 1) {
 }
 
 // How many people play here: everyone who ordered, brewed or ran an errand in the last 7 days
-async function scaleFor(gid) {
+async function activeFor(gid) {
   const r = await query(`SELECT count(DISTINCT u)::int AS n FROM (
       SELECT user_id AS u FROM orders WHERE guild_id = $1 AND npc IS NULL AND created_at > now() - interval '7 days'
       UNION SELECT barista_id FROM orders WHERE guild_id = $1 AND barista_id IS NOT NULL AND created_at > now() - interval '7 days'
       UNION SELECT user_id FROM errands WHERE guild_id = $1 AND day > current_date - 7) t`, [gid]).catch(() => ({ rows: [{ n: 1 }] }));
-  const n = r.rows[0]?.n ?? 1;
+  return r.rows[0]?.n ?? 1;
+}
+async function scaleFor(gid) {
+  const n = await activeFor(gid);
   return Math.max(1, Math.min(5, 0.7 + n * 0.15));
 }
 
@@ -343,6 +346,6 @@ function setClient(c) { clientRef = c; }
 module.exports = {
   PLACES, LEVELS, PER_CHAPTER, KINDS, ROLES, ROLE_OF, BOSSES, UNLOCKS, PLOT_AT, TITLE_AT,
   chapterOf, placeOf, chapterName, goalFor, starsFor, isBoss, isStory, bossOf, unlockAt, titleOf,
-  get, track, complete, headStart, scaleFor, partsLine, progressLine, totalStars, rolesOf,
+  get, track, complete, headStart, scaleFor, activeFor, partsLine, progressLine, totalStars, rolesOf,
   unlocked, addUnlock, loadUnlocks, unlockCache, setClient, _client: () => clientRef,
 };

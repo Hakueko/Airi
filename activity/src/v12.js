@@ -224,7 +224,7 @@ function openPlot(p) {
   } else {
     const lines = p.does.map((d, i) => `<div class="cnote${i < p.level ? '' : ' dim'}">${i < p.level ? '✓' : i === p.level && p.building ? '🔨' : '·'} lv ${i + 1}: ${esc(d)}</div>`).join('');
     body.innerHTML = `<div class="ctitle">${p.emoji} ${esc(p.name)} · ${p.level ? `level ${p.level}` : 'being built'}</div><div class="cnote dim">${esc(p.about)}</div>${lines}`
-      + (p.building ? `<div class="cnote"><b>${p.pct}%</b> · still needs ${mats(p.left)} · helps ${p.helps[0]}/${p.helps[1]}</div><div class="stations"><button data-bring="${p.key}">Bring materials 🧱</button><button data-help="${p.key}">Help build 🔨</button></div>`
+      + (p.building ? `<div class="cnote"><b>${p.pct}%</b> · 🧱 ${mats(p.left) === 'nothing' ? 'materials all in ✓' : `still needs ${mats(p.left)}`} · 🔨 helps ${p.helps[0]}/${p.helps[1]}${p.helps[0] < p.helps[1] ? '<br><span class="dim">everyone can press Help build once a day</span>' : ''}</div><div class="stations"><button data-bring="${p.key}">Bring materials 🧱</button><button data-help="${p.key}">Help build 🔨</button></div>`
         : p.level < 5 && (v?.brewer || v?.staff) ? `<div class="stations"><button data-start="${p.key}">Start level ${p.level + 1} 🏗️</button></div>` : '');
   }
   tp.hidden = false;

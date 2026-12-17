@@ -64,7 +64,9 @@ async function buildingView(gid, b, member, cafe) {
   if (town.building(r)) {
     const left = town.remaining(r);
     const need = MAT_KEYS.filter((k) => left[k]).map((k) => `${MATERIALS[k].emoji} ${left[k]}`);
-    lines.push(`**Building level ${r.building_to}** · ${Math.round(town.pct(r) * 100)}% · still needs ${need.length ? need.join(' · ') : 'no materials'} and ${Math.max(0, r.given.helps - r.helps)} more help${r.given.helps - r.helps === 1 ? '' : 's'}`);
+    const hl = Math.max(0, r.given.helps - r.helps);
+    lines.push(`**Building level ${r.building_to}** · ${Math.round(town.pct(r) * 100)}%`);
+    lines.push(`-# 🧱 materials: ${need.length ? `still needs ${need.join(' · ')}` : 'all in ✓'} · 🔨 helps: ${Math.min(r.helps, r.given.helps)}/${r.given.helps}${hl ? ` (everyone can press Help build once a day)` : ' ✓'}`);
   } else if (r.level < 5) {
     const { need, helps } = await town.needFor(gid, b, r.level + 1);
     lines.push(`-# next level needs ${MAT_KEYS.filter((k) => need[k]).map((k) => `${MATERIALS[k].emoji} ${need[k]}`).join(' · ')} and ${helps} helps · a barista or admin can start it`);
@@ -139,7 +141,10 @@ async function doBring(interaction, b) {
   const r = await town.bring(interaction.client, gid, uid, b);
   if (r.idle) return eph(interaction, `🧱 The ${BUILDINGS[b].name} isn't being built right now.`);
   if (!r.total) return eph(interaction, `🧱 **You have nothing the ${BUILDINGS[b].name} still needs**\n-# run an /errand to gather some`);
-  return eph(interaction, `🧱 **Thank you!** You brought ${fmtGave(r.gave)} to the ${BUILDINGS[b].name}${r.done ? '\n🎉 That finished it! See café news.' : ''}`);
+  const row = await town.row(interaction.guildId, b);
+  const allIn = row && town.building(row) && Object.values(town.remaining(row)).every((n) => n === 0);
+  const hl = row ? Math.max(0, row.given.helps - row.helps) : 0;
+  return eph(interaction, `🧱 **Thank you!** You brought ${fmtGave(r.gave)} to the ${BUILDINGS[b].name}${r.done ? '\n🎉 That finished it! See café news.' : allIn ? `\n-# all the materials are in ✓ · now it needs ${hl} more help${hl === 1 ? '' : 's'}: everyone can press **Help build** once a day` : ''}`);
 }
 async function doHelp(interaction, b) {
   const gid = interaction.guildId; const uid = interaction.user.id;
