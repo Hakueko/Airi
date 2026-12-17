@@ -146,7 +146,7 @@ function grandOpening(cafe) {
 }
 
 module.exports = {
-  autoSetup, panel,
+  autoSetup, panel, grandOpening,
   data: new SlashCommandBuilder()
     .setName('start')
     .setDescription('Open and manage your server\'s Coffee Shop ☕')
@@ -255,6 +255,7 @@ module.exports = {
         if (!ch) return interaction.editReply(await panel(g, cafe, '⚠️ I can\'t find the café channel. Pick it again.'));
         cafe = await saveCafe(g.id, { is_open: true, opened_at: cafe.opened_at ?? new Date() });
         await ch.send(grandOpening(cafe));
+        await require('../../lib/onboard').markDone(g.id, 'start');
         return interaction.editReply(await panel(g, cafe, `🎉 **${cafe.name}** is open! The Grand Opening was posted in ${ch}.`));
       }
 

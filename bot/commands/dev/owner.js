@@ -6,6 +6,7 @@
 //   airi usage / airi usage 7 / airi usage 30 → Airi chat tokens and cost across all servers (today, or the last N days)
 //   airi preview update log → shows the v1.1 Update Log here · airi send update log → posts it in every café's news once
 //   airi visit / airi visit juniper → a regular walks into this café now
+//   airi setup stats → how many servers are active, quiet, closed or never set up
 //   airi preview milestone [200] → shows the server-count thank-you here · airi send milestone [200] → posts it in every café's news once
 const { query } = require('../../db');
 
@@ -14,8 +15,9 @@ const CAFE = /^airi,?\s+caf[eé]\s+(?:level\s+)?(max|\d{1,2})\s*$/i;
 const USAGE = /^airi,?\s+usage(?:\s+(\d{1,3}))?\s*$/i;
 const UPDATE = /^airi,?\s+(preview|send)\s+update(?:\s+log)?\s*$/i;
 const VISIT = /^airi,?\s+(?:regular|visit)(?:\s+([a-z]+))?\s*$/i;
+const SETUP_STATS = /^airi,?\s+setup\s+stats\s*$/i;
 const MILESTONE = /^airi,?\s+(preview|send)\s+milestone(?:\s+(\d{3,6}))?\s*$/i;
-const isOwnerLine = (t) => LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t);
+const isOwnerLine = (t) => LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
@@ -66,8 +68,8 @@ module.exports = {
   setup(client) {
     client.on('messageCreate', async (message) => {
       const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
-      const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t); const ms = t && MILESTONE.exec(t);
-      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms)) return;
+      const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t); const ms = t && MILESTONE.exec(t); const ss = t && SETUP_STATS.test(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
       if (up) { // the v1.1 Update Log: preview here, or send to every café's news once
@@ -76,6 +78,10 @@ module.exports = {
         await message.reply({ content: '📣 Sending the Update Log to every café… I\'ll tell you when it\'s done.', allowedMentions: { parse: [] } }).catch(() => {});
         const r = await log.sendAll(client, (s2, f2, total) => message.channel.send({ content: `-# 📣 ${s2 + f2}/${total}…` }).catch(() => {}));
         return message.reply({ content: `📣 **Update Log sent** to ${r.sent} café${r.sent === 1 ? '' : 's'}${r.failed ? ` · ${r.failed} couldn't be reached (no channel or no permission)` : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
+      }
+      if (ss) { // how many servers got their café going
+        const text = await require('../../lib/onboard').stats(client).catch((e) => `⚠️ ${e.message}`);
+        return message.reply({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
       }
       if (ms) { // the server-count milestone thank-you: preview here, or send to every café's news once
         const M = require('../../lib/milestones');

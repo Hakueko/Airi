@@ -154,10 +154,7 @@ module.exports = {
     },
   },
 
-  // When Airi joins a server: a welcome DM to the owner (or the server's system channel if DMs are closed)
-  setup(client) {
-    client.on('guildCreate', (guild) => welcomeOwner(guild).catch((e) => console.warn('[welcome dm]', e.message)));
-  },
+  // (When Airi joins a server, commands/utility/onboard.js posts the welcome and sends welcomeOwner's DMs)
 
   PAGES, SETUP, pageText, listFor, welcomeOwner, idsFor, guideCardFor: (client) => guideCard(client),
 };
@@ -170,10 +167,12 @@ async function idsFor(guild) {
   return map;
 }
 
-function welcomeText(guild, owner, map) {
+function welcomeText(guild, owner, map, invitedBy = null) {
   const m = (n, sub) => mention(map, n, sub);
   return [
-    `☕ **Hi ${owner ? owner.displayName ?? owner.user?.username : 'there'}, thanks for inviting me to ${guild.name}!**`,
+    invitedBy
+      ? `☕ **Hi ${owner ? owner.displayName ?? owner.user?.username : 'there'}! ${invitedBy} just invited me to ${guild.name}**`
+      : `☕ **Hi ${owner ? owner.displayName ?? owner.user?.username : 'there'}, thanks for inviting me to ${guild.name}!**`,
     '-# I\'m Airi, a cozy café bot: your members order drinks from a menu book, brew them as baristas, meet the regulars, raise pets, play games and chat with me',
     ...require('../../lib/guides').GUIDES.setup.text(m).slice(1),
     '**Want to know more?** Pick a guide below for a deep dive into each part of the café.',
@@ -185,12 +184,13 @@ function guideMenu() {
     .addOptions(Object.entries(require('../../lib/guides').GUIDES).filter(([id]) => id !== 'setup').map(([id, g]) => ({ label: g.name, value: id, emoji: g.emoji, description: g.about }))));
 }
 
-async function welcomeOwner(guild, to = null) {
+async function welcomeOwner(guild, to = null, { channel = true, invitedBy = null } = {}) {
   const owner = to ?? await guild.fetchOwner().catch(() => null);
   const map = await idsFor(guild);
   const pic = await guideCard(guild.client).catch(() => null);
-  const msg = { content: welcomeText(guild, owner, map), files: pic ? [pic] : [], components: [guideMenu()], allowedMentions: { parse: [] } };
+  const msg = { content: welcomeText(guild, owner, map, invitedBy), files: pic ? [pic] : [], components: [guideMenu()], allowedMentions: { parse: [] } };
   if (owner && await owner.send(msg).then(() => true).catch(() => false)) return 'dm';
+  if (!channel) return null;
   // DMs closed: a short note in the server instead
   const me = guild.members.me;
   const ch = [guild.systemChannel, ...guild.channels.cache.filter((c) => c.isTextBased?.() && !c.isThread?.()).values()]

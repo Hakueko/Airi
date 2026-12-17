@@ -38,6 +38,10 @@ function convert(payload) {
   return next;
 }
 
+// Other parts can adjust what goes out (the "cafe isn't open yet" reply gets a Set up button)
+const HOOKS = [];
+const addHook = (fn) => HOOKS.push(fn);
+
 // Wraps the send/reply/edit methods of discord.js once, so no embed slips through anywhere
 function install(discord) {
   const wrap = (proto, names) => {
@@ -45,7 +49,11 @@ function install(discord) {
     for (const n of names) {
       const orig = proto[n];
       if (typeof orig !== 'function' || orig.__plain) continue;
-      const fn = function (payload, ...rest) { return orig.call(this, convert(payload), ...rest); };
+      const fn = function (payload, ...rest) {
+        let p = convert(payload);
+        for (const h of HOOKS) { try { p = h(this, p) ?? p; } catch (e) { console.warn('[plain hook]', e.message); } }
+        return orig.call(this, p, ...rest);
+      };
       fn.__plain = true;
       proto[n] = fn;
     }
@@ -58,4 +66,4 @@ function install(discord) {
   wrap(discord.Webhook?.prototype, ['send', 'editMessage']);
 }
 
-module.exports = { convert, embedToLines, install };
+module.exports = { convert, embedToLines, install, addHook };
