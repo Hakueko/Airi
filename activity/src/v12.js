@@ -137,9 +137,9 @@ let town = null;
 async function enterTown() {
   try {
     await ctx.api('town/enter', {});
-    inTown = true; brew = null;
+    inTown = true; brew = null; startFx();
     $('town').hidden = false; $('counterbox').hidden = true;
-    $('townimg').src = ctx.demo ? 'assets/town-demo.png' : `/.proxy/api/town.png?guild=${ctx.guild}&t=${Date.now()}`;
+    $('townimg').src = ctx.demo ? 'assets/town-demo.png' : `/.proxy/api/town.png?guild=${ctx.guild}&clean=1&t=${Date.now()}`;
     $('townimg').onload = fitTown;
     await loadTown();
     ctx.toast('You stepped outside into the town 🚪');
@@ -212,7 +212,7 @@ function hoverTown(e) {
   t.hidden = false; t.style.left = `${e.clientX + 14}px`; t.style.top = `${e.clientY + 16}px`;
 }
 async function act(path, body) {
-  try { const r = await ctx.api(`town/${path}`, body); ctx.toast(r.text); town = r.town; drawTown(); $('townpanel').hidden = true; $('townimg').src = ctx.demo ? $('townimg').src : `/.proxy/api/town.png?guild=${ctx.guild}&t=${Date.now()}`; } catch (e) { ctx.toast(e.message); }
+  try { const r = await ctx.api(`town/${path}`, body); ctx.toast(r.text); town = r.town; drawTown(); $('townpanel').hidden = true; $('townimg').src = ctx.demo ? $('townimg').src : `/.proxy/api/town.png?guild=${ctx.guild}&clean=1&t=${Date.now()}`; } catch (e) { ctx.toast(e.message); }
 }
 function openPlot(p) {
   const tp = $('townpanel'); const body = $('townpanelbody');
@@ -235,3 +235,64 @@ function openPlot(p) {
   for (const b of body.querySelectorAll('[data-start]')) b.addEventListener('click', () => act('start', { building: b.dataset.start }));
 }
 export const isInTown = () => inTown;
+
+// ----- the town comes alive: falling snow (or leaves, petals, fireflies), chimney smoke, flickering lamps -----
+let fxRun = false; let parts = []; let puffs = [];
+function startFx() {
+  if (fxRun) return; fxRun = true;
+  const cv = $('townfx'); const g = cv.getContext('2d');
+  let last = 0; let tPuff = 0;
+  const frame = (t) => {
+    if (!inTown) { fxRun = false; g.clearRect(0, 0, cv.width, cv.height); return; }
+    requestAnimationFrame(frame);
+    if (t - last < 40) return; // ~25 fps
+    const dt = Math.min(0.1, (t - last) / 1000); last = t;
+    const st = $('townstage'); const W = st.clientWidth; const H = st.clientHeight;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; parts = []; }
+    const px = Math.max(1, Math.round(W / 400)); // one art pixel
+    const season = town?.season ?? 'winter';
+    const want = season === 'winter' ? 260 : season === 'autumn' ? 60 : 45;
+    while (parts.length < want) parts.push({ x: Math.random() * W, y: Math.random() * H, z: Math.random(), ph: Math.random() * 6.3 });
+    g.clearRect(0, 0, W, H);
+    const s = t / 1000;
+    // lamps: a warm glow that breathes
+    for (const [lx, ly] of town?.hot?.lamps ?? []) {
+      const k = 0.16 + 0.05 * Math.sin(s * 3 + lx * 40) + 0.03 * Math.random();
+      const r = 7 * px; const gr = g.createRadialGradient(lx * W, ly * H, 0, lx * W, ly * H, r);
+      gr.addColorStop(0, `rgba(255,214,150,${k})`); gr.addColorStop(1, 'rgba(255,214,150,0)');
+      g.fillStyle = gr; g.fillRect(lx * W - r, ly * H - r, r * 2, r * 2);
+    }
+    // chimney smoke: soft grey puffs that rise, drift and fade
+    tPuff -= dt;
+    if (tPuff <= 0) { tPuff = 0.35; for (const [sx, sy] of town?.hot?.smoke ?? []) puffs.push({ x: sx * W, y: sy * H, r: 1.5 * px, a: 0.5, vx: (0.3 + Math.random() * 0.4) * px * 6, vy: -(1.2 + Math.random() * 0.6) * px * 6 }); }
+    puffs = puffs.filter((p) => p.a > 0.02);
+    for (const p of puffs) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.r += px * 1.6 * dt; p.a -= 0.16 * dt;
+      g.fillStyle = `rgba(210,214,228,${p.a})`;
+      const q = Math.max(px, Math.round(p.r / px) * px); // chunky, like the pixels
+      g.fillRect(Math.round(p.x / px) * px - q, Math.round(p.y / px) * px - q, q * 2, q * 2);
+    }
+    // weather
+    for (const p of parts) {
+      if (season === 'winter') {
+        p.y += (12 + p.z * 26) * px * dt; p.x += Math.sin(s * 0.8 + p.ph) * 4 * px * dt + 3 * px * dt;
+        g.fillStyle = `rgba(236,240,250,${0.55 + p.z * 0.45})`;
+        const q = p.z > 0.75 ? px * 2 : px;
+        g.fillRect(Math.round(p.x / px) * px, Math.round(p.y / px) * px, q, q);
+      } else if (season === 'autumn') {
+        p.y += (8 + p.z * 10) * px * dt; p.x += Math.sin(s * 1.6 + p.ph) * 14 * px * dt;
+        g.fillStyle = ['#d66e34', '#c4462c', '#e0a040'][Math.floor(p.ph) % 3];
+        g.fillRect(Math.round(p.x / px) * px, Math.round(p.y / px) * px, px * 2, px);
+      } else { // spring petals in the day, summer fireflies
+        const blink = Math.max(0, Math.sin(s * (1 + p.z * 2) + p.ph));
+        p.x += Math.sin(s * 0.5 + p.ph) * 6 * px * dt; p.y += (season === 'spring' ? 6 : Math.cos(s * 0.7 + p.ph) * 4) * px * dt;
+        g.fillStyle = season === 'spring' ? 'rgba(244,184,206,0.9)' : `rgba(255,236,140,${blink})`;
+        g.fillRect(Math.round(p.x / px) * px, Math.round(p.y / px) * px, px, px);
+      }
+      if (p.y > H + 4) { p.y = -4; p.x = Math.random() * W; }
+      if (p.x > W + 4) p.x = -4; if (p.x < -4) p.x = W + 4;
+      if (p.y < -6) p.y = H;
+    }
+  };
+  requestAnimationFrame(frame);
+}

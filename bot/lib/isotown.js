@@ -249,18 +249,13 @@ function build(st) {
     else DRAW[p.building](r, p.level);
   }
 
-  // people
-  person(10.2, 12.6, [150, 60, 60], [90, 40, 36], { apron: true });
-  person(4.5, 17.2, [70, 110, 150], [40, 30, 30], { hat: [200, 70, 70] });
-  person(5.1, 17.0, [190, 150, 90], [220, 180, 120]);
-  person(15.6, 15.3, [90, 130, 90], [60, 40, 30], { hat: [230, 230, 236] });
+  // no painted people: the town's people are the real members (their avatars walk around in the Activity)
   if (SE.snow) {
     for (const [z, r] of [[0.45, 0.45], [1.1, 0.32], [1.58, 0.22]]) sphere(3.0, 15.2, z, r, matBall);
     flat(2.95, 15.37, 1.55, 3.05, 15.52, 1.62, [232, 120, 60]);
     flat(2.76, 14.96, 1.75, 3.24, 15.44, 1.8, [52, 44, 60], { topc: [52, 44, 60] });
     flat(2.85, 15.05, 1.8, 3.15, 15.35, 2.05, [52, 44, 60], { topc: [52, 44, 60] });
-  } else person(3.0, 15.2, [120, 90, 150], [60, 40, 30]);
-  person(3.8, 15.0, [200, 110, 140], [120, 70, 50], { hat: [240, 210, 120] });
+  } else { flat(2.6, 14.9, 0, 3.4, 15.5, 0.35, [110, 80, 60], { topc: SE.dots ? SE.dots[0] : [214, 110, 140] }); } // a flower bed where the snowman stands in winter
   flat(13.9, 13.6, 0, 14.1, 13.8, 1.0, [54, 40, 40]); flat(13.75, 13.45, 1.0, 14.25, 13.95, 1.35, [180, 60, 50], { topc: 'snow' });
 
   // decorations from the road
@@ -295,7 +290,7 @@ function build(st) {
   for (let i = 0; i < 10; i += 1) pine(uni(28, 32), uni(-2, 15), uni(0.8, 1.2), { leafy: i % 3 === 1 });
   for (const [tx, ty, sc] of [[0.7, 15, 1.0], [19.3, 15.2, 1.1], [15.8, 2.2, 1.2], [18.6, 5.2, 0.9], [16.6, 0.4, 0.8], [19.2, 0.9, 0.8]]) pine(tx, ty, sc, { lit: tl });
   void rnd;
-  return { shapes, SLOT };
+  return { shapes, SLOT, lights, matGround, matGlow };
 }
 
 // ---------------- ray casting ----------------
@@ -341,11 +336,15 @@ function sbbox(s) {
   return [a - 1, b - 1, c + 1, d + 1];
 }
 
+// moonlight comes from behind the town (up and to the back-left), so shadows fall toward us
+const LIGHT = (() => { const v = [-0.42, -0.62, 0.66]; const n = Math.hypot(...v); return v.map((x) => x / n); })();
+const EMIT = new Set([GLOW, GLOW2]);
 function render(st) {
-  const { shapes } = build(st);
+  const { shapes, lights, matGround, matGlow } = build(st);
   for (const s of shapes) { s.bb = sbbox(s); if (s.kind !== 'box') { s.in = inside(s); s.zr = zRange(s); } }
   const px = new Uint8ClampedArray(W * H * 4);
   const ids = new Int32Array(W * H).fill(-1); const zs = new Float32Array(W * H);
+  const wx = new Float32Array(W * H); const wy = new Float32Array(W * H); const tops = new Uint8Array(W * H); const emit = new Float32Array(W * H);
   // a column index: shapes by screen x, to skip most of them
   const cols = Array.from({ length: W }, () => []);
   shapes.forEach((s, i) => { for (let x = Math.max(0, Math.floor(s.bb[0])); x <= Math.min(W - 1, Math.ceil(s.bb[2])); x += 1) cols[x].push(i); });
@@ -373,11 +372,56 @@ function render(st) {
         const [z, face, si] = best;
         ids[sy * W + sx] = si; zs[sy * W + sx] = z;
         const s = shapes[si];
-        c = s.mat(face, (w + 2 * z + u) / 2, (w + 2 * z - u) / 2, z, sx, sy, s.kw);
+        const X = (w + 2 * z + u) / 2; const Y = (w + 2 * z - u) / 2;
+        c = s.mat(face, X, Y, z, sx, sy, s.kw);
         if (!c) c = NIGHT;
+        wx[sy * W + sx] = X; wy[sy * W + sx] = Y;
+        if (s.mat === matGround && face === 'top') tops[sy * W + sx] = 1;
+        else if (face === 'top' && s.kind === 'box') tops[sy * W + sx] = 2; // flat tops (fences, tables, benches) get shadows too; roofs and trees shade themselves
+        if (EMIT.has(c) || s.mat === matGlow) emit[sy * W + sx] = 1;
       }
       px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
     }
+  }
+  // shadows and ambient occlusion: is something between this bit of ground and the moon? (a grid of shapes by world cell)
+  const solid = shapes.filter((s) => !(s.mat === matGround));
+  const grid = new Map(); const key = (x, y) => `${Math.floor(x)},${Math.floor(y)}`;
+  for (const s of solid) {
+    const p = s.p; let x0; let y0; let x1; let y1;
+    if (s.kind === 'box' || s.kind === 'roof') [x0, y0] = p, x1 = s.kind === 'box' ? p[3] : p[2], y1 = s.kind === 'box' ? p[4] : p[3];
+    else { const r = s.kind === 'sphere' ? p[3] : p[3]; x0 = p[0] - r; y0 = p[1] - r; x1 = p[0] + r; y1 = p[1] + r; }
+    for (let gx = Math.floor(x0); gx <= Math.floor(x1); gx += 1) for (let gy = Math.floor(y0); gy <= Math.floor(y1); gy += 1) {
+      const k = `${gx},${gy}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s);
+    }
+  }
+  const occupied = (x, y, z) => {
+    const list = grid.get(key(x, y)); if (!list) return false;
+    for (const s of list) {
+      if (s.kind === 'box') { const p = s.p; if (x >= p[0] && x <= p[3] && y >= p[1] && y <= p[4] && z >= p[2] && z <= p[5]) return true; }
+      else if (s.in(x, y, z)) return true;
+    }
+    return false;
+  };
+  const lightAt = (x, y) => { let k = 0; for (const [lx, ly, r] of lights) { const d = Math.hypot(x - lx, y - ly); if (d < r) k = Math.max(k, 1 - d / r); } return k; };
+  const SHADOW = st.season === 'winter' ? [96, 104, 150] : [40, 52, 70];
+  for (let i = 0; i < W * H; i += 1) {
+    if (!tops[i]) continue;
+    const x = wx[i]; const y = wy[i]; const z = zs[i] + 0.04;
+    let shade = 0;
+    // cast toward the moon
+    for (let t = tops[i] === 1 ? 0.12 : 0.3; t < 5.5; t += 0.14) { if (occupied(x + LIGHT[0] * t, y + LIGHT[1] * t, z + LIGHT[2] * t)) { shade = 0.42; break; } }
+    // ambient occlusion: walls and trunks close by darken the ground at their feet
+    if (tops[i] === 1) {
+      let occ = 0;
+      for (let a = 0; a < 8; a += 1) { const ang = a * Math.PI / 4; if (occupied(x + Math.cos(ang) * 0.32, y + Math.sin(ang) * 0.32, z + 0.18)) occ += 1; }
+      shade = Math.max(shade, Math.min(0.38, occ * 0.09));
+    }
+    if (!shade) continue;
+    shade *= 1 - Math.min(1, lightAt(x, y) * 1.3); // lamps fill the shadows in
+    const sx = i % W; const sy = Math.floor(i / W);
+    const bay = ((((sx % 4) * 4 + (sy % 4) * 7) % 16) / 16 - 0.5) * 0.08; // ordered dither keeps it pixel-art
+    const o = i * 4; const c = mix([px[o], px[o + 1], px[o + 2]], SHADOW, Math.max(0, shade + bay));
+    px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2];
   }
   // outlines
   const out = [];
@@ -393,6 +437,19 @@ function render(st) {
     }
   }
   for (const i of out) { const o = i * 4; const c = mix([px[o], px[o + 1], px[o + 2]], [24, 16, 28], 0.45); px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; }
+  // bloom: lit windows and lamps glow softly into the night (blurred twice, added warm)
+  let b = emit;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const t = new Float32Array(W * H); const R = 3;
+    for (let y = 0; y < H; y += 1) { let acc = 0; for (let x = -R; x < W + R; x += 1) { if (x + R < W) acc += b[y * W + x + R]; if (x - R - 1 >= 0) acc -= b[y * W + x - R - 1]; if (x >= 0 && x < W) t[y * W + x] = acc / (2 * R + 1); } }
+    const t2 = new Float32Array(W * H);
+    for (let x = 0; x < W; x += 1) { let acc = 0; for (let y = -R; y < H + R; y += 1) { if (y + R < H) acc += t[(y + R) * W + x]; if (y - R - 1 >= 0) acc -= t[(y - R - 1) * W + x]; if (y >= 0 && y < H) t2[y * W + x] = acc / (2 * R + 1); } }
+    b = t2;
+  }
+  for (let i = 0; i < W * H; i += 1) {
+    const k = Math.min(0.55, b[i] * 2.2); if (k < 0.02 || emit[i]) continue;
+    const o = i * 4; px[o] = Math.min(255, px[o] + 255 * k * 0.55); px[o + 1] = Math.min(255, px[o + 1] + 196 * k * 0.55); px[o + 2] = Math.min(255, px[o + 2] + 110 * k * 0.45);
+  }
   // vignette
   const [cxs, cys] = proj(10, 10, 0);
   for (let y = 0; y < H; y += 1) {
@@ -405,7 +462,7 @@ function render(st) {
   }
   // falling snow (winter) or fireflies
   let s3 = 7; const r3 = () => { s3 = (s3 * 16807) % 2147483647; return s3 / 2147483647; };
-  const n = st.season === 'winter' ? 140 : 40;
+  const n = st.clean ? 0 : st.season === 'winter' ? 140 : 40; // the Activity animates its own snow
   for (let i = 0; i < n; i += 1) {
     const x = Math.floor(r3() * W); const y = Math.floor(r3() * H); const o = (y * W + x) * 4;
     const c = st.season === 'winter' ? [232, 236, 246] : [250, 226, 140];
@@ -467,13 +524,14 @@ async function stateOf(gid) {
     }),
   };
 }
-async function buffer(gid) {
-  const st = await stateOf(gid);
+async function buffer(gid, { clean = false } = {}) {
+  const st = { ...(await stateOf(gid)), clean };
   const key = JSON.stringify({ ...st, decor: [...st.decor].sort(), plots: st.plots.map((p) => ({ ...p, pct: Math.round(p.pct * 20) })) });
-  const c = cache.get(gid);
+  const ck = `${gid}:${clean ? 1 : 0}`;
+  const c = cache.get(ck);
   if (c && c.key === key) return c.buf;
   const buf = await draw(st);
-  if (buf) cache.set(gid, { key, buf });
+  if (buf) cache.set(ck, { key, buf });
   return buf;
 }
 async function file(gid) {
@@ -499,7 +557,11 @@ function hotspots() {
     const xs = pts.map((p) => p[0]); const ys = pts.map((p) => p[1]);
     return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), poly: hull(pts) };
   };
-  return { cafe: box([7, 7, 13, 12], 4.8), slots: Object.fromEntries(Object.entries(SLOT).map(([k, r]) => [k, box(r)])) };
+  const at = (x, y, z) => { const [sx, sy] = proj(x, y, z); return [sx / W, sy / H]; };
+  return {
+    smoke: [at(11.9, 8.3, 5.5)], // the café's chimney (the Activity draws the smoke)
+    lamps: [[6.6, 15.1], [13.4, 15.1], ...Array.from({ length: 14 }, (_, i) => [-30 + i * 6 + 0.5, 19]).filter(([x]) => !(x >= 5.5 && x <= 15.5))].map(([x, y]) => at(x, y, 2.4)),
+    cafe: box([7, 7, 13, 12], 4.8), slots: Object.fromEntries(Object.entries(SLOT).map(([k, r]) => [k, box(r)])) };
 }
 // ground point (world x, y) ↔ picture (0..1)
 const toScreen = (x, y) => { const [sx, sy] = proj(x, y, 0); return [sx / W, sy / H]; };

@@ -179,7 +179,7 @@ async function townState(guild, uid) {
   for (const p of plots.filter((x) => !x.building)) tally[p.plot] = await town.tally(guild.id, p.plot);
   const taken = new Set(plots.map((p) => p.building).filter(Boolean));
   return {
-    level: r.level, mats, materials: town.MATERIALS,
+    level: r.level, mats, materials: town.MATERIALS, season: require('./lib/cafe').season(),
     hot: iso.hotspots(),
     plots: [1, 2, 3, 4].map((slot) => {
       const p = plots.find((x) => x.plot === slot);
@@ -201,7 +201,7 @@ async function api(req, res, url) {
   if (url.pathname === '/api/town.png') {
     const gid = url.searchParams.get('guild');
     if (!client?.guilds.cache.has(gid ?? '') || !(await require('./lib/release').isOn(gid))) return send(res, 404, 'no town', 'text/plain');
-    const buf = await require('./lib/isotown').buffer(gid);
+    const buf = await require('./lib/isotown').buffer(gid, { clean: url.searchParams.get('clean') === '1' });
     if (!buf) return send(res, 503, 'no picture', 'text/plain');
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' });
     return res.end(buf);
