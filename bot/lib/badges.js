@@ -41,7 +41,12 @@ const BADGES = {
 };
 
 // Milestone badges (club_200, club_300, …) aren't listed above: they're made from their number
-const info = (k) => BADGES[k] ?? (/^club_(\d+)$/.test(k) ? { emoji: '🎂', name: `${k.slice(5)} Club`, about: `Celebrated Airi reaching ${k.slice(5)} servers` } : null);
+const BUILDER = { garden: ['🌱', 'Garden'], bakery: ['🥐', 'Bakery'], terrace: ['☂️', 'Terrace'], roastery: ['🫘', 'Roastery'] };
+const info = (k) => BADGES[k]
+  ?? (/^club_(\d+)$/.test(k) ? { emoji: '🎂', name: `${k.slice(5)} Club`, about: `Celebrated Airi reaching ${k.slice(5)} servers` } : null)
+  // v1.2: a badge for every chapter of the Café Road, and one for everyone who built each town building
+  ?? (/^road_(\d+)$/.test(k) ? { emoji: '📜', name: `Road chapter ${k.slice(5)}`, about: `Helped the café through chapter ${k.slice(5)} of the Café Road` } : null)
+  ?? (/^builder_(\w+)$/.test(k) && BUILDER[k.slice(8)] ? { emoji: BUILDER[k.slice(8)][0], name: `${BUILDER[k.slice(8)][1]} Builder`, about: `Helped build the town's ${BUILDER[k.slice(8)][1].toLowerCase()}` } : null);
 
 // Returns the badge if it's new for them, otherwise null
 async function award(guildId, userId, badge) {

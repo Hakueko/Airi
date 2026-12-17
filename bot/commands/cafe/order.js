@@ -73,6 +73,14 @@ const QUALITY = {
 
 // The ticket: two or three plain lines above the picture (v1.1 style). The picture is uploaded once; edits keep it.
 const PATTERNS = { heart: '🤍', leaf: '🌿', swan: '🦢', tulip: '🌷', bear: '🐻' };
+// v1.2: patterns unlocked on the Café Road
+const EXTRA_PATTERNS = { star: '🌟', rosetta: '🌹', cat: '🐱', wave: '🌊', maple: '🍁', snowflake: '❄️', moon: '🌙', train: '🚂', crown: '👑', cloud: '☁️' };
+const ALL_PATTERNS = { ...PATTERNS, ...EXTRA_PATTERNS };
+const patternsFor = (gid) => {
+  const road = require('../../lib/road');
+  if (!gid || !require('../../lib/release').isOnSync(gid)) return PATTERNS;
+  return { ...PATTERNS, ...Object.fromEntries(Object.entries(EXTRA_PATTERNS).filter(([k]) => road.unlocked(gid, `pattern:${k}`))) };
+};
 function ticket(o, cafe, status) {
   const it = ITEM[o.item];
   const npc = o.npc ? require('../../lib/npcs').NPC[o.npc] : null;
@@ -81,7 +89,7 @@ function ticket(o, cafe, status) {
   const details = [
     o.ping, npc ? `a regular · ${npc.title}` : o.regular ? 'regular' : '',
     o.free ? '🎟️ free with a loyalty card' : `${o.price} credits`, o.special ? "✨ today's special" : '', o.rush ? '🔥 rush hour' : '',
-    o.critic ? '🧐 a food critic is watching' : '', o.art ? `${PATTERNS[o.art] ?? '🎨'} ${o.art} latte art` : '',
+    o.critic ? '🧐 a food critic is watching' : '', o.art ? `${ALL_PATTERNS[o.art] ?? '🎨'} ${o.art} latte art` : '',
     o.tip ? `💝 tipped ${o.tip}` : '', o.note ? `📝 "${o.note}"` : '',
   ].filter(Boolean);
   return [
@@ -132,6 +140,7 @@ async function serve(client, orderId, quality, baristaId = null) {
   const selfBrew = Boolean(baristaId && baristaId === o.user_id);
   require('../../lib/goals').bump(o.guild_id, o.user_id, 'order').catch(() => {});
   if (baristaId && !selfBrew) require('../../lib/goals').bump(o.guild_id, baristaId, quality === 'perfect' ? 'perfect' : 'brew').catch(() => {});
+  if (baristaId && !selfBrew && o.art) require('../../lib/road').track(o.guild_id, baristaId, 'art', 1).catch(() => {});
   const trayRow = (await query(
     'INSERT INTO tray (guild_id, user_id, item, perfect, made_by, expires_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
     [o.guild_id, o.for_user ?? o.user_id, o.item, quality === 'perfect', baristaId ?? 'airi', expires],
@@ -249,8 +258,11 @@ function gameView(orderId, g, note = '') {
     .setDisabled(g.steps.indexOf(st) < g.idx));
   const rows = [new ActionRowBuilder().addComponents(buttons)];
   if (art) {
-    rows.push(new ActionRowBuilder().addComponents(Object.entries(PATTERNS).map(([k, e]) => new ButtonBuilder()
-      .setCustomId(`order:art:${orderId}:${k}`).setLabel(k).setEmoji(e).setStyle(ButtonStyle.Primary))));
+    const pats = Object.entries(patternsFor(g.gid));
+    for (let i = 0; i < pats.length && rows.length < 5; i += 5) {
+      rows.push(new ActionRowBuilder().addComponents(pats.slice(i, i + 5).map(([k, e]) => new ButtonBuilder()
+        .setCustomId(`order:art:${orderId}:${k}`).setLabel(k).setEmoji(e).setStyle(ButtonStyle.Primary))));
+    }
   }
   return {
     content: [
@@ -309,6 +321,7 @@ async function serveRegular(client, o, quality, baristaId, cafeNow) {
     await query(`INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)
       ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, sold = wallets.sold + 1`, [o.guild_id, baristaId, wage + tip]);
     require('../../lib/goals').bump(o.guild_id, baristaId, quality === 'perfect' ? 'perfect' : 'brew').catch(() => {});
+    if (o.art) require('../../lib/road').track(o.guild_id, baristaId, 'art', 1).catch(() => {});
     const now = barista.rankFor(before + 1);
     if (now !== rank) {
       await require('../../lib/cafelog').log(client, o.guild_id, { content: `${now.emoji} <@${baristaId}> is now a **${now.name}**!${now.bonus ? ` They earn **+${Math.round(now.bonus * 100)}%** on every brew.` : ''}\n-# a new skill point is waiting in **/barista**`, allowedMentions: { parse: [] } }).catch(() => {});
@@ -349,7 +362,7 @@ async function place(client, guild, uid, opts = {}) {
     if (!chosen) return fail("☕ You don't have a usual yet! Pick something with the **item** option (after a couple of the same orders, it becomes your usual).");
   }
   // Typed a name instead of picking? Find it by name too
-  const mine = [...require('../../lib/housedrinks').listFor(gid), ...(require('../../lib/festival').current()?.items ?? [])];
+  const mine = [...require('../../lib/housedrinks').listFor(gid), ...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/town').itemsFor(gid)];
   const found = ITEMS.find((i) => i.id === chosen) ?? mine.find((i) => i.id === chosen)
     ?? [...ITEMS, ...mine].find((i) => i.name.toLowerCase() === chosen.toLowerCase());
   if (!found) return fail("☕ That's not on this café's menu. Pick something from the list (or see **/menu**).");
@@ -439,7 +452,56 @@ async function place(client, guild, uid, opts = {}) {
     ...extra.map((x) => `-# ${x}`)].join('\n') };
 }
 
+// ---------- v1.2: brewing from behind the counter in the café Activity (same rules, pay and progress as the buttons) ----------
+// The board: orders waiting or being brewed, newest last
+async function counterBoard(gid) {
+  const r = await query(`SELECT id, user_id, for_user, item, npc, status, barista_id, brew_step, art, claimed_at FROM orders
+    WHERE guild_id = $1 AND status IN ('waiting', 'brewing') ORDER BY id LIMIT 12`, [gid]);
+  return r.rows.map((o) => ({ ...o, steps: stepsFor(ITEM[o.item]).map((x) => ({ id: x.id, label: x.label, emoji: x.emoji })) }));
+}
+// Same checks and the same claim as "Claim & brew" (first click wins)
+async function apiClaim(client, guild, member, orderId) {
+  const o = (await query('SELECT * FROM orders WHERE id = $1 AND guild_id = $2', [orderId, guild.id])).rows[0];
+  if (!o) return { error: 'This order is gone.' };
+  const cafe = await getCafe(guild.id);
+  if (!cafe.barista_role && !o.npc) return { error: 'This café has no barista role, so Airi brews every order herself.' };
+  if (cafe.barista_role && !member.roles.cache.has(cafe.barista_role)) return { error: 'Only baristas can brew orders.' };
+  const r = await query("UPDATE orders SET status = 'brewing', barista_id = $2, claimed_at = now() WHERE id = $1 AND status = 'waiting' RETURNING *", [orderId, member.id]);
+  if (!r.rowCount) return { error: 'Someone else is already on it!' };
+  await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
+  await editTicket(client, r.rows[0], `<@${member.id}> is brewing it behind the counter…`, []);
+  return { ok: true, order: r.rows[0], steps: stepsFor(ITEM[o.item]).map((x) => ({ id: x.id, label: x.label, emoji: x.emoji })), patterns: patternsFor(guild.id), limit: BREW_LIMIT_MS };
+}
+// One station clicked. art: the pattern for the latte art step
+async function apiStep(client, guild, uid, orderId, step, art = null) {
+  const o = (await query('SELECT * FROM orders WHERE id = $1 AND guild_id = $2', [orderId, guild.id])).rows[0];
+  if (!o || o.status !== 'brewing' || o.barista_id !== uid) return { error: 'This order was already served.' };
+  const steps = stepsFor(ITEM[o.item]);
+  const started = new Date(o.claimed_at ?? Date.now()).getTime();
+  if (Date.now() - started > BREW_LIMIT_MS) return { error: 'Too slow! Airi stepped in and finished it.' };
+  if (step === 'art' && art && patternsFor(guild.id)[art]) await query('UPDATE orders SET art = $2 WHERE id = $1', [orderId, art]);
+  if (steps[o.brew_step]?.id !== step) {
+    await query('UPDATE orders SET brew_mistakes = brew_mistakes + 1 WHERE id = $1', [orderId]);
+    return { ok: false, wrong: true, next: steps[o.brew_step]?.label, idx: o.brew_step };
+  }
+  const moved = await query("UPDATE orders SET brew_step = $2 WHERE id = $1 AND brew_step = $3 AND status = 'brewing' RETURNING brew_mistakes", [orderId, o.brew_step + 1, o.brew_step]);
+  if (!moved.rowCount) return { ok: true, idx: o.brew_step };
+  const idx = o.brew_step + 1;
+  if (idx < steps.length) return { ok: true, idx };
+  const secs = (Date.now() - started) / 1000;
+  const mistakes = moved.rows[0].brew_mistakes;
+  const sk = await require('../../lib/skills').of(guild.id, uid);
+  const quality = mistakes === 0 && secs <= require('../../lib/skills').perfectWindow(sk) ? 'perfect' : mistakes <= 1 ? 'good' : 'okay';
+  const res = await serve(client, orderId, quality, uid);
+  return { ok: true, done: true, quality, label: QUALITY[quality], secs: Math.round(secs * 10) / 10, mistakes, wage: res?.wage ?? 0, extra: res?.extra ?? '', selfBrew: Boolean(res?.selfBrew) };
+}
+
 module.exports = {
+  counterBoard,
+  apiClaim,
+  apiStep,
+  patternsFor,
+  QUALITY,
   startRush,
   place,
   placeRegular,
@@ -459,7 +521,7 @@ module.exports = {
   async autocomplete(interaction) {
     const typed = interaction.options.getFocused().toLowerCase();
     const gid = interaction.guildId;
-    const all = [...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/housedrinks').listFor(gid), ...ITEMS];
+    const all = [...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/housedrinks').listFor(gid), ...require('../../lib/town').itemsFor(gid), ...ITEMS];
     const hits = all.filter((i) => !typed || i.name.toLowerCase().includes(typed)).slice(0, 25);
     await interaction.respond(hits.map((i) => ({
       name: `${i.festival ? `${require('../../lib/festival').FESTIVALS[i.festival].emoji} ` : i.custom ? '🎨 ' : ''}${i.name} · ${priceFor(i, gid)} credits${i.id === dailySpecial(gid) ? ' ✨ special' : ''}`, value: i.id,
@@ -534,9 +596,11 @@ module.exports = {
       if (action === 'stars') {
         const n = Math.max(1, Math.min(5, Number(step)));
         if (interaction.user.id !== (o.for_user ?? o.user_id)) return say('⭐ Only the guest who got it can rate it.');
+        const had = (await query('SELECT 1 FROM reviews WHERE order_id = $1', [o.id])).rowCount > 0;
         await query(`INSERT INTO reviews (guild_id, user_id, item, stars, order_id) VALUES ($1, $2, $3, $4, $5)
           ON CONFLICT (order_id) DO UPDATE SET stars = $4, at = now()`, [o.guild_id, interaction.user.id, o.item, n, o.id]);
         require('../../lib/stars').recompute(o.guild_id).catch(() => {});
+        if (!had) require('../../lib/road').track(o.guild_id, interaction.user.id, 'review', 1).catch(() => {});
         return interaction.update({
           content: `⭐ **Thanks!** You gave the ${ITEM[o.item].name} ${'★'.repeat(n)}${'☆'.repeat(5 - n)}\n-# a short note shows in the menu book for everyone`,
           components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`order:note:${o.id}`).setLabel('Add a short note').setEmoji('📝').setStyle(ButtonStyle.Secondary))],
@@ -579,7 +643,7 @@ module.exports = {
           console.warn(`[order] claim #${orderId} by ${interaction.user.id} refused: status=${now?.status} barista=${now?.barista_id} (copy ${process.env.RENDER_INSTANCE_ID ?? 'local'})`);
           return say('🫖 Someone else is already on it!');
         }
-        const g = { item: o.item, steps: stepsFor(ITEM[o.item]), idx: 0, mistakes: 0, started: Date.now() };
+        const g = { item: o.item, gid: o.guild_id, steps: stepsFor(ITEM[o.item]), idx: 0, mistakes: 0, started: Date.now() };
         await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
         await interaction.update({
           content: ticket(r.rows[0], cafe, `<@${interaction.user.id}> (${(({ emoji: e, name }) => `${e} ${name}`)(barista.rankFor(await barista.brews(o.guild_id, interaction.user.id)))}) is brewing it…`),
@@ -589,12 +653,12 @@ module.exports = {
       }
 
       if (action === 'art') { // the latte art step, with a pattern
-        if (o.status === 'brewing' && o.barista_id === interaction.user.id && PATTERNS[step]) await query('UPDATE orders SET art = $2 WHERE id = $1', [orderId, step]);
+        if (o.status === 'brewing' && o.barista_id === interaction.user.id && patternsFor(o.guild_id)[step]) await query('UPDATE orders SET art = $2 WHERE id = $1', [orderId, step]);
         action = 'step'; step = 'art';
       }
       if (action === 'step') {
         const g = {
-          item: o.item, steps: stepsFor(ITEM[o.item]), idx: o.brew_step, mistakes: o.brew_mistakes,
+          item: o.item, gid: o.guild_id, steps: stepsFor(ITEM[o.item]), idx: o.brew_step, mistakes: o.brew_mistakes,
           started: new Date(o.claimed_at ?? Date.now()).getTime(),
         };
         if (o.status !== 'brewing' || o.barista_id !== interaction.user.id) {

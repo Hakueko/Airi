@@ -18,7 +18,7 @@ async function nextCustomer(gid, s) {
   const pantry = require('./pantry');
   const w = require('./weather').now(gid);
   for (let tries = 0; tries < 6; tries++) {
-    const all = npcs.candidates(w).length >= 3 ? npcs.candidates(w) : npcs.KEYS;
+    const all = npcs.candidates(w, gid).length >= 3 ? npcs.candidates(w, gid) : npcs.KEYS.filter((k) => !npcs.NPC[k].gate);
     const pool = all.filter((k) => k !== s.cur?.npc && k !== s.prev); // someone new each time
     const key = pool[Math.floor(Math.random() * pool.length)];
     s.prev = s.cur?.npc;

@@ -36,6 +36,7 @@ async function get(gid, uid) {
 
 // Something happened: count it if it's one of today's goals. Pays as soon as a goal is done.
 async function bump(gid, uid, key, n = 1) {
+  require('./road').track(gid, uid, key, n).catch((e) => console.warn('[road] track', e.message)); // v1.2: everything counts on the Café Road
   if (!gid || !uid || String(uid).startsWith('npc:') || !GOALS[key]) return null;
   const g = await get(gid, uid);
   const goal = g.goals.find((x) => x.key === key);

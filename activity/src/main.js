@@ -4,6 +4,7 @@ import * as SDK from '@discord/embedded-app-sdk';
 const { DiscordSDK } = SDK;
 const UNLOCKED = SDK.Common?.OrientationLockStateTypeObject?.UNLOCKED ?? 1;
 import { SCENE } from './scene.js';
+import * as V12 from './v12.js';
 
 const $ = (id) => document.getElementById(id);
 const DEMO = !new URLSearchParams(location.search).has('frame_id');
@@ -111,6 +112,7 @@ function draw() {
   for (const img of petEls) layer.prepend(img); // pets on the floor, under the avatars
   for (const d of drinkEls) layer.append(d);
   seen = new Set(data.people.map((p) => `${p.id}:${p.seat}`));
+  V12.decorate(layer); // v1.2: baristas behind the counter
   drawBoard();
   const mine = data.people.find((p) => p.me);
   const area = mine && SCENE.seats.find((s) => s.id === mine.seat)?.area;
@@ -129,6 +131,7 @@ function draw() {
 async function refresh() {
   try {
     data = await api('state');
+    V12.update(data);
     if (data.cafe?.name) { $('name').textContent = data.cafe.name; $('tagline').textContent = data.cafe.tagline || 'Pull up a chair ☕'; }
     draw();
   } catch (e) { $('me').textContent = e.message; }
@@ -136,12 +139,12 @@ async function refresh() {
 
 async function sit(seat) {
   $('tip').hidden = true; picked = 0; hover = 0; $('sithere').hidden = true;
-  try { data = await api('sit', { seat }); draw(); toast(`You sat down at ${AREA(data.area)} ☕`); } catch (e) { toast(e.message); refresh(); }
+  try { data = { ...data, ...(await api('sit', { seat })) }; refresh(); toast(`You sat down at ${AREA(data.area)} ☕`); } catch (e) { toast(e.message); refresh(); }
 }
 
 async function leave() {
   $('tip').hidden = true;
-  try { data = await api('leave', {}); draw(); toast('You got up and stretched 🚶'); } catch (e) { toast(e.message); }
+  try { data = { ...data, ...(await api('leave', {})) }; draw(); toast('You got up and stretched 🚶'); } catch (e) { toast(e.message); }
 }
 
 // ---------------------------------------------------------------- pets beside their owner's chair
@@ -413,8 +416,50 @@ function dot(name, i) {
 const DEMO_ME = { credits: 85, order: null };
 const DEMO_PEOPLE = [['Mochi', 'T1l'], ['Yuki', 'T1r'], ['Bean', 'F2'], ['Latte', 'B2'], ['Kiri', 'T3f'], ['Pip', 'T4b'], ['Sora', 'F3']]
   .map(([name, seat], i) => ({ id: String(i), name, seat, av: dot(name, i), me: false, pet: [{ type: 'corgi' }, null, { type: 'gingercat' }, null, { type: 'bunny' }, { type: 'duckling' }, null][i] ?? undefined, drink: ['☕', null, '🍵', '🧁', null, '🫖', null][i] ?? undefined, emote: i === 1 ? '👋' : undefined }));
+const DEMO_V12 = {
+  brewer: true, staff: true, spots: 3, served: null, outside: [],
+  behind: [{ id: '5', name: 'Pip', av: null, brewing: { emoji: '🍵', station: '🥛', step: 3, of: 5 } }],
+  orders: [
+    { id: 41, item: 'Matcha Latte', emoji: '🍵', for: 'Yuki', status: 'brewing', baristaName: 'Pip', step: 3, steps: [1, 2, 3, 4, 5], mine: false },
+    { id: 42, item: 'Gingerbread Latte', emoji: '🍪', for: '🧓 Mrs. Juniper', status: 'waiting', step: 0, steps: [1, 2, 3, 4, 5] },
+    { id: 43, item: 'Cinnamon Roll', emoji: '🌀', for: 'Mochi', status: 'waiting', step: 0, steps: [1, 2, 3] },
+  ],
+};
+const DEMO_STEPS = [{ id: 'grind', label: 'Grind', emoji: '⚙️' }, { id: 'tamp', label: 'Tamp', emoji: '🔨' }, { id: 'shot', label: 'Pull shot', emoji: '☕' }, { id: 'milk', label: 'Steam milk', emoji: '🥛' }, { id: 'art', label: 'Latte art', emoji: '🎨' }];
+const DEMO_TOWN = {
+  level: 16, mats: { planks: 14, bricks: 6, stone: 9, fabric: 3, glass: 5 },
+  materials: { planks: { emoji: '🪵' }, bricks: { emoji: '🧱' }, stone: { emoji: '🪨' }, fabric: { emoji: '🧵' }, glass: { emoji: '🪟' } },
+  hot: {"cafe":{"poly":[[0.388,0.301],[0.5,0.208],[0.635,0.32],[0.635,0.5],[0.523,0.594],[0.388,0.481]]},"slots":{"1":{"poly":[[0.208,0.294],[0.343,0.181],[0.446,0.267],[0.446,0.38],[0.311,0.493],[0.208,0.406]]},"2":{"poly":[[0.509,0.545],[0.644,0.433],[0.748,0.519],[0.748,0.631],[0.613,0.744],[0.509,0.658]]},"3":{"poly":[[0.523,0.256],[0.626,0.17],[0.761,0.283],[0.761,0.395],[0.658,0.481],[0.523,0.369]]},"4":{"poly":[[0.379,0.151],[0.5,0.05],[0.604,0.136],[0.604,0.249],[0.482,0.35],[0.379,0.264]]}}}, // isotown.hotspots()
+  plots: [
+    { slot: 1, key: 'garden', name: 'Garden', emoji: '🌱', about: 'a greenhouse that grows ingredients for the pantry', level: 3, building: false, pct: 100, does: ['berries and mint every morning', 'lavender too', 'a double harvest', 'mango and apples', 'lemons and blueberries'] },
+    { slot: 2, key: 'bakery', name: 'Bakery', emoji: '🥐', about: 'a real oven next to the café', level: 2, building: false, pct: 100, does: ['batches of 8', '20% fewer ingredients', 'fresh a day longer', 'a free morning bake', 'the big oven'] },
+    { slot: 3, key: 'terrace', name: 'Terrace', emoji: '☂️', about: 'tables outside with umbrellas', level: 2, building: false, pct: 100, does: ['2 regulars at once', 'more visits, better tips', 'Pip moves in', 'group visits', 'any hour'] },
+    { slot: 4, key: 'roastery', name: 'Roastery', emoji: '🫘', about: 'the café roasts its own beans', level: 0, building: true, pct: 45, left: { bricks: 11, stone: 6 }, helps: [2, 3], does: ['beans 25% cheaper', 'a house blend', 'two new drinks', 'sell beans', '20 beans every morning'] },
+  ],
+};
 function demo(path, body) {
+  if (path === 'state' || path === 'sit' || path === 'leave' || path === 'emote') DEMO_V12.outside = DEMO_V12.outside ?? [];
+  if (path === 'counter/join') { DEMO_V12.behind.push({ id: 'me', name: 'You', av: dot('Y', 5), me: true }); return { ok: true, v12: DEMO_V12 }; }
+  if (path === 'counter/leave') { DEMO_V12.behind = DEMO_V12.behind.filter((b) => !b.me); return { ok: true, v12: DEMO_V12 }; }
+  if (path === 'counter/claim') {
+    const o = DEMO_V12.orders.find((x) => x.id === body.id); o.status = 'brewing'; o.mine = true; o.baristaName = 'You';
+    const me = DEMO_V12.behind.find((b) => b.me); if (me) me.brewing = { emoji: o.emoji, station: '⚙️', step: 0, of: 5 };
+    return { ok: true, steps: DEMO_STEPS, patterns: { heart: '🤍', leaf: '🌿', swan: '🦢', tulip: '🌷', bear: '🐻', star: '🌟', rosetta: '🌹' }, limit: 90000, order: o.id, v12: DEMO_V12 };
+  }
+  if (path === 'counter/step') {
+    const o = DEMO_V12.orders.find((x) => x.id === body.id); const me = DEMO_V12.behind.find((b) => b.me);
+    if (DEMO_STEPS[o.step].id !== body.step) return { ok: true, v12: DEMO_V12, result: { ok: false, wrong: true, next: DEMO_STEPS[o.step].label } };
+    o.step += 1; if (me?.brewing) { me.brewing.step = o.step; me.brewing.station = DEMO_STEPS[o.step]?.emoji ?? '✨'; }
+    if (o.step >= DEMO_STEPS.length) { DEMO_V12.orders = DEMO_V12.orders.filter((x) => x !== o); if (me) me.brewing = null; return { ok: true, v12: DEMO_V12, result: { ok: true, done: true, label: '⭐ Perfect', secs: 7.2, wage: 13, extra: '' } }; }
+    return { ok: true, v12: DEMO_V12, result: { ok: true, idx: o.step } };
+  }
+  if (path === 'town/state') return DEMO_TOWN;
+  if (path === 'town/enter') { DEMO_V12.outside = [{ id: 'me', name: 'You', av: dot('Y', 5), me: true, x: 0.4, y: 0.6 }, { id: '1', name: 'Yuki', av: dot('Yuki', 1), x: 0.18, y: 0.6 }, { id: '2', name: 'Bean', av: dot('Bean', 2), x: 0.66, y: 0.7 }]; return { ok: true, v12: DEMO_V12 }; }
+  if (path === 'town/move') { const me = DEMO_V12.outside.find((p) => p.me); if (me) { me.x = body.x; me.y = body.y; } return { ok: true, v12: DEMO_V12 }; }
+  if (path === 'town/leave') { DEMO_V12.outside = []; return { ok: true, v12: DEMO_V12 }; }
+  if (path.startsWith('town/')) return { ok: true, text: 'Done! (demo)', town: DEMO_TOWN };
   const out = (extra = {}) => ({
+    v12: DEMO_V12,
     cafe: { name: "Airi's café", tagline: 'Merry Christmas ☕ (demo)' }, people: DEMO_PEOPLE,
     board: { level: 4, served: 312, week: 23, goal: 40, waiting: 2, festival: { name: 'Christmas', emoji: '🎄', served: 37, goal: 100 } },
     you: { credits: DEMO_ME.credits, order: DEMO_ME.order }, ...extra,
@@ -449,11 +494,13 @@ for (const b of document.querySelectorAll('#emotes button')) {
   b.addEventListener('click', async () => {
     myEmote = { e: b.dataset.e, at: Date.now() }; draw();
     setTimeout(draw, 6100); // let the bubble go away
-    try { data = await api('emote', { e: b.dataset.e }); draw(); } catch (e) { toast(e.message); }
+    try { data = { ...data, ...(await api('emote', { e: b.dataset.e })) }; draw(); } catch (e) { toast(e.message); }
   });
 }
 window.addEventListener('resize', () => fit(mySeat()?.x));
 screen.orientation?.addEventListener?.('change', () => setTimeout(() => fit(mySeat()?.x), 200));
+
+V12.init({ api, toast, avatar, refresh: () => refresh(), redraw: () => draw(), get guild() { return guild; }, demo: DEMO });
 
 (async () => {
   fit(SW / 2);

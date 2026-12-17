@@ -27,7 +27,7 @@ const message = () => ({ content: text(), files: [picture()], allowedMentions: {
 
 // Every open café that hasn't had this update log yet. Slow and steady (Discord rate limits).
 async function sendAll(client, onProgress = () => {}) {
-  const cafes = (await query('SELECT guild_id FROM cafes WHERE is_open AND (seen_version IS DISTINCT FROM $1)', [VERSION])).rows;
+  const cafes = (await query('SELECT guild_id FROM cafes WHERE is_open AND (seen_version IS DISTINCT FROM $1) AND (seen_version IS DISTINCT FROM \'1.2\')', [VERSION])).rows;
   let sent = 0; let failed = 0;
   for (const c of cafes) {
     if (!client.guilds.cache.has(c.guild_id)) continue;

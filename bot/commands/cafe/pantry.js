@@ -24,7 +24,7 @@ function bakeView(g, note = '') {
   const next = BAKE_STEPS[g.idx];
   return {
     content: [
-      `🔥 **Baking ${it.emoji} ${it.name}** · a batch of ${pantry.BATCH}`,
+      `🔥 **Baking ${it.emoji} ${it.name}** · a batch of ${require('../../lib/town').EFFECTS.batch(g.gid) ?? pantry.BATCH}`,
       '-# press the steps in order · clean and within 20s bakes one extra · three mistakes burn a couple',
       `${done.length ? `${done.join(' → ')} → ` : ''}**${next.emoji} ${next.label}**${g.mistakes ? ` · ❌ ${g.mistakes}` : ''}`,
       note,
@@ -166,7 +166,7 @@ module.exports = {
         const it = ITEM[interaction.values[0]];
         const missing = await pantry.canBake(gid, it);
         if (missing.length) return back(`🔥 Can't bake ${it.name}: missing ${missing.map((k) => `${ING[k]?.emoji ?? ''} ${ING[k]?.name.toLowerCase() ?? k}`).join(', ')}.`);
-        const g = { item: it.id, idx: 0, mistakes: 0, started: Date.now() };
+        const g = { item: it.id, gid, idx: 0, mistakes: 0, started: Date.now() };
         baking.set(`${gid}:${interaction.user.id}`, g);
         return interaction.reply({ ...bakeView(g), flags: MessageFlags.Ephemeral });
       }
@@ -178,11 +178,12 @@ module.exports = {
         if (g.idx < BAKE_STEPS.length) return interaction.update(bakeView(g));
         baking.delete(`${gid}:${interaction.user.id}`);
         const secs = (Date.now() - g.started) / 1000;
-        const qty = g.mistakes === 0 && secs <= 20 ? pantry.BATCH + 1 : g.mistakes >= 3 ? pantry.BATCH - 2 : pantry.BATCH;
+        const B = require('../../lib/town').EFFECTS.batch(gid) ?? pantry.BATCH; // v1.2: the town's bakery
+        const qty = g.mistakes === 0 && secs <= 20 ? B + 1 : g.mistakes >= 3 ? B - 2 : B;
         const it = ITEM[g.item];
         const r = await pantry.bake(gid, it, interaction.user.id, qty);
         if (r.ok) require('../../lib/goals').bump(gid, interaction.user.id, 'bake').catch(() => {});
-        const how = qty > pantry.BATCH ? '⭐ perfect bake, one extra!' : qty < pantry.BATCH ? '😬 a couple got a little burnt' : '👍 nicely baked';
+        const how = qty > B ? '⭐ perfect bake, one extra!' : qty < B ? '😬 a couple got a little burnt' : '👍 nicely baked';
         return interaction.update({ content: r.ok ? `🔥 ${r.text}\n-# ${how} · ${secs.toFixed(1)}s · ${g.mistakes} mistake${g.mistakes === 1 ? '' : 's'}` : `🔥 Can't bake ${it.name}: ${r.text}`, components: [] });
       }
       if (action === 'tosslist') {

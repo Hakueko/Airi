@@ -223,7 +223,8 @@ async function buy(gid, ing, size = 'small', by = 'airi', { allowTill = true, fr
   const g = ING[ing];
   if (!g) return { ok: false, text: 'That ingredient isn\'t sold here.' };
   if (!onSale(ing) && !free) return { ok: false, text: `${g.name} is only sold during its festival.` };
-  const [qty, cost] = g[size === 'large' ? 'large' : 'small'];
+  const [qty, base] = g[size === 'large' ? 'large' : 'small'];
+  const cost = ing === 'beans' ? Math.round(base * require('./town').EFFECTS.beansPrice(gid)) : base; // v1.2: the town's roastery
   return locked(gid, async () => {
     const paid = free ? { fromBudget: 0, fromTill: 0 } : await pay(gid, cost, allowTill);
     if (!paid) return { ok: false, text: `Not enough budget${allowTill ? ' or till' : ''} for ${g.name.toLowerCase()} (${cost} credits).` };
@@ -235,15 +236,21 @@ async function buy(gid, ing, size = 'small', by = 'airi', { allowTill = true, fr
 }
 
 // Bakes a batch of a sweet onto the counter
-async function bake(gid, item, by = 'airi', qty = BATCH) {
+async function bake(gid, item, by = 'airi', qty = null) {
   const rec = recipeOf(item);
   if (!rec.batch) return { ok: false, text: 'Only sweets are baked.' };
+  // v1.2: the town's bakery bakes bigger batches, with fewer ingredients, that keep longer
+  const fx = require('./town').EFFECTS;
+  qty = qty ?? fx.batch(gid) ?? BATCH;
+  const use = fx.bakeUse(gid);
+  const batch = use < 1 ? Object.fromEntries(Object.entries(rec.batch).map(([k, n]) => [k, Math.max(1, Math.round(n * use))])) : rec.batch;
+  const days = rec.days + fx.bakeDays(gid);
   return locked(gid, async () => {
-    const missing = await consume(gid, rec.batch);
+    const missing = await consume(gid, batch);
     if (missing.length) return { ok: false, missing, text: `Missing ${missing.map((k) => `${ING[k].emoji} ${ING[k].name.toLowerCase()}`).join(', ')}.` };
-    await query('INSERT INTO counter (guild_id, item, qty, expires_at, baked_by) VALUES ($1, $2, $3, $4, $5)', [gid, item.id, qty, new Date(Date.now() + rec.days * DAY), by]);
+    await query('INSERT INTO counter (guild_id, item, qty, expires_at, baked_by) VALUES ($1, $2, $3, $4, $5)', [gid, item.id, qty, new Date(Date.now() + days * DAY), by]);
     await query('INSERT INTO pantry_log (guild_id, kind, what, qty, user_id) VALUES ($1, \'bake\', $2, $3, $4)', [gid, item.id, qty, by]);
-    return { ok: true, text: `${item.emoji} **${item.name}** ×${qty} on the counter · fresh for ${rec.days} days` };
+    return { ok: true, text: `${item.emoji} **${item.name}** ×${qty} on the counter · fresh for ${days} days` };
   });
 }
 
@@ -424,12 +431,13 @@ async function missed(client, gid, item, missing, userId) {
 async function morningFor(client, cafe) {
   const gid = cafe.guild_id;
   const { ITEMS, SEASON, season } = require('./cafe');
-  const menu = [...ITEMS, ...require('./housedrinks').listFor(gid), ...(require('./festival').current()?.items ?? []), ...require('./lab').itemsFor(gid)];
+  const menu = [...ITEMS, ...require('./housedrinks').listFor(gid), ...(require('./festival').current()?.items ?? []), ...require('./lab').itemsFor(gid), ...require('./town').itemsFor(gid)];
   let guarded = null; // a pet on pantry-guard duty saves the batch that's about to go off
   if (await require('./petlife').hasJob(gid, 'mouser').catch(() => false)) {
     guarded = (await query("UPDATE pantry SET expires_at = expires_at + interval '1 day' WHERE id = (SELECT id FROM pantry WHERE guild_id = $1 AND qty > 0 AND expires_at > now() ORDER BY expires_at LIMIT 1) RETURNING ing", [gid])).rows[0]?.ing ?? null;
   }
   const gone = await expire(gid);
+  const townLines = await require('./town').morning(gid).catch((e) => { console.warn('[town] morning', e.message); return []; }); // v1.2: garden, bakery, roastery
   const b = await budget(gid);
   const bought = b.mode === 'auto' ? await restock(gid, menu) : [];
   const sp = await pickSpecial(gid, SEASON[season()].menu);
@@ -449,6 +457,7 @@ async function morningFor(client, cafe) {
     bought.length ? `-# 🧺 Airi restocked: ${[...new Set(bought)].slice(0, 8).map(name).join(' · ')}` : '',
     guarded ? `-# 🐭 The pantry guard kept the ${ING[guarded].name.toLowerCase()} fresh one more day` : '',
     sp ? `-# ✨ Today's special is **${ITEM[sp.item].name}**, to use up the ${ING[sp.because]?.name.toLowerCase()}` : '',
+    ...townLines.map((t) => `-# ${t}`),
   ].filter(Boolean);
   if (lines.length > 1 || b.mode === 'managed') await ch.send({ content: lines.join('\n'), allowedMentions: { parse: [] } }).catch(() => {});
 }

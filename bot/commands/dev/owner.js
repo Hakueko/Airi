@@ -7,6 +7,9 @@
 //   airi preview update log → shows the v1.1 Update Log here · airi send update log → posts it in every café's news once
 //   airi visit / airi visit juniper → a regular walks into this café now
 //   airi setup stats → how many servers are active, quiet, closed or never set up
+//   airi preview v1.2 → DMs you the v1.2 Update Log with its Send button again · airi test v1.2 on|off → v1.2 in this server before release
+//   airi road finish → finishes this café's current road level · airi road level 20 → jumps the road (quietly, unlocks included)
+//   airi give materials @user 50 → 50 of every town material
 //   airi preview milestone [200] → shows the server-count thank-you here · airi send milestone [200] → posts it in every café's news once
 const { query } = require('../../db');
 
@@ -17,7 +20,10 @@ const UPDATE = /^airi,?\s+(preview|send)\s+update(?:\s+log)?\s*$/i;
 const VISIT = /^airi,?\s+(?:regular|visit)(?:\s+([a-z]+))?\s*$/i;
 const SETUP_STATS = /^airi,?\s+setup\s+stats\s*$/i;
 const MILESTONE = /^airi,?\s+(preview|send)\s+milestone(?:\s+(\d{3,6}))?\s*$/i;
-const isOwnerLine = (t) => LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
+const V12 = /^airi,?\s+(preview\s+v?1\.2|test\s+v?1\.2\s+(on|off))\s*$/i;
+const ROAD = /^airi,?\s+road\s+(finish|level\s+(\d{1,3}))\s*$/i;
+const MATS = /^airi,?\s+give\s+materials\s+<@!?(\d+)>\s+(\d{1,4})\s*$/i;
+const isOwnerLine = (t) => V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
@@ -69,9 +75,46 @@ module.exports = {
     client.on('messageCreate', async (message) => {
       const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
       const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t); const ms = t && MILESTONE.exec(t); const ss = t && SETUP_STATS.test(t);
-      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss)) return;
+      const v12 = t && V12.exec(t); const rd = t && ROAD.exec(t); const mt = t && MATS.exec(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
+      if (v12) { // v1.2: the Send DM again, or switch this server in/out of the test
+        const rel = require('../../lib/release');
+        if (v12[2]) {
+          await rel.setTest(client, message.guild.id, v12[2].toLowerCase() === 'on');
+          return message.reply({ content: `🗺️ **v1.2 is ${v12[2].toLowerCase() === 'on' ? 'on' : 'off'} in this server** · commands updated`, allowedMentions: { parse: [] } }).catch(() => {});
+        }
+        const ok = await require('../../lib/updatelog12').dmOwner(client, { force: true });
+        return message.react(ok ? '📬' : '✅').catch(() => {});
+      }
+      if (rd) { // testing the Café Road
+        const road = require('../../lib/road');
+        const gid = message.guild.id;
+        if (!(await require('../../lib/release').isOn(gid))) return message.reply({ content: '-# v1.2 isn\'t on in this server · `airi test v1.2 on` first', allowedMentions: { parse: [] } }).catch(() => {});
+        const row = await road.get(gid);
+        if (rd[1].toLowerCase() === 'finish') {
+          const parts = row.parts.map((p) => ({ ...p, have: p.need }));
+          await query('INSERT INTO road_help (guild_id, level, user_id, amount) VALUES ($1, $2, $3, 1) ON CONFLICT DO NOTHING', [gid, row.level, message.author.id]);
+          await road.complete(gid, row, parts);
+          return message.react('🗺️').catch(() => {});
+        }
+        const to = Math.max(1, Math.min(300, Number(rd[2])));
+        const stars = { ...row.stars };
+        for (let x = 1; x < to; x += 1) {
+          stars[x] = stars[x] ?? 2;
+          const un = road.unlockAt(x); if (un) await road.addUnlock(gid, `${un.type}:${un.key}`);
+          if (road.PLOT_AT[x]) await require('../../lib/town').openPlot(null, gid, road.PLOT_AT[x], { quiet: true }).catch(() => {});
+          if (x % 30 === 0) { const pl = road.PLACES[x / 30]; if (pl?.regular) await road.addUnlock(gid, `npc:${pl.regular}`); }
+        }
+        await query('UPDATE road SET level = $2, parts = $3, stars = $4, started_at = now() WHERE guild_id = $1', [gid, to, JSON.stringify(road.goalFor(to, await road.scaleFor(gid))), JSON.stringify(stars)]);
+        return message.reply({ content: `🗺️ **Road set to level ${to}** · unlocks and plots up to here are in`, allowedMentions: { parse: [] } }).catch(() => {});
+      }
+      if (mt) { // testing the town
+        const town = require('../../lib/town');
+        for (const k of town.MAT_KEYS) await town.giveMaterial(message.guild.id, mt[1], k, Number(mt[2]));
+        return message.react('🧱').catch(() => {});
+      }
       if (up) { // the v1.1 Update Log: preview here, or send to every café's news once
         const log = require('../../lib/updatelog');
         if (up[1].toLowerCase() === 'preview') return message.channel.send(log.message()).catch(() => {});

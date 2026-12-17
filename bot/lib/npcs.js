@@ -94,6 +94,43 @@ const NPC = {
     notes: ['Three dogs, one turnover, zero regrets.', 'Thank you for the water bowl by the door!', 'Sir Fluffington says woof.'],
     story: ['Hugo walks twelve dogs a day. He knows all their birthdays.', 'Noodle was a rescue. Nobody wanted him because he eats socks. Hugo kept him.', 'He\'s thinking of opening a dog-friendly corner here. He measured the space twice.', 'There\'s a little water bowl by the door with "Noodle\'s" written on it. Every dog in town drinks from it now.'],
   },
+  // ---- v1.2: they move into town on the Café Road (gate: what has to be unlocked first) ----
+  finn: {
+    name: 'Old Finn', emoji: '🎣', title: 'the miller by the river', pattern: 'swan', parts: ['morning'], gate: 'npc:finn',
+    about: 'Runs the old water mill. Smells of river and flour, tells the same three jokes, always laughs at all of them.',
+    favs: ['ColdBrewCoffee', 'Scones'], also: ['CaramelMacchiato', 'AppleTurnovers'],
+    talk: ['"The river\'s high today. Good for the wheel, bad for my boots."', '"Why did the fish blush? It saw the river\'s bed. Ha! Every time."', '"I\'ve ground flour for forty years. Coffee\'s just flour that stayed up late."', '"The swans know me. They don\'t like me, but they know me."'],
+    sips: ['Strong as the current. Good.', 'Now that\'s a proper cup.', 'Better than river water, and I\'d know.'],
+    notes: ['Best coffee this side of the mill.', 'Came for a coffee, stayed for the warm chair.', 'The scones taste like my mother\'s. Don\'t tell her I said "almost".'],
+    story: ['Finn\'s mill has turned every day for a hundred years. He\'s the fourth Finn to run it.', 'His daughter moved to the city. She calls on Sundays and asks if he\'s eating.', 'He showed you a jar of the first flour he ever ground, labelled in a child\'s writing.', 'His daughter came back for the summer. She\'s learning the wheel. He hasn\'t stopped smiling.'],
+  },
+  hana: {
+    name: 'Hana', emoji: '🌸', title: 'the tea master', pattern: 'tulip', parts: ['afternoon'], gate: 'npc:hana',
+    about: 'Keeps the tea house by the koi pond. Very calm, very precise, secretly loves whipped cream.',
+    favs: ['MatchaLatte', 'ChaiTeaLatte'], also: ['VanillaBeanFrappuccino', 'LemonPoppyseedLoaf'],
+    talk: ['"Tea is patience you can drink."', '"The koi know when it\'s going to rain. So do I. My knees, mostly."', '"You hold the cup like it matters. Good. It does."', '"Don\'t tell my students I ordered whipped cream."'],
+    sips: ['Balanced. Quiet. Lovely.', 'You took your time with this. I can taste it.', 'Mm. Like the garden after rain.'],
+    notes: ['A calm cup in a busy world.', 'The matcha is whisked with care. Rare, these days.', 'I will be back. With my students, maybe.'],
+    story: ['Hana learned tea from her grandmother, who learned it from hers. The whisk she uses is older than the café.', 'She hasn\'t taken a new student in years. "Nobody wants to be slow anymore."', 'A shy kid from town asked her to teach them. She said no twice, then yes.', 'Her new student made their first bowl today. Hana cried a little and blamed the steam.'],
+  },
+  marisol: {
+    name: 'Marisol', emoji: '⚓', title: 'the lighthouse keeper', pattern: 'heart', parts: ['evening'], gate: 'npc:marisol',
+    about: 'Keeps the light on at the end of the pier. Knows every boat by its engine, and every star by name.',
+    favs: ['SpicedHotChocolate', 'HazelnutMocha'], also: ['CoconutMilkLatte', 'ChocolateChipCookies'],
+    talk: ['"Storm\'s coming in. You can smell it, can\'t you?"', '"The light\'s automatic now. I keep it company anyway."', '"Sailors used to say a warm cup is a harbour you can hold."', '"Three boats came in late last night. All of them home."'],
+    sips: ['Warm all the way down to the boots.', 'This could keep a lighthouse going.', 'A harbour in a mug.'],
+    notes: ['The light on the pier and the light in this café: both keep people safe.', 'Saved me a seat by the window again. Thank you.', 'Best cocoa on the coast.'],
+    story: ['Marisol\'s father kept the light before her. She grew up counting the beam: one, two, three, dark.', 'Nobody needs a keeper anymore, they said. She stayed anyway.', 'Last winter a fishing boat lost its radio. They found the pier by her lantern.', 'The town gave her a little plaque. She hung it inside, where only the gulls can see it.'],
+  },
+  pip: {
+    name: 'Pip', emoji: '📮', title: 'the postman', pattern: 'bear', parts: ['morning', 'afternoon'], gate: 'terrace:3',
+    about: 'Delivers the town\'s post on a squeaky bicycle. Has a sweet tooth and a terrible sense of direction.',
+    favs: ['CinnamonRolls', 'CaramelMacchiato'], also: ['BlueberryMuffins', 'ColdBrewCoffee'],
+    talk: ['"I\'ve got a letter here for someone named… oh. That\'s my own grocery list."', '"Every dog in town knows my bike. Not all of them like it."', '"The terrace is the best stop on my route. Don\'t tell the bakery."', '"I once delivered a parcel to the right house on the first try. People still talk about it."'],
+    sips: ['Fuel for the hills!', 'That\'ll get me through the north side.', 'Sweet as a birthday card.'],
+    notes: ['Best stop on the whole route.', 'I got lost on the way here. Worth it.', 'The cinnamon rolls should be delivered by law.'],
+    story: ['Pip has delivered the post for six years and still gets lost twice a week.', 'He keeps the letters nobody comes for in a box at home. He can\'t bring himself to send them back.', 'One of those letters was for a lady who moved away. He found her new address and rode two hours to deliver it.', 'She wrote back. To him. It\'s the first letter Pip ever got.'],
+  },
 };
 const KEYS = Object.keys(NPC);
 const MAX_HEARTS = 10;
@@ -104,10 +141,13 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const heartsBar = (n) => '❤️'.repeat(Math.min(n, MAX_HEARTS)) + '🤍'.repeat(Math.max(0, MAX_HEARTS - n));
 const shortHearts = (n) => `❤️ ${n}/${MAX_HEARTS}`;
 
-// Who'd walk in right now? (time of day + weather)
-function candidates(w) {
+// Who'd walk in right now? (time of day + weather). gid: leaves out regulars who haven't moved into this town yet (v1.2)
+function candidates(w, gid = null) {
+  const fx = gid ? require('./town').EFFECTS : null;
   return KEYS.filter((k) => {
     const n = NPC[k];
+    if (n.gate && !(fx && fx.npcOk(gid, k))) return false;
+    if (fx && fx.anyHour(gid) && !n.weather) return true; // the terrace at level 5: evenings out, any hour
     if (n.weather) return n.weather.includes(w.key);
     return n.parts.includes(w.part);
   });
@@ -142,7 +182,7 @@ function tipFor(o, quality, skills = {}) {
   const n = NPC[o.npc];
   let t = 2 + Math.round(o.price * 0.15) + (quality === 'perfect' ? 4 : quality === 'good' ? 2 : 0);
   if (n && o.art === n.pattern) t += 5 + 2 * (skills.art ?? 0);
-  return Math.round(t * (1 + 0.1 * (skills.charm ?? 0)));
+  return Math.round(t * (1 + 0.1 * (skills.charm ?? 0)) * require('./town').EFFECTS.tipX(o.guild_id));
 }
 
 // --- Visits ---
@@ -162,13 +202,18 @@ async function visit(client, gid, { force = false, npcKey = null } = {}) {
   if (!force) {
     if (Date.now() - (lastHuman.get(gid) ?? 0) > RULES.activeHours * 3600e3) return null;
     const singer = await require('./petlife').hasJob(gid, 'singer').catch(() => false); // a pet sings by the window: more visits
-    if (Date.now() - (lastVisit.get(gid) ?? 0) < RULES.gapMin * 60e3 * (singer ? 0.7 : 1)) return null;
-    if ((visitsToday.get(`${gid}:${day}`) ?? 0) >= RULES.perDay) return null;
+    const fx = require('./town').EFFECTS;
+    if (Date.now() - (lastVisit.get(gid) ?? 0) < RULES.gapMin * 60e3 * (singer ? 0.7 : 1) * fx.visitGap(gid)) return null;
+    if ((visitsToday.get(`${gid}:${day}`) ?? 0) >= RULES.perDay + fx.extraVisits(gid)) return null;
   }
-  const open = await query("SELECT 1 FROM orders WHERE guild_id = $1 AND npc IS NOT NULL AND status IN ('waiting', 'brewing') LIMIT 1", [gid]);
-  if (open.rowCount && !force) return null;
+  // the terrace (v1.2) has room for two regulars at once
+  const open = await query("SELECT npc FROM orders WHERE guild_id = $1 AND npc IS NOT NULL AND status IN ('waiting', 'brewing')", [gid]);
+  if (open.rowCount >= require('./town').EFFECTS.regularsAtOnce(gid) && !force) return null;
   const w = require('./weather').now(gid);
-  const who = npcKey ?? pick(candidates(w).length ? candidates(w) : KEYS);
+  const inside = new Set(open.rows.map((x) => x.npc));
+  const can = candidates(w, gid).filter((k) => !inside.has(k));
+  const all = KEYS.filter((k) => !NPC[k].gate && !inside.has(k));
+  const who = npcKey ?? pick(can.length ? can : all.length ? all : KEYS);
   const npc = NPC[who];
   const { ITEMS, ITEM, getCafe } = require('./cafe');
   const cafe = await getCafe(gid);
@@ -200,7 +245,9 @@ async function tick(client) {
     if (!client.guilds.cache.has(c.guild_id)) continue;
     if (Date.now() - (lastHuman.get(c.guild_id) ?? 0) < RULES.activeHours * 3600e3) await require('./living').maybe(client, c.guild_id).catch((e) => console.warn('[living]', e.message));
     if (Math.random() > RULES.chance) continue;
-    await visit(client, c.guild_id).catch((e) => console.warn('[regulars] visit', c.guild_id, e.message));
+    const v = await visit(client, c.guild_id).catch((e) => { console.warn('[regulars] visit', c.guild_id, e.message); return null; });
+    // the terrace at level 4 (v1.2): sometimes a regular brings a friend
+    if (v?.order && require('./town').EFFECTS.groupVisit(c.guild_id) && Math.random() < 0.3) await visit(client, c.guild_id, { force: true }).catch(() => {});
   }
 }
 

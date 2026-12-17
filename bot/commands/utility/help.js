@@ -33,6 +33,7 @@ async function commandIds(interaction) {
 function listFor(client, page) {
   return [...client.commands.values()]
     .filter((c) => (page.id === 'setup' ? c.category !== 'dev' : page.from.includes(c.category)) && !HIDDEN.has(c.data.name))
+    .filter((c) => !c.release || require('../../lib/release').isOnSync(null)) // v1.2 commands show once v1.2 is out
     .map((c) => c.data.toJSON())
     .filter((j) => (page.id === 'setup' ? isAdmin(j) : !isAdmin(j)))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -72,7 +73,7 @@ function links(client) {
   return require('../../lib/invite').inviteRow(client, 'Add Airi').addComponents(new ButtonBuilder().setLabel('Vote').setEmoji('⭐').setStyle(ButtonStyle.Link).setURL(`https://top.gg/bot/${client.user.id}/vote`));
 }
 
-function menu(current) {
+function menu(current, gid = null) {
   return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
     .setCustomId('help:page')
     .setPlaceholder('Open a page…')
@@ -80,7 +81,7 @@ function menu(current) {
       { label: 'Café guide', value: 'home', emoji: '📖', description: 'Back to the overview', default: current === 'home' },
       ...PAGES.map((p) => ({ label: p.name, value: p.id, emoji: p.emoji, default: current === p.id })),
       { label: 'Setup (admins)', value: 'setup', emoji: SETUP.emoji, description: 'Open the café, /settings and more', default: current === 'setup' },
-      ...Object.entries(require('../../lib/guides').GUIDES).map(([id, g]) => ({ label: `Guide · ${g.name}`, value: `g_${id}`, emoji: g.emoji, description: g.about, default: current === `g_${id}` })),
+      ...Object.entries(require('../../lib/guides').guidesFor(gid)).map(([id, g]) => ({ label: `Guide · ${g.name}`, value: `g_${id}`, emoji: g.emoji, description: g.about, default: current === `g_${id}` })),
     ]));
 }
 
@@ -108,22 +109,22 @@ async function home(interaction) {
   const counts = PAGES.map((p) => listFor(interaction.client, p).length);
   const pic = await guideCard(interaction.client);
   const map = await commandIds(interaction);
-  const content = [`📖 **Airi's café guide** · v${require('../../lib/guides').VERSION}`,
+  const content = [`📖 **Airi's café guide** · v${require('../../lib/guides').versionFor(interaction.guildId)}`,
     `-# new here? ${mention(map, 'daily')} for your first credits, then open the ${mention(map, 'menu')} book · ✨ pick "What's new" below for the latest update`].join('\n');
-  if (pic) return { content, files: [pic], components: [menu('home'), links(interaction.client)] };
+  if (pic) return { content, files: [pic], components: [menu('home', interaction.guildId), links(interaction.client)] };
   // no picture: the same overview as text
-  return { content: [`## 📖 Airi's café guide`, ...PAGES.map((p, i) => `${p.emoji} **${p.name}** · ${p.id === 'chat' ? 'just say hi' : `${counts[i]} commands`}`), content].join('\n'), components: [menu('home'), links(interaction.client)] };
+  return { content: [`## 📖 Airi's café guide`, ...PAGES.map((p, i) => `${p.emoji} **${p.name}** · ${p.id === 'chat' ? 'just say hi' : `${counts[i]} commands`}`), content].join('\n'), components: [menu('home', interaction.guildId), links(interaction.client)] };
 }
 
 async function page(interaction, id) {
   if (id.startsWith('g_')) {
-    const g = require('../../lib/guides').GUIDES[id.slice(2)];
+    const g = require('../../lib/guides').guidesFor(interaction.guildId)[id.slice(2)];
     const map = await commandIds(interaction);
-    if (g) return { content: g.text((n, sub) => mention(map, n, sub)).join('\n').slice(0, 1990), files: [], attachments: [], components: [menu(id), links(interaction.client)] };
+    if (g) return { content: g.text((n, sub) => mention(map, n, sub)).join('\n').slice(0, 1990), files: [], attachments: [], components: [menu(id, interaction.guildId), links(interaction.client)] };
   }
   const p = id === 'setup' ? SETUP : PAGES.find((x) => x.id === id);
   if (!p) return home(interaction);
-  return { content: pageText(p, listFor(interaction.client, p), await commandIds(interaction)), files: [], attachments: [], components: [menu(p.id), links(interaction.client)] };
+  return { content: pageText(p, listFor(interaction.client, p), await commandIds(interaction)), files: [], attachments: [], components: [menu(p.id, interaction.guildId), links(interaction.client)] };
 }
 
 module.exports = {

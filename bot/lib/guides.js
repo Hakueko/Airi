@@ -115,4 +115,43 @@ const GUIDES = {
   },
 };
 
-module.exports = { VERSION, GUIDES };
+// v1.2 · The Café Road: these guides show (and the version reads 1.2) where v1.2 is on (the test servers, then everywhere once released)
+const NEXT = '1.2';
+const GUIDES_12 = {
+  new12: {
+    name: `What's new in v${NEXT}`, emoji: '🗺️', about: 'The Café Road update',
+    text: (m) => [
+      `🗺️ **What's new in v${NEXT} · The Café Road**`,
+      `-# 🗺️ ${m('road')}: your server's own road, 300 levels in 30 chapters and 10 places, climbed together and never reset`,
+      '-# every level is a goal for the whole server, made of different kinds of play · ⭐ stars for finishing fast · boss levels every 10th · story stops with the regulars',
+      `-# 🏘️ ${m('town')}: plots open on the road, the town votes what to build, everyone brings materials and helps · Garden, Bakery, Terrace and Roastery, 5 levels each`,
+      `-# 🧺 ${m('errand')}: one-minute errands for materials and ingredients, new ones in every place · 📋 a request board for the baristas`,
+      '-# 🧭 roles you earn by playing: barista, supplier, critic, host and builder, each with its own titles · new regulars move into town',
+      '-# ☕ in the café Activity: baristas brew behind the counter, and the door leads outside into the town',
+      `-# and v1.1: ${m('menu')} book, ${m('pantry')}, ${m('regulars')}, ${m('lab')}, solo ${m('shift')}s and more · see "What's new in v1.1"`,
+    ],
+  },
+  road: {
+    name: 'The Café Road & the town', emoji: '🏘️', about: 'Levels, stars, buildings, errands, roles',
+    text: (m) => [
+      '🏘️ **The Café Road & the town**',
+      `**The road** · ${m('road')}`,
+      '-# one road per server, 300 levels · each level is a goal (like 10 drinks served + 3 chats with regulars) and everybody\'s play counts toward it',
+      '-# goals grow with how many people play here · 1 to 3 ⭐ by how quickly it\'s done · every 10th level is a boss (Rush Hour, the Storm, the Food Critic)',
+      '-# rewards: credits for everyone who helped (more for the top helper), latte art patterns, new drinks, town decorations, new errands, chapter badges, café titles',
+      `**The town** · ${m('town')}`,
+      '-# plots open at road levels 5, 9, 14 and 20 · the town votes what to build (admins can pick right away)',
+      '-# 🌱 Garden: free ingredients every morning · 🥐 Bakery: bigger, cheaper, fresher batches · ☂️ Terrace: more regulars, better tips, a new regular · 🫘 Roastery: cheaper beans, a house blend, new drinks',
+      '-# bring materials (🪵 planks, 🧱 bricks, 🪨 stone, 🧵 fabric, 🪟 glass) and help build once a day · a barista or admin starts each next level',
+      `**Errands** · ${m('errand')}`,
+      '-# 3 a day, one minute each · materials for the town, ingredients for your basket (give them to the pantry or to a request on the board)',
+      '**Roles** · 🫖 barista · 🧺 supplier · 📝 critic · 💬 host · 🔨 builder',
+      `-# nobody picks a role: you earn titles by doing things · see yours in ${m('road')} → My road`,
+    ],
+  },
+};
+const on = (gid) => require('./release').isOnSync(gid);
+const guidesFor = (gid) => (on(gid) ? { ...GUIDES, ...GUIDES_12 } : GUIDES);
+const versionFor = (gid) => (on(gid) ? NEXT : VERSION);
+
+module.exports = { VERSION, NEXT, GUIDES, GUIDES_12, guidesFor, versionFor };

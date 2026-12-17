@@ -14,12 +14,14 @@ function chapters(gid) {
   const fest = require('../../lib/festival').current();
   const house = require('../../lib/housedrinks').listFor(gid);
   const lab = require('../../lib/lab').itemsFor(gid);
+  const town = require('../../lib/town').itemsFor(gid); // v1.2: drinks from the town's buildings and the Café Road
   return [
     { key: 'coffee', name: 'Coffee', items: COFFEE.map((id) => ITEM[id]) },
     { key: 'tea', name: 'Tea & more', items: TEA.map((id) => ITEM[id]) },
     { key: 'sweets', name: 'Sweets', items: ITEMS.filter((i) => i.type === 'sweet') },
     ...(fest?.items.length ? [{ key: 'festival', name: `${fest.name} festival`, items: fest.items }] : []),
     ...(house.length ? [{ key: 'house', name: 'House drinks', items: house }] : []),
+    ...(town.length ? [{ key: 'town', name: 'From the town', items: town }] : []),
     { key: 'lab', name: 'Discovered', items: lab, empty: lab.length ? null : 'Secret drinks discovered in the /lab will appear here.' },
   ];
 }

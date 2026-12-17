@@ -22,7 +22,7 @@ async function list(gid, uid, cafe) {
     lines.push(`${n.emoji} **${n.name}** · ${n.title} · ❤️ ${k.hearts}/${MAX_HEARTS}`);
   }
   if (!known.length) lines.push('-# nobody has visited yet · they come in when the café is lively, so order something and they\'ll follow');
-  const missing = npcs.KEYS.length - known.length;
+  const missing = npcs.KEYS.filter((k) => require('../../lib/town').EFFECTS.npcOk(gid, k)).length - known.length;
   if (known.length && missing > 0) lines.push(`-# ${missing} more regular${missing === 1 ? ' hasn\'t' : 's haven\'t'} visited yet`);
   const rows = known.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('regulars:open').setPlaceholder('Visit a regular…')
     .addOptions(known.map((k) => ({ label: NPC[k.npc].name, value: k.npc, emoji: NPC[k.npc].emoji, description: `${NPC[k.npc].title} · ❤️ ${k.hearts}/${MAX_HEARTS}` }))))] : [];

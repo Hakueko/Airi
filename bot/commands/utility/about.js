@@ -8,10 +8,11 @@ function aboutCard(interaction) {
   const { client } = interaction;
   const response = Math.max(0, Date.now() - interaction.createdTimestamp);
   const shard = interaction.guild?.shardId ?? 0;
+  const on12 = require('../../lib/release').isOnSync(interaction.guildId);
   return [
-    `☕ **Airi, your cozy café bot** · ${version} · ${emoji.online} online and brewing`,
+    `☕ **Airi, your cozy café bot** · ${on12 ? 'v1.2' : version} · ${emoji.online} online and brewing`,
     `-# ping ${Math.max(0, Math.round(client.ws.ping))} ms · response ${response} ms · Frankfurt · shard ${shard} · ${client.guilds.cache.size} servers · build ${(process.env.RENDER_GIT_COMMIT ?? 'local').slice(0, 7)}`,
-    `-# ✨ ${news}`,
+    `-# ✨ ${on12 ? require('../../config').news12 : news}`,
   ].join('\n');
 }
 
