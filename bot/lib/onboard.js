@@ -139,33 +139,61 @@ async function markDone(gid, how = 'start') {
 }
 
 // "airi setup stats": where each server Airi is in stands
+// "airi setup stats": the overview, the busiest and newest servers by name, and a CSV with every server
 async function stats(client) {
   const ids = [...client.guilds.cache.keys()];
-  if (!ids.length) return '📊 No servers yet.';
-  const cafes = new Map((await query(`SELECT c.guild_id, c.is_open, c.name, c.channel_id,
-      (SELECT count(*)::int FROM orders o WHERE o.guild_id = c.guild_id AND o.created_at > now() - interval '7 days') AS week
+  if (!ids.length) return { content: '📊 No servers yet.' };
+  const cafes = new Map((await query(`SELECT c.guild_id, c.is_open, c.name, c.channel_id, c.level, c.served, c.barista_role,
+      (SELECT count(*)::int FROM orders o WHERE o.guild_id = c.guild_id AND o.created_at > now() - interval '7 days') AS week,
+      (SELECT count(DISTINCT o.user_id)::int FROM orders o WHERE o.guild_id = c.guild_id AND o.npc IS NULL AND o.created_at > now() - interval '7 days') AS people,
+      (SELECT max(o.created_at) FROM orders o WHERE o.guild_id = c.guild_id AND o.npc IS NULL) AS last_order
     FROM cafes c WHERE c.guild_id = ANY($1)`, [ids])).rows.map((r) => [r.guild_id, r]));
   const ob = new Map((await query('SELECT * FROM onboarding WHERE guild_id = ANY($1)', [ids])).rows.map((r) => [r.guild_id, r]));
-  let never = 0; let closed = 0; let quiet = 0; let active = 0;
-  for (const id of ids) {
-    const c = cafes.get(id);
-    if (!c || !c.channel_id) never += 1;
-    else if (!c.is_open) closed += 1;
-    else if (!c.week) quiet += 1;
-    else active += 1;
+  const road = new Map((await query('SELECT guild_id, level FROM road WHERE guild_id = ANY($1)', [ids]).catch(() => ({ rows: [] }))).rows.map((r) => [r.guild_id, r.level]));
+  const town = new Map();
+  for (const r of (await query('SELECT guild_id, building, level FROM town WHERE guild_id = ANY($1) AND level > 0', [ids]).catch(() => ({ rows: [] }))).rows) {
+    town.set(r.guild_id, [...(town.get(r.guild_id) ?? []), `${r.building} ${r.level}`]);
   }
+  const statusOf = (c) => (!c || !c.channel_id ? 'never set up' : !c.is_open ? 'closed' : !c.week ? 'quiet' : 'active');
+  const rows = ids.map((id) => {
+    const g = client.guilds.cache.get(id); const c = cafes.get(id); const o = ob.get(id);
+    return { id, name: g?.name ?? id, members: g?.memberCount ?? 0, joined: g?.joinedAt ?? null, owner: g?.ownerId ?? '', status: statusOf(c), cafe: c?.name ?? '',
+      level: c?.level ?? 0, served: c?.served ?? 0, week: c?.week ?? 0, people: c?.people ?? 0, last: c?.last_order ? new Date(c.last_order) : null,
+      baristas: Boolean(c?.barista_role), road: road.get(id) ?? 0, town: (town.get(id) ?? []).join(' · '), invitedBy: o?.inviter_id ?? '', how: o?.done_how ?? '' };
+  });
+  const count = (st) => rows.filter((r) => r.status === st).length;
+  const pct = (n) => `${Math.round((n / ids.length) * 100)}%`;
   const recent = [...ob.values()].filter((r) => Date.now() - new Date(r.joined_at) < 7 * 86400e3 && r.message_id);
   const recentDone = recent.filter((r) => cafes.get(r.guild_id)?.is_open).length;
   const byButton = [...ob.values()].filter((r) => r.done_how === 'button').length;
-  const pct = (n) => `${Math.round((n / ids.length) * 100)}%`;
-  return [
-    `📊 **Café setup** · ${ids.length} servers`,
-    `-# ☕ **active** (orders this week) · ${active} · ${pct(active)}`,
-    `-# 💤 **open but quiet** (no orders in 7 days) · ${quiet} · ${pct(quiet)}`,
-    `-# 🔒 **set up but closed** · ${closed} · ${pct(closed)}`,
-    `-# ❔ **never set up** · ${never} · ${pct(never)}`,
+  const ago = (d) => { if (!d) return 'never'; const h = (Date.now() - d) / 3600e3; return h < 1 ? 'just now' : h < 24 ? `${Math.round(h)}h ago` : `${Math.round(h / 24)}d ago`; };
+  const short = (t, n = 24) => (t.length > n ? `${t.slice(0, n - 1)}…` : t).replace(/[*_`~|]/g, '').replace(/\s+/g, ' ');
+  const members = rows.reduce((a, r) => a + r.members, 0);
+  const busiest = rows.filter((r) => r.week).sort((a, b) => b.week - a.week).slice(0, 10);
+  const newest = rows.filter((r) => r.joined).sort((a, b) => b.joined - a.joined).slice(0, 8);
+  const biggestIdle = rows.filter((r) => r.status === 'never set up').sort((a, b) => b.members - a.members).slice(0, 5);
+  const ICON = { active: '☕', quiet: '💤', closed: '🔒', 'never set up': '❔' };
+  const lines = [
+    `📊 **Café setup** · ${ids.length} servers · ${members.toLocaleString('en-US')} members in total`,
+    `-# ☕ active ${count('active')} (${pct(count('active'))}) · 💤 quiet ${count('quiet')} (${pct(count('quiet'))}) · 🔒 closed ${count('closed')} (${pct(count('closed'))}) · ❔ never set up ${count('never set up')} (${pct(count('never set up'))})`,
     `-# new this week: ${recent.length} welcomed · ${recentDone} opened their café · ${byButton} opened with the Set up button so far`,
-  ].join('\n');
+    '**Busiest this week**',
+    ...(busiest.length ? busiest.map((r, i) => `-# ${i + 1}. **${short(r.name)}** · ${r.members.toLocaleString('en-US')} members · ${r.week} order${r.week === 1 ? '' : 's'} by ${r.people} ${r.people === 1 ? 'person' : 'people'} · café lv ${r.level}${r.road ? ` · road ${r.road}` : ''}${r.town ? ` · ${r.town}` : ''}`) : ['-# no orders anywhere this week']),
+    '**Newest servers**',
+    ...newest.map((r) => `-# ${ICON[r.status]} **${short(r.name)}** · ${r.members.toLocaleString('en-US')} members · joined ${ago(r.joined)} · ${r.status}${r.last ? ` · last order ${ago(r.last)}` : ''}`),
+    ...(biggestIdle.length ? ['**Biggest servers without a café**', ...biggestIdle.map((r) => `-# ❔ **${short(r.name)}** · ${r.members.toLocaleString('en-US')} members · joined ${ago(r.joined)}`)] : []),
+    '-# 📎 every server is in the file below (open it in Excel or Google Sheets)',
+  ];
+  let content = lines.join('\n');
+  while (content.length > 1990) { lines.splice(lines.length - 2, 1); content = lines.join('\n'); }
+  const csvCell = (v) => { const t = v instanceof Date ? v.toISOString().slice(0, 16).replace('T', ' ') : String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const head = ['server', 'id', 'members', 'joined', 'owner id', 'status', 'café name', 'café level', 'cups served', 'orders 7d', 'guests 7d', 'last order', 'barista role', 'road level', 'town', 'invited by', 'set up how'];
+  const order = { active: 0, quiet: 1, closed: 2, 'never set up': 3 };
+  const csv = [head, ...rows.sort((a, b) => order[a.status] - order[b.status] || b.week - a.week || b.members - a.members)
+    .map((r) => [r.name, r.id, r.members, r.joined, r.owner, r.status, r.cafe, r.level, r.served, r.week, r.people, r.last, r.baristas ? 'yes' : 'no', r.road || '', r.town, r.invitedBy, r.how])]
+    .map((x) => x.map(csvCell).join(',')).join('\n');
+  const { AttachmentBuilder } = require('discord.js');
+  return { content, files: [new AttachmentBuilder(Buffer.from(`\ufeff${csv}`, 'utf8'), { name: `airi-servers-${new Date().toISOString().slice(0, 10)}.csv` })] };
 }
 
 module.exports = { onJoin, remind, onButton, closedHook, markDone, stats, welcomeText, postChannel, inviterOf };

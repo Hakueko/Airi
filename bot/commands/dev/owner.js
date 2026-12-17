@@ -6,7 +6,7 @@
 //   airi usage / airi usage 7 / airi usage 30 → Airi chat tokens and cost across all servers (today, or the last N days)
 //   airi preview update log → shows the v1.1 Update Log here · airi send update log → posts it in every café's news once
 //   airi visit / airi visit juniper → a regular walks into this café now
-//   airi setup stats → how many servers are active, quiet, closed or never set up
+//   airi setup stats → how many servers are active, quiet, closed or never set up, the busiest and newest by name, and a CSV of every server
 //   airi preview v1.2 → DMs you the v1.2 Update Log with its Send button again · airi test v1.2 on|off → v1.2 in this server before release
 //   airi road finish → finishes this café's current road level · airi road level 20 → jumps the road (quietly, unlocks included)
 //   airi town finish → finishes everything being built in this café's town (testing)
@@ -134,8 +134,8 @@ module.exports = {
         return message.reply({ content: `📣 **Update Log sent** to ${r.sent} café${r.sent === 1 ? '' : 's'}${r.failed ? ` · ${r.failed} couldn't be reached (no channel or no permission)` : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
       }
       if (ss) { // how many servers got their café going
-        const text = await require('../../lib/onboard').stats(client).catch((e) => `⚠️ ${e.message}`);
-        return message.reply({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
+        const out = await require('../../lib/onboard').stats(client).catch((e) => ({ content: `⚠️ ${e.message}` }));
+        return message.reply({ ...out, allowedMentions: { parse: [] } }).catch(() => {});
       }
       if (ms) { // the server-count milestone thank-you: preview here, or send to every café's news once
         const M = require('../../lib/milestones');
