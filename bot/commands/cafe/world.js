@@ -30,6 +30,108 @@ async function plazaView(interaction, note = '') {
   };
 }
 
+const tabs = (here) => new ActionRowBuilder().addComponents(
+  ...[['road', 'World Road', '🗺️'], ['season', 'Season', '🎐'], ['league', 'Leagues', '🏆'], ['event', 'Events', '🎉'], ['plaza', 'Plaza', '🏙️']]
+    .map(([k, l, e]) => btn(`world:tab:${k}`, l, e, k === here ? ButtonStyle.Primary : ButtonStyle.Secondary)));
+const bar = (f, n = 10) => '▰'.repeat(Math.round(Math.max(0, Math.min(1, f)) * n)) + '▱'.repeat(n - Math.round(Math.max(0, Math.min(1, f)) * n));
+
+async function roadView(interaction) {
+  const W = require('../../lib/worldroad');
+  const r = await W.get(); const me = await W.myHelp(interaction.user.id); const tops = await W.topServers(3);
+  const boss = W.isBoss(r.level) ? W.BOSSES[(r.level / 5 - 1) % W.BOSSES.length] : null;
+  const done = r.parts.reduce((s, p) => s + Math.min(1, p.have / p.need), 0) / r.parts.length;
+  return {
+    content: [`🗺️ **The World Road** · ${r.seasonName} · level ${r.level}${boss ? ` · 🐉 **${boss}**` : ''}`,
+      `-# ${bar(done)} ${Math.round(done * 100)}% · ${W.line(r.parts)}`,
+      `-# everyone in every server moves it: brewing, orders, errands, reviews, latte art · each level pays everyone who helped ${W.PAY.level} credits (top 3: +${W.PAY.top})${boss ? ' · this boss gives everyone who helps a 🌟 Star Crate' : ''}`,
+      `-# you: ${me.level} on this level · ${me.season} this season over ${me.levels} level${me.levels === 1 ? '' : 's'}`,
+      tops.length ? `-# 🏅 busiest servers: ${tops.map((t, i) => `${['🥇', '🥈', '🥉'][i]} ${interaction.client.guilds.cache.get(t.guild_id)?.name ?? 'a café'} (${t.n})`).join(' · ')}` : ''].filter(Boolean).join('\n'),
+    components: [tabs('road')], files: [], allowedMentions: { parse: [] },
+  };
+}
+
+async function seasonView(interaction, note = '') {
+  const S = require('../../lib/seasons');
+  const m = await S.mine(interaction.user.id);
+  const next = Math.min(S.TIERS, m.tier + 1);
+  const left = Math.max(0, Math.ceil((new Date(m.season.ends) - Date.now()) / 86400e3));
+  const coming = [];
+  for (let t = next; t <= Math.min(S.TIERS, next + 3); t += 1) coming.push(`${t}: ${S.reward(t).text}`);
+  const unclaimed = m.tier - m.claimed;
+  return {
+    content: [`🎐 **${m.season.name}** · ends in ${left} day${left === 1 ? '' : 's'}`,
+      `-# your season pass: tier **${m.tier}** of ${S.TIERS} · ${m.points} points · ${bar(m.into / S.PER_TIER)} ${m.into}/${S.PER_TIER} to the next tier`,
+      `-# today: ${m.today}/${S.DAILY_CAP} points · everything you do counts (brewing, orders, errands, games, your daily…) · it's free, for everyone`,
+      `-# coming up · ${coming.join(' · ')}`,
+      (await S.multiplier()) > 1 ? `-# 🎉 a world event is on: ×${await S.multiplier()} season points!` : '',
+      note ? `-# ${note}` : ''].filter(Boolean).join('\n'),
+    components: [new ActionRowBuilder().addComponents(btn('world:claim', unclaimed > 0 ? `Claim ${unclaimed} tier${unclaimed === 1 ? '' : 's'}` : 'Nothing to claim', '🎁', ButtonStyle.Success, unclaimed <= 0)), tabs('season')],
+    files: [], allowedMentions: { parse: [] },
+  };
+}
+
+// Café divisions by this week's rank (Diamond top 5%, Gold next 15%, Silver next 30%, Bronze the rest) and the top baristas
+const DIV = (rank, total) => (rank <= Math.max(1, Math.ceil(total * 0.05)) ? '💎 Diamond' : rank <= Math.ceil(total * 0.2) ? '🥇 Gold' : rank <= Math.ceil(total * 0.5) ? '🥈 Silver' : '🥉 Bronze');
+async function leagueView(interaction) {
+  const living = require('../../lib/living');
+  const top = await living.standings(5);
+  const gid = require('../../lib/install').here(interaction) ? interaction.guildId : null;
+  const mine = gid ? await living.rankOf(gid) : null;
+  const total = mine?.total ?? top.length;
+  const baristas = (await query(`SELECT barista_id, count(*)::int AS n, count(*) FILTER (WHERE quality = 'perfect')::int AS p FROM orders
+    WHERE status = 'served' AND barista_id IS NOT NULL AND barista_id NOT LIKE 'npc:%' AND barista_id <> user_id AND served_at > $1
+    GROUP BY barista_id ORDER BY count(*) + count(*) FILTER (WHERE quality = 'perfect') DESC LIMIT 5`, [living.monday()])).rows;
+  const medal = (i) => ['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`;
+  return {
+    content: ['🏆 **The leagues** · this week',
+      '-# **cafés** · cups served this week, in divisions',
+      ...top.map((t, i) => `-# ${medal(i)} ${(t.name ?? 'a café').slice(0, 30)} · ${t.cups} cup${t.cups === 1 ? '' : 's'} · ${DIV(t.rank, Math.max(total, top.length))}`),
+      mine ? `-# your café: #${mine.rank} of ${mine.total} · ${DIV(mine.rank, mine.total)}` : '',
+      '-# **baristas** · brews (+1 for each perfect one) this week, everywhere',
+      ...(baristas.length ? baristas.map((b, i) => `-# ${medal(i)} <@${b.barista_id}> · ${b.n} brew${b.n === 1 ? '' : 's'} · ${b.p} perfect`) : ['-# nobody yet this week!']),
+      '-# the barista championship crowns the month\'s best baristas on the 1st'].filter(Boolean).join('\n'),
+    components: [tabs('league')], files: [], allowedMentions: { parse: [] },
+  };
+}
+
+async function eventView(interaction) {
+  const e = (await query("SELECT value FROM bot_state WHERE key = 'world_event'")).rows[0]?.value;
+  const on = e && e.until > Date.now();
+  const fest = require('../../lib/festival').current?.();
+  const W = require('../../lib/worldroad'); const r = await W.get();
+  const toBoss = 5 - ((r.level - 1) % 5) - 1;
+  return {
+    content: ['🎉 **In the Airi world right now**',
+      on ? `-# 🎉 **${e.name}** · ×${e.mult} season points · until <t:${Math.floor(e.until / 1000)}:R>` : '-# no world event right now · they come with festivals and special days',
+      fest ? `-# 🎪 festival in every café: **${fest.name}** · **/festival**` : '',
+      W.isBoss(r.level) ? '-# 🐉 a World Road boss is here! **/world road**' : `-# 🐉 next World Road boss in ${toBoss} level${toBoss === 1 ? '' : 's'}`,
+      '-# 🕵️ the weekly mystery regular visits every café · solve the clues first'].filter(Boolean).join('\n'),
+    components: [tabs('event')], files: [], allowedMentions: { parse: [] },
+  };
+}
+
+// The 1st of every month: the barista championship (licensed baristas, last month's brews and perfect brews)
+async function championship(client) {
+  const from = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1));
+  const to = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+  const top = (await query(`SELECT o.barista_id, count(*)::int AS n, count(*) FILTER (WHERE quality = 'perfect')::int AS p FROM orders o
+    JOIN licences l ON l.user_id = o.barista_id AND NOT l.revoked
+    WHERE o.status = 'served' AND o.barista_id <> o.user_id AND o.served_at >= $1 AND o.served_at < $2
+    GROUP BY o.barista_id ORDER BY count(*) + 2 * count(*) FILTER (WHERE quality = 'perfect') DESC LIMIT 3`, [from, to])).rows;
+  const prize = [500, 300, 150];
+  const names = [];
+  for (const [i, t] of top.entries()) {
+    await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ('0', $1, $2) ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $2`, [t.barista_id, prize[i]]);
+    await require('../../lib/collect').grantCrate(t.barista_id, i === 0 ? 'season' : 'star');
+    if (i === 0) await require('../../lib/achieve').award(t.barista_id, 'champion_barista').catch(() => {});
+    await require('../../lib/notes').add(t.barista_id, `🏆 You placed #${i + 1} in the barista championship! +${prize[i]} credits and a crate`);
+    const u = await client.users.fetch(t.barista_id).catch(() => null);
+    names.push(`${['🥇', '🥈', '🥉'][i]} ${u?.globalName ?? u?.username ?? 'a barista'}`);
+  }
+  if (names.length) await plaza.add('event', `the barista championship of ${from.toLocaleString('en', { month: 'long', timeZone: 'UTC' })}: ${names.join(' · ')}`);
+  return top;
+}
+
 // Every Monday: the café of the week (most happy guests this week, not just the most orders)
 async function pickCafeOfWeek(client) {
   const r = (await query(`SELECT o.guild_id, count(*)::int AS cups, count(DISTINCT COALESCE(o.for_user, o.user_id))::int AS guests,
@@ -54,12 +156,20 @@ module.exports = {
   data: anywhere(new SlashCommandBuilder()
     .setName('world')
     .setDescription('The Airi world: the Plaza, the café of the week, seasons and the world road 🌍')
-    .addSubcommand((s) => s.setName('plaza').setDescription('The Plaza: what\'s happening everywhere'))),
+    .addSubcommand((s) => s.setName('plaza').setDescription('The Plaza: what\'s happening everywhere'))
+    .addSubcommand((s) => s.setName('road').setDescription('The World Road: one road for everyone, every server'))
+    .addSubcommand((s) => s.setName('season').setDescription('This season and your free season pass'))
+    .addSubcommand((s) => s.setName('league').setDescription('The leagues: cafés and baristas this week'))
+    .addSubcommand((s) => s.setName('event').setDescription('What\'s on in the Airi world right now'))),
 
-  plazaView, pickCafeOfWeek,
+  plazaView, pickCafeOfWeek, championship, roadView, seasonView, leagueView, eventView,
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(false) ?? 'plaza';
+    if (sub === 'road') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await roadView(interaction)); }
+    if (sub === 'season') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await seasonView(interaction)); }
+    if (sub === 'league') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await leagueView(interaction)); }
+    if (sub === 'event') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await eventView(interaction)); }
     if (sub === 'plaza') {
       if (await plazaOff(require('../../lib/install').here(interaction) ? interaction.guildId : null)) return interaction.reply({ content: '🏙️ The staff here switched the Plaza off for this server.', flags: eph });
       return interaction.reply({ ...(await plazaView(interaction)), flags: eph });
@@ -70,6 +180,16 @@ module.exports = {
   components: {
     world: async (interaction, [action, a]) => {
       if (action === 'refresh') return interaction.update(await plazaView(interaction));
+      if (action === 'claim') {
+        await interaction.deferUpdate();
+        const got = await require('../../lib/seasons').claim(interaction.user.id);
+        return interaction.editReply(await seasonView(interaction, got.length ? `🎁 claimed: ${got.map((g) => `tier ${g.tier} · ${g.text}`).join(' · ')}` : 'nothing new to claim yet'));
+      }
+      if (action === 'tab') {
+        await interaction.deferUpdate();
+        const v = { road: roadView, season: seasonView, league: leagueView, event: eventView, plaza: plazaView }[a] ?? plazaView;
+        return interaction.editReply(await v(interaction));
+      }
       if (action === 'like') { const ok = await plaza.like(Number(a), interaction.user.id); return interaction.update(await plazaView(interaction, ok ? '💗 liked' : 'you liked it already')); }
       if (action === 'post') {
         const why = await plaza.canPost(interaction.user.id);
@@ -90,12 +210,26 @@ module.exports = {
   },
 
   setup(client) {
+    require('../../lib/worldroad').setClient(client);
+    scheduler.on('world.month', async (c) => {
+      await championship(c).catch((e) => console.warn('[championship]', e.message));
+      await require('../../lib/seasons').close(c).catch((e) => console.warn('[season]', e.message));
+      const n = new Date(); await scheduler.schedule('world.month', new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1, 13)));
+    });
+    scheduler.on('world.daily', async (c) => {
+      await require('../../lib/seasons').close(c).catch((e) => console.warn('[season]', e.message));
+      await scheduler.schedule('world.daily', new Date(Date.now() + 86400e3));
+    });
     scheduler.on('world.cotw', async (c) => {
       await pickCafeOfWeek(c).catch((e) => console.warn('[cotw]', e.message));
       const next = new Date(); next.setUTCDate(next.getUTCDate() + ((8 - next.getUTCDay()) % 7 || 7)); next.setUTCHours(12, 0, 0, 0);
       await scheduler.schedule('world.cotw', next);
     });
     client.once('ready', async () => {
+      for (const [kind, at] of [['world.month', () => { const n = new Date(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1, 13)); }], ['world.daily', () => new Date(Date.now() + 3600e3)]]) {
+        const h = await query('SELECT 1 FROM jobs WHERE kind = $1 AND NOT done LIMIT 1', [kind]).catch(() => null);
+        if (h && !h.rowCount) await scheduler.schedule(kind, at());
+      }
       const has = await query("SELECT 1 FROM jobs WHERE kind = 'world.cotw' AND NOT done LIMIT 1").catch(() => null);
       if (has && !has.rowCount) {
         const next = new Date(); next.setUTCDate(next.getUTCDate() + ((8 - next.getUTCDay()) % 7 || 7)); next.setUTCHours(12, 0, 0, 0);

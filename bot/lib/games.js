@@ -25,6 +25,7 @@ async function played(guildId, userId, game, won) {
      RETURNING streak, best, won, played`, [WORLD, userId, game, w]);
   if (w) require('./events').addPoints(guildId, userId, 1).catch(() => {}); // weekly tournament
   if (w) require('./achieve').bump(userId, 'games_won', 1).catch(() => {});
+  if (w) require('./seasons').add(userId, 'game', 1).catch(() => {});
   return r.rows[0];
 }
 

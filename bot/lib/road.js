@@ -201,6 +201,9 @@ let clientRef = null;
 // Called for every bit of play (goals.bump and the town). n = how many
 async function track(gid, uid, ev, n = 1) {
   if (!gid || !uid || String(uid).startsWith('npc:') || n <= 0) return null;
+  // v1.3: everything also moves the World Road and earns season points, in every server
+  require('./worldroad').track(gid, uid, ev, n).catch((e) => console.warn('[worldroad]', e.message));
+  require('./seasons').add(uid, ev, n).catch((e) => console.warn('[seasons]', e.message));
   const rel = require('./release');
   if (!(await rel.isOn(gid))) return null;
   // roles train on everything

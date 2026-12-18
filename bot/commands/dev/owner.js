@@ -14,6 +14,8 @@
 //   airi hq approve|pause|revoke|resume [server id] → a Regional HQ (no id: this server) · airi hq build → rebuild this HQ's channels and roles
 //   airi licence revoke|restore|strike|senior|mentor|head @user → a barista licence
 //   airi mute @user [days] · airi unmute @user · airi ban @user · airi unban @user → in the whole Airi world (v1.3)
+//   airi world event Double Brew Weekend 48 [x2] → a world event (×2 season points for 48 hours) · airi world event stop
+//   airi season end → ends this season now (recap on the Plaza, the next one starts)
 //   airi preview milestone [200] → shows the server-count thank-you here · airi send milestone [200] → posts it in every café's news once
 const { query } = require('../../db');
 const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
@@ -32,7 +34,9 @@ const MATS = /^airi,?\s+give\s+materials\s+<@!?(\d+)>\s+(\d{1,4})\s*$/i;
 const HQ = /^airi,?\s+hq\s+(approve|pause|revoke|resume|build)(?:\s+(\d{15,21}))?\s*$/i;
 const LIC = /^airi,?\s+licen[cs]e\s+(revoke|restore|strike|senior|mentor|head|barista)\s+<@!?(\d+)>\s*$/i;
 const MOD = /^airi,?\s+(mute|unmute|ban|unban)\s+<@!?(\d+)>(?:\s+(\d{1,3}))?\s*$/i;
-const isOwnerLine = (t) => MOD.test(t) || HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
+const WEV = /^airi,?\s+world\s+event\s+(stop|(.{3,60}?)\s+(\d{1,3})(?:\s*h)?(?:\s+x(\d))?)\s*$/i;
+const SEASON_END = /^airi,?\s+season\s+end\s*$/i;
+const isOwnerLine = (t) => WEV.test(t) || SEASON_END.test(t) || MOD.test(t) || HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
@@ -85,11 +89,23 @@ module.exports = {
       const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
       const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t); const ms = t && MILESTONE.exec(t); const ss = t && SETUP_STATS.test(t);
       const v12 = t && V12.exec(t); const rd = t && ROAD.exec(t); const mt = t && MATS.exec(t); const tf = t && TOWNFIN.test(t);
-      const hqm = t && HQ.exec(t); const lic = t && LIC.exec(t); const md = t && MOD.exec(t);
-      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf && !hqm && !lic && !md)) return;
+      const hqm = t && HQ.exec(t); const lic = t && LIC.exec(t); const md = t && MOD.exec(t); const wev = t && WEV.exec(t); const se = t && SEASON_END.test(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf && !hqm && !lic && !md && !wev && !se)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
       const say = (content) => message.reply({ content, allowedMentions: { parse: [] } }).catch(() => {});
+      if (wev) { // v1.3: world events
+        if (wev[1].toLowerCase() === 'stop') { await query("DELETE FROM bot_state WHERE key = 'world_event'"); return say('🎉 World event stopped.'); }
+        const ev = { name: wev[2].trim(), mult: Number(wev[4] ?? 2), until: Date.now() + Number(wev[3]) * 3600e3 };
+        await query("INSERT INTO bot_state (key, value) VALUES ('world_event', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [JSON.stringify(ev)]);
+        await require('../../lib/plaza').add('event', `${ev.name} is on in the whole Airi world: ×${ev.mult} season points for ${wev[3]} hours!`);
+        return say(`🎉 **${ev.name}** · ×${ev.mult} season points until <t:${Math.floor(ev.until / 1000)}:f>`);
+      }
+      if (se) {
+        await query('UPDATE seasons SET ends = now() WHERE starts <= now() AND ends > now()');
+        const s2 = await require('../../lib/seasons').close(client);
+        return say(s2 ? `🎐 **${s2.name}** ended · recap on the Plaza · a new season started` : '-# no season to end');
+      }
       if (md) { // v1.3: mute / ban in the whole Airi world
         const P = require('../../lib/players');
         const act = md[1].toLowerCase(); const uid = md[2]; const days = Number(md[3] ?? 7);

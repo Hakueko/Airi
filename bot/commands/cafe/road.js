@@ -9,6 +9,7 @@ const buttons = (active = 'map') => [new ActionRowBuilder().addComponents(
   new ButtonBuilder().setCustomId('road:map').setLabel('The road').setEmoji('🗺️').setStyle(active === 'map' ? ButtonStyle.Primary : ButtonStyle.Secondary),
   new ButtonBuilder().setCustomId('road:me').setLabel('My road').setEmoji('🧭').setStyle(active === 'me' ? ButtonStyle.Primary : ButtonStyle.Secondary),
   new ButtonBuilder().setCustomId('road:ahead').setLabel('What\'s ahead').setEmoji('🎁').setStyle(active === 'ahead' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+  new ButtonBuilder().setCustomId('world:tab:road').setLabel('World Road').setEmoji('🌍').setStyle(ButtonStyle.Secondary), // v1.3
 )];
 
 async function mapView(gid) {

@@ -41,6 +41,7 @@ const ONE_OFF = {
   season_pass: { emoji: '🎐', name: 'Season complete', about: 'Finished a season pass', reward: 200, crate: 'season' },
   world_boss: { emoji: '🐉', name: 'Boss brew', about: 'Helped beat a world boss', reward: 100 },
   airi_bond: { emoji: '🤍', name: 'Airi\'s friend', about: 'Reached bond level 10 with Airi', reward: 150 },
+  champion_barista: { emoji: '🏆', name: 'Barista champion', about: 'Won the monthly barista championship', reward: 200, crate: 'season' },
 };
 const REWARD = [10, 25, 50, 100, 150, 200, 200];
 
