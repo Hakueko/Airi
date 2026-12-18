@@ -87,7 +87,7 @@ module.exports = {
     .addSubcommand((s) => s.setName('train').setDescription('Teach your pet a trick, one lesson an hour'))
     .addSubcommand((s) => s.setName('wear').setDescription('Choose what your pet wears'))
     .addSubcommand((s) => s.setName('explore').setDescription('Send your pet on an expedition: they come back with finds and a story')
-      .addIntegerOption((o) => o.setName('hours').setDescription('How long').setRequired(true).addChoices({ name: '2 hours · 1 find', value: 2 }, { name: '4 hours · 2 finds', value: 4 }, { name: '8 hours · 3 finds', value: 8 })))
+      .addIntegerOption((o) => o.setName('hours').setDescription('How long').setRequired(true).addChoices({ name: '2 hours · 1 find', value: 2 }, { name: '4 hours · 2 finds', value: 4 }, { name: '8 hours · 3 finds', value: 8 }, { name: '12 hours · travel to another café, bring back a postcard', value: 12 })))
     .addSubcommand((s) => s.setName('job').setDescription('Give your pet a job in the café')
       .addStringOption((o) => o.setName('job').setDescription('Which job').setRequired(true).addChoices(
         { name: '👋 Greeter · +2 on regulars\' tips for you', value: 'greeter' }, { name: '🐭 Pantry guard · one batch keeps a day longer each morning', value: 'mouser' },

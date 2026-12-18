@@ -18,7 +18,7 @@ const JOBS = {
   singer: { name: 'Singer', emoji: '🎶', what: 'sings by the window: regulars visit this café a little more often' },
 };
 
-const TRIPS = { 2: { finds: 1 }, 4: { finds: 2 }, 8: { finds: 3 } };
+const TRIPS = { 2: { finds: 1 }, 4: { finds: 2 }, 8: { finds: 3 }, 12: { finds: 2, travel: true } }; // v1.3: 12h = a trip to another café
 const PLACES = ['the old market', 'the park pond', 'the bakery alley', 'the train station', 'the flower shop', 'the riverside', 'the library steps', 'the rooftops', 'the harbour', 'the little forest behind the café'];
 const DOINGS = ['chased a very rude pigeon', 'made friends with a sleepy street cat', 'got lost and found the way back by smell', 'helped an old lady find her glasses', 'watched the boats for hours', 'napped in a sunbeam', 'followed a butterfly too far', 'got a treat from a stranger', 'splashed in every puddle', 'sat with a busker and listened'];
 const SOUVENIRS = ['a shiny acorn', 'a seashell', 'a tiny map', 'a red feather', 'a lost button', 'a four-leaf clover', 'a smooth pebble', 'a pine cone', 'a blue marble', 'a postcard from the sea', 'a little bell', 'a silk ribbon', 'a key nobody can place', 'a cherry blossom', 'a toy boat', 'a golden leaf', 'a bottle cap with a star', 'a snow globe', 'a pressed violet', 'a wooden whistle'];
@@ -29,7 +29,7 @@ async function startTrip(gid, uid, hours) {
   const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid])).rows[0];
   if (!p) return { text: '🐾 Adopt a pet first with **/pet adopt**!' };
   if (p.trip_until && new Date(p.trip_until) > new Date()) return { text: `🧭 **${p.name}** is already out exploring, back <t:${Math.floor(new Date(p.trip_until) / 1000)}:R>.` };
-  if (!TRIPS[hours]) return { text: 'Pick 2, 4 or 8 hours.' };
+  if (!TRIPS[hours]) return { text: 'Pick 2, 4, 8 or 12 hours.' };
   if (happinessNow(p) < 30) return { text: `🥺 **${p.name}** is too hungry to go exploring. Feed them first with **/pet feed**.` };
   const until = new Date(Date.now() + hours * 3600e3);
   await query('UPDATE pets SET trip_until = $3, trip_hours = $4 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, until, hours]);
@@ -68,7 +68,20 @@ async function endTrip(client, { guildId: gid, userId: uid }) {
   if (credits) await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, credits]);
   if (p.trips + 0 >= 10) await require('./badges').award(gid, uid, 'explorer').catch(() => {});
   const t = PETS[p.type];
-  const line = `🧭 **${p.name}** the ${t.name.toLowerCase()} came back from ${pick(PLACES)}! They ${pick(DOINGS)}.\n-# <@${uid}> · brought home ${got.join(', ')} · +${xp} pet XP`;
+  // v1.3: a trip to another café in the Airi world brings back a postcard for the collection
+  let where = pick(PLACES);
+  if (TRIPS[p.trip_hours]?.travel) {
+    const cafes = (await query(`SELECT guild_id, name FROM cafes WHERE NOT popup AND is_open AND visitors_on AND guild_id <> $1 ORDER BY random() LIMIT 1`, [gid])).rows[0];
+    if (cafes) where = `${cafes.name}, a café far away`;
+    const C = require('./collect');
+    const cards = Object.values(C.ITEMS).filter((i) => i.family === 'card');
+    const weights = cards.map((c) => C.RARITY[c.rarity].weight);
+    let x = Math.random() * weights.reduce((s, w) => s + w, 0); let card = cards[0];
+    for (let i = 0; i < cards.length; i += 1) { x -= weights[i]; if (x <= 0) { card = cards[i]; break; } }
+    const g = await C.give(uid, card.id, 1, 'pet');
+    got.push(`a ${card.name}${g.new ? ' (new!)' : ''}`);
+  }
+  const line = `🧭 **${p.name}** the ${t.name.toLowerCase()} came back from ${where}! They ${pick(DOINGS)}.\n-# <@${uid}> · brought home ${got.join(', ')} · +${xp} pet XP`;
   const ch = await require('./cafelog').logChannel(client, gid);
   await ch?.send({ content: line, allowedMentions: { users: [uid] } }).catch(() => {});
 }
