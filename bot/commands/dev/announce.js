@@ -32,11 +32,39 @@ async function sendOne(client, a) {
   return sent;
 }
 
+// Fixes to a posted announcement: Airi edits her own message in place (looks through her recent posts in café news)
+const FIXES = [
+  {
+    key: 'announce_v1_3_coming_link_fix', // the first post had the old support link
+    match: (m) => m.content.includes('A big update is coming to the café') && m.content.includes('discord.gg/rcY7UmDMjG'),
+    edit: (m) => m.content.replace('https://discord.gg/rcY7UmDMjG', config.supportUrl),
+  },
+];
+async function fixOne(client, f) {
+  const got = await query("INSERT INTO bot_state (key, value) VALUES ($1, '{}') ON CONFLICT (key) DO NOTHING RETURNING key", [f.key]);
+  if (!got.rowCount) return null;
+  const cafes = (await query('SELECT guild_id FROM cafes WHERE is_open')).rows;
+  let fixed = 0;
+  for (const c of cafes) {
+    if (!client.guilds.cache.has(c.guild_id)) continue;
+    const ch = await require('../../lib/cafelog').logChannel(client, c.guild_id).catch(() => null);
+    const msgs = ch ? await ch.messages.fetch({ limit: 50 }).catch(() => null) : null;
+    for (const m of msgs?.values() ?? []) {
+      if (m.author?.id !== client.user.id || !f.match(m)) continue;
+      if (await m.edit({ content: f.edit(m), allowedMentions: { parse: [] } }).then(() => true).catch(() => false)) fixed += 1;
+    }
+  }
+  console.log(`[announce] ${f.key}: fixed ${fixed} message${fixed === 1 ? '' : 's'}`);
+  return fixed;
+}
+
 module.exports = {
   ANNOUNCEMENTS,
+  FIXES,
   setup(client) {
     client.once('ready', () => setTimeout(async () => {
       for (const a of ANNOUNCEMENTS) await sendOne(client, a).catch((e) => console.warn('[announce]', e.message));
+      for (const f of FIXES) await fixOne(client, f).catch((e) => console.warn('[announce] fix', e.message));
     }, 15000));
   },
 };
