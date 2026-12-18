@@ -1,6 +1,7 @@
 // /regulars (v1.1): the café's regulars, how well you know each one, their story, talk and gifts.
 // setup(): regulars walk in now and then (only in cafés where people were around lately).
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, MessageFlags, Events } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { ITEM, getCafe, closedText } = require('../../lib/cafe');
 const npcs = require('../../lib/npcs');

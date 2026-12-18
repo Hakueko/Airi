@@ -1,5 +1,6 @@
 // The weekly café goal: serve N cups between Monday and Sunday (UTC). Everyone who helped gets a reward.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const badges = require('./badges');
 
 const REWARD = 25;
@@ -53,7 +54,7 @@ async function onServe(guildId, cafeChannel) {
   for (const u of people) {
     await query(
       `INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3)
-       ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [guildId, u, REWARD]);
+       ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, u, REWARD]);
     await badges.award(guildId, u, 'team');
   }
   // and the café gets a decoration it doesn't have yet, as a thank-you

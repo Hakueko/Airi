@@ -1,5 +1,6 @@
 // /coffee-date: invite a friend for a coffee. Days in a row build a little friendship streak.
 const { SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { getCafe, closedText } = require('../../lib/cafe');
 const badges = require('../../lib/badges');
@@ -60,7 +61,7 @@ module.exports = {
       if (paid) {
         for (const u of [from, to]) {
           await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3)
-            ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [gid, u, paid]);
+            ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, u, paid]);
         }
       }
       await interaction.editReply({

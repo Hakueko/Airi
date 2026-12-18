@@ -1,6 +1,7 @@
 // Seasonal festivals: a few weeks a year with their own drinks on every café's menu, a badge for having
 // three of them, and a café goal (festival drinks served) that rewards everyone who helped.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { CUSTOM } = require('./cafe');
 
 // from/to are [month, day] (UTC, inclusive). A festival can run over New Year.
@@ -113,7 +114,7 @@ async function goalReached(client, guildId, f) {
   const people = (await query('SELECT user_id FROM festival_people WHERE guild_id = $1 AND festival = $2', [guildId, f.key])).rows.map((r) => r.user_id);
   for (const u of people) {
     await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3)
-                 ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [guildId, u, REWARD.credits]);
+                 ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, u, REWARD.credits]);
     await badges.award(guildId, u, 'festival_goal');
   }
   const levels = require('./cafelevel');

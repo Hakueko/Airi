@@ -1,5 +1,6 @@
 // /goals (v1.1): three small goals a day, and your collections in this café
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const goals = require('../../lib/goals');
 const { ITEMS } = require('../../lib/cafe');
@@ -17,8 +18,8 @@ module.exports = {
     const midnight = new Date(); midnight.setUTCHours(24, 0, 0, 0);
     const [tried, met, pets, lab] = await Promise.all([
       query("SELECT count(DISTINCT item)::int AS n FROM orders WHERE guild_id = $1 AND (user_id = $2 OR for_user = $2) AND status = 'served'", [gid, uid]),
-      query('SELECT count(*) FILTER (WHERE hearts > 0)::int AS met, count(*) FILTER (WHERE hearts >= 10)::int AS best FROM npc_hearts WHERE guild_id = $1 AND user_id = $2', [gid, uid]),
-      query('SELECT COALESCE(array_length(souvenirs, 1), 0) AS n, trips FROM pets WHERE guild_id = $1 AND user_id = $2', [gid, uid]),
+      query('SELECT count(*) FILTER (WHERE hearts > 0)::int AS met, count(*) FILTER (WHERE hearts >= 10)::int AS best FROM npc_hearts WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]),
+      query('SELECT COALESCE(array_length(souvenirs, 1), 0) AS n, trips FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]),
       query('SELECT count(*)::int AS n FROM discovered WHERE guild_id = $1', [gid]),
     ]);
     const menuSize = ITEMS.length + require('../../lib/lab').SECRETS.length;

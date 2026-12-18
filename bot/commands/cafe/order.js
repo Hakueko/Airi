@@ -1,6 +1,7 @@
 const {
   SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags,
 } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { file } = require('../../lib/assets');
@@ -165,7 +166,7 @@ async function serve(client, orderId, quality, baristaId = null) {
     await query(
       `INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)
        ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, sold = wallets.sold + 1`,
-      [o.guild_id, baristaId, wage],
+      [WORLD, baristaId, wage],
     );
   }
   const toTill = o.free ? 0 : baristaId && !selfBrew ? o.price - Math.round(o.price * SPLIT.barista) : o.price;
@@ -203,7 +204,7 @@ async function serve(client, orderId, quality, baristaId = null) {
       `UPDATE wallets SET stamps = CASE WHEN stamps + 1 >= $3 THEN 0 ELSE stamps + 1 END,
          free_drinks = free_drinks + CASE WHEN stamps + 1 >= $3 THEN 1 ELSE 0 END,
          cards_filled = cards_filled + CASE WHEN stamps + 1 >= $3 THEN 1 ELSE 0 END
-       WHERE guild_id = $1 AND user_id = $2 RETURNING stamps, free_drinks`, [o.guild_id, o.user_id, STAMPS])).rows[0];
+       WHERE guild_id = $1 AND user_id = $2 RETURNING stamps, free_drinks`, [WORLD, o.user_id, STAMPS])).rows[0];
     if (st && st.stamps === 0) {
       await ((await require('../../lib/cafelog').logChannel(client, o.guild_id)) ?? ch)?.send({ content: `-# 🎟️ <@${o.user_id}> filled their loyalty card! Their next drink is on the house: **/order** with **free: True**`, allowedMentions: { parse: [] } }).catch(() => {});
       await badges.announce(ch, o.user_id, await badges.award(o.guild_id, o.user_id, 'loyal'));
@@ -319,7 +320,7 @@ async function serveRegular(client, o, quality, baristaId, cafeNow) {
     await query('UPDATE orders SET tip = $2 WHERE id = $1', [o.id, tip]);
     o.tip = tip;
     await query(`INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)
-      ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, sold = wallets.sold + 1`, [o.guild_id, baristaId, wage + tip]);
+      ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, sold = wallets.sold + 1`, [WORLD, baristaId, wage + tip]);
     require('../../lib/goals').bump(o.guild_id, baristaId, quality === 'perfect' ? 'perfect' : 'brew').catch(() => {});
     if (o.art) require('../../lib/road').track(o.guild_id, baristaId, 'art', 1).catch(() => {});
     const now = barista.rankFor(before + 1);
@@ -391,8 +392,8 @@ async function place(client, guild, uid, opts = {}) {
     return fail(await soldOut(gid, it, got.missing ?? []));
   }
   const paid = useFree
-    ? await query('UPDATE wallets SET free_drinks = free_drinks - 1 WHERE guild_id = $1 AND user_id = $2 AND free_drinks > 0 RETURNING credits', [gid, uid])
-    : await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING credits', [gid, uid, price]);
+    ? await query('UPDATE wallets SET free_drinks = free_drinks - 1 WHERE guild_id = $1 AND user_id = $2 AND free_drinks > 0 RETURNING credits', [WORLD, uid])
+    : await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING credits', [WORLD, uid, price]);
   if (!paid.rowCount) {
     await pantry.putBack(gid, it).catch(() => {});
     return fail(useFree
@@ -436,7 +437,7 @@ async function place(client, guild, uid, opts = {}) {
   if (forUser) {
     await query(
       `INSERT INTO wallets (guild_id, user_id, treats) VALUES ($1, $2, 1)
-       ON CONFLICT (guild_id, user_id) DO UPDATE SET treats = wallets.treats + 1`, [gid, uid]);
+       ON CONFLICT (guild_id, user_id) DO UPDATE SET treats = wallets.treats + 1`, [WORLD, uid]);
     await badges.announce(ch, uid, await badges.award(gid, uid, 'treat'));
   }
   // passport stamp and festival progress
@@ -564,16 +565,16 @@ module.exports = {
         await interaction.deferUpdate();
         const n = Number(step);
         if (!TIPS.includes(n) || interaction.user.id !== o.user_id) return interaction.editReply({ content: 'Hmm, that didn\'t work.', components: [] });
-        const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [o.guild_id, o.user_id, n]);
+        const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [WORLD, o.user_id, n]);
         if (!paid.rowCount) return interaction.editReply({ content: `${emoji.coins} You don't have ${n} credits right now.`, components: [] });
         const ok = await query('UPDATE orders SET tip = $2 WHERE id = $1 AND tip = 0 RETURNING *', [o.id, n]);
         if (!ok.rowCount) {
-          await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [o.guild_id, o.user_id, n]);
+          await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, o.user_id, n]);
           return interaction.editReply({ content: '💝 Already tipped. Thank you!', components: [] });
         }
         await query(
           `INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3)
-           ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [o.guild_id, o.barista_id, n]);
+           ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, o.barista_id, n]);
         const t = ok.rows[0];
         t.regular = (await servedCount(t.guild_id, t.user_id)) >= 5;
         const ch = await editTicket(interaction.client, t, `served by <@${t.barista_id}> · ${QUALITY[t.quality]}`, [tipRow(t)]);
@@ -624,7 +625,7 @@ module.exports = {
         if (interaction.user.id !== o.user_id) return say('✋ Only the guest who ordered can cancel it.');
         const r = await query("UPDATE orders SET status = 'cancelled' WHERE id = $1 AND status = 'waiting' RETURNING *", [orderId]);
         if (!r.rowCount) return say('🫖 Too late, someone is already brewing it!');
-        await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [o.guild_id, o.user_id, o.price]);
+        await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, o.user_id, o.price]);
         await require('../../lib/pantry').putBack(o.guild_id, ITEM[o.item]).catch(() => {});
         await interaction.update({ content: ticket(r.rows[0], cafe, `cancelled · ${o.price} credits refunded`), embeds: [], components: [] });
         return;

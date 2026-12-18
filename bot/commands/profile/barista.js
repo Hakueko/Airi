@@ -1,5 +1,6 @@
 // /barista (v1.1): your barista rank, progress to the next one, and skills (one point per rank)
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const barista = require('../../lib/barista');
 const skills = require('../../lib/skills');
@@ -7,7 +8,7 @@ const skills = require('../../lib/skills');
 async function view(gid, user, self, note = '') {
   const p = await skills.points(gid, user.id);
   const rank = barista.rankFor(p.brews); const next = barista.nextRank(p.brews);
-  const best = (await query('SELECT solo_best FROM wallets WHERE guild_id = $1 AND user_id = $2', [gid, user.id])).rows[0]?.solo_best ?? 0;
+  const best = (await query('SELECT solo_best FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, user.id])).rows[0]?.solo_best ?? 0;
   const dots = (n) => '●'.repeat(n) + '○'.repeat(skills.MAX - n);
   const lines = [
     note,

@@ -1,24 +1,25 @@
 // What Airi knows about one of her regulars (in this server), as short facts for her chat.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 const safe = (p) => p.catch(() => ({ rows: [] }));
 
 async function dossier(guild, userId) {
   const gid = guild.id;
   const [w, fav, pet, bond, buddy, user, badges, passport, brew, open, seat, best, barista] = await Promise.all([
-    safe(query('SELECT credits, xp, daily_streak, messages, voice_min FROM wallets WHERE guild_id = $1 AND user_id = $2', [gid, userId])),
+    safe(query('SELECT credits, xp, daily_streak, messages, voice_min FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])),
     safe(query(`SELECT item, count(*)::int AS n FROM orders WHERE guild_id = $1 AND user_id = $2 AND status <> 'cancelled'
                 GROUP BY item ORDER BY n DESC LIMIT 2`, [gid, userId])),
-    safe(query('SELECT type, name, level, wearing, tricks FROM pets WHERE guild_id = $1 AND user_id = $2', [gid, userId])),
+    safe(query('SELECT type, name, level, wearing, tricks FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])),
     safe(query(`SELECT kind, CASE WHEN a = $2 THEN b ELSE a END AS other FROM bonds WHERE guild_id = $1 AND (a = $2 OR b = $2)`, [gid, userId])),
     safe(query(`SELECT CASE WHEN a = $2 THEN b ELSE a END AS other, total FROM coffee_dates WHERE guild_id = $1 AND (a = $2 OR b = $2) ORDER BY total DESC LIMIT 1`, [gid, userId])),
     safe(query('SELECT birthday_month, birthday_day, bio FROM users WHERE user_id = $1', [userId])),
-    safe(query('SELECT count(*)::int AS n FROM badges WHERE guild_id = $1 AND user_id = $2', [gid, userId])),
+    safe(query('SELECT count(*)::int AS n FROM badges WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])),
     safe(query('SELECT count(*)::int AS n FROM passport WHERE user_id = $1', [userId])),
     safe(query('SELECT guesses, solved FROM brewdle WHERE guild_id = $1 AND user_id = $2 AND day = CURRENT_DATE', [gid, userId])),
     safe(query("SELECT item, status FROM orders WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing') ORDER BY id DESC LIMIT 1", [gid, userId])),
     safe(query('SELECT seat FROM table_seats WHERE guild_id = $1 AND user_id = $2', [gid, userId])),
-    safe(query('SELECT game, best FROM game_stats WHERE guild_id = $1 AND user_id = $2 AND best > 1 ORDER BY best DESC LIMIT 2', [gid, userId])),
+    safe(query('SELECT game, best FROM game_stats WHERE guild_id = $1 AND user_id = $2 AND best > 1 ORDER BY best DESC LIMIT 2', [WORLD, userId])),
     safe(query("SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND barista_id = $2 AND status = 'served'", [gid, userId])),
   ]);
   const { ITEM } = require('./cafe');

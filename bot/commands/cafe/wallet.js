@@ -1,4 +1,5 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { card, bar } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
@@ -22,7 +23,7 @@ module.exports = {
     const self = user.id === interaction.user.id;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     await touchWallet(interaction.guildId, user.id);
-    const w = (await query('SELECT * FROM wallets WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, user.id])).rows[0];
+    const w = (await query('SELECT * FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, user.id])).rows[0];
     const next = w.daily_last ? new Date(w.daily_last).getTime() + 86400e3 : 0;
     const daily = next > Date.now() ? `collected · next ${stamp(next)}` : '**ready!** Use **/daily**';
     const ready = next <= Date.now();

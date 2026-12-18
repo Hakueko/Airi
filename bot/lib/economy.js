@@ -1,5 +1,6 @@
 // How people earn credits in a server's café. Numbers in one place so they're easy to tune.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 const RULES = {
   chat: { credits: 2, xp: 10, cooldownMs: 60_000, dailyCap: 60 }, // one reward per minute of chatting
@@ -21,7 +22,7 @@ async function touchWallet(guildId, userId) {
        voice_today = CASE WHEN wallets.earn_day = CURRENT_DATE THEN wallets.voice_today ELSE 0 END,
        game_today  = CASE WHEN wallets.earn_day = CURRENT_DATE THEN wallets.game_today  ELSE 0 END,
        earn_day = CURRENT_DATE`,
-    [guildId, userId],
+    [WORLD, userId],
   );
 }
 
@@ -38,13 +39,14 @@ async function earn(guildId, userId, source, { credits, xp, minutes = 0, message
        xp = xp + ROUND($5 * (100 + CASE WHEN perk_until > now() THEN perk_xp ELSE 0 END
          + CASE WHEN EXISTS (SELECT 1 FROM table_seats me JOIN table_seats other
              ON other.guild_id = me.guild_id AND other.table_no = me.table_no AND other.user_id <> me.user_id
-             WHERE me.guild_id = $1 AND me.user_id = $2 AND me.sat_at > now() - interval '2 hours' AND other.sat_at > now() - interval '2 hours')
+             WHERE me.guild_id = $8 AND me.user_id = $2 AND me.sat_at > now() - interval '2 hours' AND other.sat_at > now() - interval '2 hours')
            THEN 10 ELSE 0 END) / 100.0)::int,
        voice_min = voice_min + $6,
        messages = messages + $7
      WHERE guild_id = $1 AND user_id = $2`,
-    [guildId, userId, credits, cap, xp, minutes, message ? 1 : 0],
+    [WORLD, userId, credits, cap, xp, minutes, message ? 1 : 0, guildId],
   );
+  require('./world').seen(guildId, userId).catch(() => {});
 }
 
 module.exports = { RULES, earn, touchWallet };

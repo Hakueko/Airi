@@ -1,6 +1,7 @@
 // The living café (v1.1): small surprises, the travelling merchant, the mystery customer, the weekly Café Gazette,
 // the café league between servers, Airi's story chapters and the weekly mystery.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -186,7 +187,7 @@ async function solve(client, gid, uid, guess) {
   const r = await query('UPDATE cafes SET mystery_solver = $2 WHERE guild_id = $1 AND mystery_solver IS NULL RETURNING 1', [gid, uid]);
   if (!r.rowCount) return { text: '🔍 Someone solved it a second before you!' };
   const prize = 100 - 20 * c.mystery_clues;
-  await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3) ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [gid, uid, prize]);
+  await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3) ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, uid, prize]);
   await require('./badges').award(gid, uid, 'sleuth').catch(() => {});
   const ch = await require('./cafelog').logChannel(client, gid).catch(() => null);
   await ch?.send({ content: `🔍 **Mystery solved by <@${uid}>!** ${m.who}\n-# +${prize} credits (fewer clues, bigger prize) · 🔍 Café sleuth badge`, allowedMentions: { users: [uid] } }).catch(() => {});
@@ -208,7 +209,7 @@ async function gazette(client) {
         query(`SELECT item, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND served_at > now() - interval '7 days' GROUP BY item ORDER BY n DESC LIMIT 1`, [gid]),
         query(`SELECT item, avg(stars)::float AS a, count(*)::int AS n FROM reviews WHERE guild_id = $1 AND at > now() - interval '7 days' GROUP BY item HAVING count(*) >= 2 ORDER BY a DESC LIMIT 1`, [gid]),
         query(`SELECT user_id, text FROM guestbook WHERE guild_id = $1 AND signed_at > now() - interval '7 days' ORDER BY random() LIMIT 1`, [gid]),
-        query(`SELECT count(*)::int AS n FROM pets WHERE guild_id = $1 AND trips > 0`, [gid]),
+        query(`SELECT count(*)::int AS n FROM pets p JOIN branch_members b ON b.user_id = p.user_id AND b.guild_id = $2 WHERE p.guild_id = $1 AND p.trips > 0`, [WORLD, gid]),
         query(`SELECT key, user_id FROM discovered WHERE guild_id = $1 AND at > now() - interval '7 days'`, [gid]),
       ]);
       const npcs = require('./npcs');

@@ -2,6 +2,7 @@
 // Their orders go on the board like everyone's. Serving them earns tips and hearts (friendship, per person),
 // hearts unlock their story. They react, sign the guest book, and come back.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 const NPC = {
   juniper: {
@@ -164,13 +165,13 @@ function choose(npc, w, menuIds) {
 
 // Friendship
 async function hearts(gid, uid, npc) {
-  return (await query('SELECT hearts, served, talked_at FROM npc_hearts WHERE guild_id = $1 AND user_id = $2 AND npc = $3', [gid, uid, npc])).rows[0] ?? { hearts: 0, served: 0 };
+  return (await query('SELECT hearts, served, talked_at FROM npc_hearts WHERE guild_id = $1 AND user_id = $2 AND npc = $3', [WORLD, uid, npc])).rows[0] ?? { hearts: 0, served: 0 };
 }
 async function addHearts(gid, uid, npc, n, { served = false, talked = false } = {}) {
   const r = await query(`INSERT INTO npc_hearts (guild_id, user_id, npc, hearts, served, talked_at, last_at) VALUES ($1, $2, $3, LEAST($4::int, ${MAX_HEARTS}), $5::int, CASE WHEN $6::boolean THEN now() END, now())
     ON CONFLICT (guild_id, user_id, npc) DO UPDATE SET hearts = LEAST(npc_hearts.hearts + $4::int, ${MAX_HEARTS}), served = npc_hearts.served + $5::int,
       talked_at = CASE WHEN $6::boolean THEN now() ELSE npc_hearts.talked_at END, last_at = now()
-    RETURNING hearts, (hearts - LEAST($4::int, hearts)) AS before`, [gid, uid, npc, n, served ? 1 : 0, talked]);
+    RETURNING hearts, (hearts - LEAST($4::int, hearts)) AS before`, [WORLD, uid, npc, n, served ? 1 : 0, talked]);
   const after = r.rows[0].hearts; const before = r.rows[0].before;
   const unlocked = STORY_AT.filter((h) => before < h && after >= h);
   if (before < MAX_HEARTS && after >= MAX_HEARTS) require('./badges').award(gid, uid, 'bestfriend').catch(() => {});
@@ -279,7 +280,7 @@ async function afterServe(client, ch, o, quality, baristaId) {
 // The regulars someone knows in this café: [{ key, hearts, served }]
 async function known(gid, uid) {
   const r = await query(`SELECT s.npc, s.visits, COALESCE(h.hearts, 0) AS hearts, COALESCE(h.served, 0) AS served, h.talked_at
-    FROM npc_state s LEFT JOIN npc_hearts h ON h.guild_id = s.guild_id AND h.npc = s.npc AND h.user_id = $2 WHERE s.guild_id = $1 ORDER BY hearts DESC, s.visits DESC`, [gid, uid]);
+    FROM npc_state s LEFT JOIN npc_hearts h ON h.guild_id = $3 AND h.npc = s.npc AND h.user_id = $2 WHERE s.guild_id = $1 ORDER BY hearts DESC, s.visits DESC`, [gid, uid, WORLD]);
   return r.rows.filter((x) => NPC[x.npc]);
 }
 

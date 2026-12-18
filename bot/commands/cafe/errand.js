@@ -2,6 +2,7 @@
 // follows the Café Road: every new place adds its own. Materials go to the town (/town), ingredients to your basket,
 // which you can give to the café's pantry or to someone's request on the board.
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, MessageFlags } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { getCafe, closedText } = require('../../lib/cafe');
 const town = require('../../lib/town');
@@ -34,7 +35,7 @@ async function available(gid) {
   return Object.entries(ERRANDS).filter(([, e]) => (e.unlock ? road.unlocked(gid, e.unlock) : e.place <= placeIdx)).map(([k]) => k);
 }
 async function doneToday(gid, uid) {
-  return (await query('SELECT done FROM errands WHERE guild_id = $1 AND user_id = $2 AND day = CURRENT_DATE', [gid, uid])).rows[0]?.done ?? 0;
+  return (await query('SELECT done FROM errands WHERE guild_id = $1 AND user_id = $2 AND day = CURRENT_DATE', [WORLD, uid])).rows[0]?.done ?? 0;
 }
 
 const games = new Map(); // token -> game
@@ -96,7 +97,7 @@ async function finish(interaction, t, g) {
   const e = ERRANDS[g.key];
   const gid = g.gid; const uid = g.uid;
   const r = await query(`INSERT INTO errands (guild_id, user_id, day, done) VALUES ($1, $2, CURRENT_DATE, 1)
-    ON CONFLICT (guild_id, user_id, day) DO UPDATE SET done = errands.done + 1 RETURNING done`, [gid, uid]);
+    ON CONFLICT (guild_id, user_id, day) DO UPDATE SET done = errands.done + 1 RETURNING done`, [WORLD, uid]);
   if (r.rows[0].done > PER_DAY) return interaction.update({ content: '🧺 **That was one errand too many today**\n-# come back tomorrow', components: [] });
   const score = g.game === 'reel' ? g.caught / 3 : Math.max(0, (5 - g.miss) / 5);
   const late = Date.now() - g.started > LIMIT_MS;
@@ -109,7 +110,7 @@ async function finish(interaction, t, g) {
   }
   const credits = Math.round(8 + 12 * score);
   await query(`INSERT INTO wallets (guild_id, user_id, credits, xp) VALUES ($1, $2, $3, 5)
-    ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + 5`, [gid, uid, credits]);
+    ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + 5`, [WORLD, uid, credits]);
   road.track(gid, uid, 'errand', 1).catch(() => {});
   const grade = late ? 'a bit slow, but done' : score >= 1 ? 'perfect run!' : score >= 0.6 ? 'nicely done' : 'done';
   const back = await home(gid, uid, `${e.emoji} **${e.name}: ${grade}** · ${got.join(' · ')} · +${credits} credits`);

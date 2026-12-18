@@ -1,5 +1,6 @@
 // Bonds between two people in a server: a partner (/marry, one each) and besties (/bestie, up to 3 each).
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { query } = require('../db');
 const interact = require('./interact');
 
@@ -36,7 +37,7 @@ async function ask(interaction, kind, target) {
   const no = await blocked(interaction.guildId, kind, me.id, target.id);
   if (no) return interaction.reply({ content: no.text, flags: MessageFlags.Ephemeral });
   if (kind === 'partner') {
-    const w = (await query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, me.id])).rows[0];
+    const w = (await query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, me.id])).rows[0];
     if ((w?.credits ?? 0) < RULES.ring) return interaction.reply({ content: `💍 A ring costs **${RULES.ring}** credits. Save up a little first!`, flags: MessageFlags.Ephemeral });
   }
   const id = (a) => `bond:${a}:${kind}:${me.id}:${target.id}:${Date.now()}`;
@@ -61,7 +62,7 @@ async function onButton(interaction, [answer, kind, asker, target, at]) {
   const no = await blocked(gid, kind, asker, target);
   if (no) return interaction.editReply({ content: `💌 ${no.text.replace('You\'re', 'One of you is').replace('You already', 'Someone already')}`, components: [] });
   if (kind === 'partner') {
-    const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [gid, asker, RULES.ring]);
+    const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [WORLD, asker, RULES.ring]);
     if (!paid.rowCount) return interaction.editReply({ content: `💍 Oh no, <@${asker}> can't afford the ring anymore (${RULES.ring} credits).`, components: [], allowedMentions: { parse: [] } });
   }
   const [a, b] = pair(asker, target);

@@ -1,5 +1,6 @@
 // Daily cozy goals (v1.1): three small goals a day per person per café. Never punishing: missing a day costs nothing.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 const GOALS = {
   order: { text: 'Order something at the café', need: 1, emoji: '☕' },
@@ -27,10 +28,10 @@ function pickFor(gid, uid) {
 }
 
 async function get(gid, uid) {
-  const r = (await query('SELECT goals, claimed FROM daily_goals WHERE guild_id = $1 AND user_id = $2 AND day = $3', [gid, uid, day()])).rows[0];
+  const r = (await query('SELECT goals, claimed FROM daily_goals WHERE guild_id = $1 AND user_id = $2 AND day = $3', [WORLD, uid, day()])).rows[0];
   if (r) return r;
   const goals = pickFor(gid, uid);
-  await query('INSERT INTO daily_goals (guild_id, user_id, day, goals) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [gid, uid, day(), JSON.stringify(goals)]);
+  await query('INSERT INTO daily_goals (guild_id, user_id, day, goals) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [WORLD, uid, day(), JSON.stringify(goals)]);
   return { goals, claimed: false };
 }
 
@@ -42,12 +43,12 @@ async function bump(gid, uid, key, n = 1) {
   const goal = g.goals.find((x) => x.key === key);
   if (!goal || goal.have >= goal.need) return null;
   goal.have = Math.min(goal.need, goal.have + n);
-  await query('UPDATE daily_goals SET goals = $4 WHERE guild_id = $1 AND user_id = $2 AND day = $3', [gid, uid, day(), JSON.stringify(g.goals)]);
+  await query('UPDATE daily_goals SET goals = $4 WHERE guild_id = $1 AND user_id = $2 AND day = $3', [WORLD, uid, day(), JSON.stringify(g.goals)]);
   if (goal.have < goal.need) return null;
   const all = g.goals.every((x) => x.have >= x.need);
   const credits = REWARD.credits + (all ? REWARD.bonus : 0);
   await query(`INSERT INTO wallets (guild_id, user_id, credits, xp) VALUES ($1, $2, $3, $4)
-    ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + $4`, [gid, uid, credits, REWARD.xp]);
+    ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + $4`, [WORLD, uid, credits, REWARD.xp]);
   if (all) require('./badges').award(gid, uid, 'goals').catch(() => {});
   return { done: key, all, credits };
 }

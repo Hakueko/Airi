@@ -1,5 +1,6 @@
 // The café passport: a stamp for every server café someone orders at. It follows them across servers.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { boardCard, seasonal, clean } = require('./boardcard');
 
 // Rewards when the passport fills up (paid in the café where it happens)
@@ -22,7 +23,7 @@ async function stamp(guildId, userId, cafeName) {
   const reward = MILESTONES[count] ?? null;
   if (reward) {
     await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3)
-                 ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [guildId, userId, reward.credits]);
+                 ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, userId, reward.credits]);
   }
   return { fresh: true, count, reward };
 }

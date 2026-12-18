@@ -1,5 +1,6 @@
 // Test tools. Only loaded on Airi Dev (DEV_GUILD_ID set) and only for the bot's owner.
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 
 if (!process.env.DEV_GUILD_ID) {
@@ -72,7 +73,7 @@ if (!process.env.DEV_GUILD_ID) {
         return interaction.reply({ content: '🧐 The critic will watch your next order (or the one you have open now).', flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'stamps') {
-        await query('UPDATE wallets SET stamps = $3 WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id, interaction.options.getInteger('count')]);
+        await query('UPDATE wallets SET stamps = $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, interaction.user.id, interaction.options.getInteger('count')]);
         return interaction.reply({ content: `🎟️ Your card has **${interaction.options.getInteger('count')}** stamps now.`, flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'regular') {
@@ -86,7 +87,7 @@ if (!process.env.DEV_GUILD_ID) {
         const r = await query(
           `INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, GREATEST(0, $3))
            ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = GREATEST(0, wallets.credits + $3) RETURNING credits`,
-          [interaction.guildId, interaction.user.id, n],
+          [WORLD, interaction.user.id, n],
         );
         return interaction.reply({ content: `🪙 Done! You now have **${r.rows[0].credits}** credits here.`, flags: MessageFlags.Ephemeral });
       }
@@ -94,7 +95,7 @@ if (!process.env.DEV_GUILD_ID) {
         const n = interaction.options.getInteger('amount');
         await require('../../lib/economy').touchWallet(interaction.guildId, interaction.user.id);
         await require('../../lib/levels').check(interaction.client, interaction.guildId, interaction.user.id); // sets the start level quietly the first time
-        await query('UPDATE wallets SET xp = xp + $3 WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id, n]);
+        await query('UPDATE wallets SET xp = xp + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, interaction.user.id, n]);
         const r = await require('../../lib/levels').check(interaction.client, interaction.guildId, interaction.user.id);
         return interaction.reply({ content: `+${n} XP ✨${r ? ` Level **${r.level}** (+${r.credits} credits${r.roles.length ? `, role ${r.roles.join(', ')}` : ''})` : ' No new level yet.'}`, flags: MessageFlags.Ephemeral });
       }
@@ -103,7 +104,7 @@ if (!process.env.DEV_GUILD_ID) {
         return interaction.reply({ content: line ? `Done ✨\n${line}` : 'No pet here knows a trick yet. Teach one with **/pet train** (and use `/dev pet-lesson` to skip the wait) 🎓', flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'pet-lesson') {
-        await query('UPDATE pets SET trained_at = NULL, played_at = NULL WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id]);
+        await query('UPDATE pets SET trained_at = NULL, played_at = NULL WHERE guild_id = $1 AND user_id = $2', [WORLD, interaction.user.id]);
         return interaction.reply({ content: 'Your pet is ready for a lesson and playtime again 🎓', flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'festival') {
@@ -134,14 +135,14 @@ if (!process.env.DEV_GUILD_ID) {
         return interaction.reply({ content: `${done} test guests sat down. Open the café to see them ☕\n-# \`/dev seats clear\` frees every seat.`, flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'reset-daily') {
-        await query("UPDATE wallets SET daily_last = now() - interval '25 hours' WHERE guild_id = $1 AND user_id = $2", [interaction.guildId, interaction.user.id]);
+        await query("UPDATE wallets SET daily_last = now() - interval '25 hours' WHERE guild_id = $1 AND user_id = $2", [WORLD, interaction.user.id]);
         return interaction.reply({ content: '💰 /daily is ready again, and your streak continues.', flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'mischief') {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const t = (await query('SELECT id FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now() ORDER BY created_at DESC LIMIT 1', [interaction.guildId, interaction.user.id])).rows[0];
         if (!t) return interaction.editReply('🍽️ Your tray is empty. Order something first!');
-        await query('UPDATE wallets SET last_mishap = NULL WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id]);
+        await query('UPDATE wallets SET last_mishap = NULL WHERE guild_id = $1 AND user_id = $2', [WORLD, interaction.user.id]);
         const why = await require('../cafe/mischief').strike(interaction.client, { trayId: t.id, test: true });
         if (why) return interaction.editReply(`🐾 Nothing happened: ${why}`);
         return interaction.editReply('🐾 Done! Check the café channel (and DMs, if it was someone else\'s pet).');

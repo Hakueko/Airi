@@ -13,6 +13,7 @@
 //   airi give materials @user 50 → 50 of every town material
 //   airi preview milestone [200] → shows the server-count thank-you here · airi send milestone [200] → posts it in every café's news once
 const { query } = require('../../db');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 
 const LINE = /^airi,?\s+(give|take)\s+(xp|credits?)\s+<@!?(\d+)>\s+(\d{1,7})\s*$/i;
 const CAFE = /^airi,?\s+caf[eé]\s+(?:level\s+)?(max|\d{1,2})\s*$/i;
@@ -178,14 +179,14 @@ module.exports = {
           const levels = require('../../lib/levels');
           await require('../../lib/economy').touchWallet(gid, uid);
           await levels.check(client, gid, uid); // first time: quietly records their start level
-          await query('UPDATE wallets SET xp = xp + $3 WHERE guild_id = $1 AND user_id = $2', [gid, uid, n]);
+          await query('UPDATE wallets SET xp = xp + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, n]);
           const r = await levels.check(client, gid, uid);
           return message.reply({ content: `✨ **${name}** got **${n} XP**.${r ? ` Now level **${r.level}** (+${r.credits} credits${r.roles.length ? `, role ${r.roles.join(', ')}` : ''}).` : ''}`, allowedMentions: { parse: [] } });
         }
         const r = await query(
           `INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, GREATEST(0, $3::int))
            ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = GREATEST(0, wallets.credits + $3::int) RETURNING credits`,
-          [gid, uid, take ? -n : n]);
+          [WORLD, uid, take ? -n : n]);
         return message.reply({ content: `🪙 ${take ? `Took **${n}** credits from` : `Gave **${n}** credits to`} **${name}**. They have **${r.rows[0].credits}** now.`, allowedMentions: { parse: [] } });
       } catch (e) {
         console.error('[owner line]', e);

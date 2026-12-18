@@ -1,5 +1,6 @@
 // Badges people earn in a server's café. award() is safe to call any number of times.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 const BADGES = {
   first_order: { emoji: '☕', name: 'First order', about: 'Ordered for the first time' },
@@ -52,13 +53,13 @@ const info = (k) => BADGES[k]
 async function award(guildId, userId, badge) {
   const r = await query(
     'INSERT INTO badges (guild_id, user_id, badge) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING badge',
-    [guildId, userId, badge],
+    [WORLD, userId, badge],
   );
   return r.rowCount ? info(badge) : null;
 }
 
 async function list(guildId, userId) {
-  const r = await query('SELECT badge FROM badges WHERE guild_id = $1 AND user_id = $2 ORDER BY earned_at', [guildId, userId]);
+  const r = await query('SELECT badge FROM badges WHERE guild_id = $1 AND user_id = $2 ORDER BY earned_at', [WORLD, userId]);
   return r.rows.map((x) => info(x.badge)).filter(Boolean);
 }
 

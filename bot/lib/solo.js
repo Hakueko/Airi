@@ -1,6 +1,7 @@
 // Solo shift (v1.1): five regulars in a row, just for you. Brew each one (same steps as the order board),
 // combos for clean brews, tips and hearts. Everything counts for the café: the till, café XP, weekly goal and league.
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { query } = require('../db');
 
 const SOLO = { customers: 5, perDay: 3, secs: 45 };
@@ -101,8 +102,8 @@ async function served(client, s) {
 async function finish(s, client) {
   sessions.delete(`${s.gid}:${s.uid}`);
   const bonus = s.served === SOLO.customers ? 10 : 0;
-  if (bonus) await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [s.gid, s.uid, bonus]);
-  const best = (await query('UPDATE wallets SET solo_best = GREATEST(solo_best, $3) WHERE guild_id = $1 AND user_id = $2 RETURNING solo_best', [s.gid, s.uid, s.points])).rows[0]?.solo_best ?? s.points;
+  if (bonus) await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, s.uid, bonus]);
+  const best = (await query('UPDATE wallets SET solo_best = GREATEST(solo_best, $3) WHERE guild_id = $1 AND user_id = $2 RETURNING solo_best', [WORLD, s.uid, s.points])).rows[0]?.solo_best ?? s.points;
   if (s.served) require('./goals').bump(s.gid, s.uid, 'solo').catch(() => {});
   if (s.points >= 40) require('./badges').award(s.gid, s.uid, 'solo').catch(() => {});
   if (client && s.served) {

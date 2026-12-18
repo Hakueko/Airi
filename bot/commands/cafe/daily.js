@@ -1,4 +1,5 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
@@ -26,7 +27,7 @@ module.exports = {
     if (!cafe.is_open) return interaction.reply({ content: closedText, flags: MessageFlags.Ephemeral });
     await interaction.deferReply();
     await touchWallet(interaction.guildId, interaction.user.id);
-    const w = (await query('SELECT * FROM wallets WHERE guild_id = $1 AND user_id = $2', [interaction.guildId, interaction.user.id])).rows[0];
+    const w = (await query('SELECT * FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, interaction.user.id])).rows[0];
     const last = w.daily_last ? new Date(w.daily_last).getTime() : 0;
     const now = Date.now();
 
@@ -50,7 +51,7 @@ module.exports = {
       `UPDATE wallets SET credits = credits + $3, daily_last = now(), daily_streak = $4
        WHERE guild_id = $1 AND user_id = $2 AND (daily_last IS NULL OR daily_last <= now() - interval '1 day')
        RETURNING credits`,
-      [interaction.guildId, interaction.user.id, total, streak],
+      [WORLD, interaction.user.id, total, streak],
     );
     if (!r.rowCount) return interaction.editReply('💰 You just collected it! Check again tomorrow.');
 

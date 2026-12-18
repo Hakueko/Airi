@@ -4,6 +4,7 @@
 // The gift: a fixed 150 credits and the 🎂 <n> Club badge per person per café (7 days),
 // and a free crate in the café's pantry (a large pack of every ingredient on sale).
 const path = require('node:path');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { AttachmentBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
 const { query } = require('../db');
 
@@ -133,7 +134,7 @@ async function claim(interaction, n) {
   const got = await query('INSERT INTO milestone_claims (guild_id, user_id, n) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING n', [interaction.guildId, interaction.user.id, n]);
   if (!got.rowCount) return eph('🎁 **You already opened yours**\n-# one gift per person in each café');
   const w = await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3::int)
-    ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3::int RETURNING credits`, [interaction.guildId, interaction.user.id, GIFT]);
+    ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3::int RETURNING credits`, [WORLD, interaction.user.id, GIFT]);
   await require('./badges').award(interaction.guildId, interaction.user.id, `club_${n}`).catch(() => null);
   return eph(`🎁 **Gift opened!**\n-# +${GIFT} credits · 🎂 ${n.toLocaleString('en-US')} Club badge · you now have ${w.rows[0].credits.toLocaleString('en-US')} credits`);
 }

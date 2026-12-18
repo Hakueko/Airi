@@ -1,5 +1,6 @@
 // /profile: your card (avatar, level, credits, pet, coffee buddy, badges, bio), and /profile bio to write your line
 const { SlashCommandBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const levels = require('../../lib/levels');
 const { PETS } = require('../../lib/pets');
@@ -9,10 +10,10 @@ const wordfilter = require('../../lib/wordfilter');
 async function gather(guild, user) {
   const gid = guild.id; const uid = user.id;
   const [w, orders, badges, pet, buddy, bio] = await Promise.all([
-    query('SELECT xp, credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [gid, uid]),
+    query('SELECT xp, credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]),
     query("SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND user_id = $2 AND status = 'served'", [gid, uid]),
-    query('SELECT count(*)::int AS n FROM badges WHERE guild_id = $1 AND user_id = $2', [gid, uid]),
-    query('SELECT type, name, wearing FROM pets WHERE guild_id = $1 AND user_id = $2', [gid, uid]),
+    query('SELECT count(*)::int AS n FROM badges WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]),
+    query('SELECT type, name, wearing FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]),
     query(`SELECT CASE WHEN a = $2 THEN b ELSE a END AS friend, total FROM coffee_dates
            WHERE guild_id = $1 AND (a = $2 OR b = $2) AND total > 0 ORDER BY total DESC LIMIT 1`, [gid, uid]),
     query('SELECT bio FROM users WHERE user_id = $1', [uid]),

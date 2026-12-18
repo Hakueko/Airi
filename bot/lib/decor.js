@@ -1,6 +1,7 @@
 // Café decorations (bought with the till) and personal mugs, laid over the order banners.
 // Sprites live in bot/assets/decor and bot/assets/mugs (drawn by tools/banners/decor.py), positions are in cells.
 const path = require('node:path');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { query } = require('../db');
 const { boardCard } = require('./boardcard');
 const { itemBanner } = require('./cafe');
@@ -47,7 +48,7 @@ async function itemPicture(guildId, itemId, guestId) {
   const custom = Boolean(require('./cafe').ITEM[itemId]?.recipe); // house and festival drinks are drawn by drinkart
   const [cafe, w] = await Promise.all([
     query('SELECT decor FROM cafes WHERE guild_id = $1', [guildId]).then((r) => r.rows[0]),
-    guestId ? query('SELECT mug FROM wallets WHERE guild_id = $1 AND user_id = $2', [guildId, guestId]).then((r) => r.rows[0]) : null,
+    guestId ? query('SELECT mug FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, guestId]).then((r) => r.rows[0]) : null,
   ]);
   const decor = cafe?.decor ?? [];
   const mug = w?.mug;

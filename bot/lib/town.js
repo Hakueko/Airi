@@ -2,6 +2,7 @@
 // on each; everyone brings materials (planks, bricks, stone, fabric, glass from /errand and normal play) and helps
 // build once a day. Buildings have 5 levels, and every level really changes the café (see EFFECTS below).
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 const MATERIALS = {
   planks: { name: 'Planks', emoji: '🪵' },
@@ -168,19 +169,21 @@ async function morning(gid) {
 }
 
 // ---------- materials ----------
+// A player's materials are theirs everywhere (WORLD); the town's storage belongs to that one town (its guild)
+const scopeOf = (gid, uid) => (uid === 'town' ? gid : WORLD);
 async function mats(gid, uid) {
-  const r = await query('SELECT item, qty FROM materials WHERE guild_id = $1 AND user_id = $2 AND qty > 0', [gid, uid]);
+  const r = await query('SELECT item, qty FROM materials WHERE guild_id = $1 AND user_id = $2 AND qty > 0', [scopeOf(gid, uid), uid]);
   return Object.fromEntries(r.rows.map((x) => [x.item, x.qty]));
 }
 // item: a material key, an ingredient ("ing:berries"), or null for a random material
 async function giveMaterial(gid, uid, item, n = 1) {
   const k = item ?? MAT_KEYS[Math.floor(Math.random() * MAT_KEYS.length)];
   await query(`INSERT INTO materials (guild_id, user_id, item, qty) VALUES ($1, $2, $3, $4)
-    ON CONFLICT (guild_id, user_id, item) DO UPDATE SET qty = materials.qty + $4`, [gid, uid, k, n]);
+    ON CONFLICT (guild_id, user_id, item) DO UPDATE SET qty = materials.qty + $4`, [scopeOf(gid, uid), uid, k, n]);
   return k;
 }
 async function takeMaterial(gid, uid, item, n) {
-  const r = await query('UPDATE materials SET qty = qty - $4 WHERE guild_id = $1 AND user_id = $2 AND item = $3 AND qty >= $4 RETURNING qty', [gid, uid, item, n]);
+  const r = await query('UPDATE materials SET qty = qty - $4 WHERE guild_id = $1 AND user_id = $2 AND item = $3 AND qty >= $4 RETURNING qty', [scopeOf(gid, uid), uid, item, n]);
   return r.rowCount > 0;
 }
 
@@ -368,7 +371,7 @@ async function finish(client, gid, b, level) {
     [`plate:${gid}:${b}`, JSON.stringify({ user: helpers[0].user_id, level })]);
   for (const h of helpers) {
     await query(`INSERT INTO wallets (guild_id, user_id, credits, xp) VALUES ($1, $2, 25, 15)
-      ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + 25, xp = wallets.xp + 15`, [gid, h.user_id]);
+      ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + 25, xp = wallets.xp + 15`, [WORLD, h.user_id]);
   }
   const B = BUILDINGS[b];
   if (client) {
@@ -439,7 +442,7 @@ async function fill(client, gid, uid, id) {
     const r = (await query('UPDATE requests SET filled = filled + $2, closed = (filled + $2 >= qty) WHERE id = $1 RETURNING *', [id, n])).rows[0];
     require('./road').track(gid, uid, 'material', n).catch(() => {});
     await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3)
-      ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [gid, uid, 2 * n]);
+      ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, uid, 2 * n]);
     if (client) {
       await require('./cafelog').log(client, gid, { content: `-# 📋 <@${uid}> brought ${itemName(q.item)} ×${n} for <@${q.user_id}>'s request${r.closed ? ' · request filled, thank you!' : ` · ${r.qty - r.filled} still needed`}`, allowedMentions: { parse: [] } }).catch(() => {});
     }

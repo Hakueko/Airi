@@ -1,6 +1,7 @@
 // The pet shop (snacks, toys, things to wear) and tricks a pet can learn.
 // Tricks make good things happen in the café: sometimes a pet shows one off when an order lands.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { PETS, CARE, happinessNow } = require('./pets');
 
 const SNACKS = {
@@ -54,17 +55,17 @@ const itemOf = (kind, id) => ({ snack: SNACKS, toy: TOYS, wear: WEAR }[kind]?.[i
 async function buy(guildId, userId, kind, id) {
   const it = itemOf(kind, id);
   if (!it) return 'That isn\'t in the shop.';
-  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0];
+  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])).rows[0];
   if (!p) return 'Adopt a pet first with **/pet adopt**!';
   if (!canBuy(p, kind, id)) return `Your pet already has the ${it.name.toLowerCase()}.`;
-  const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING credits', [guildId, userId, it.price]);
+  const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING credits', [WORLD, userId, it.price]);
   if (!paid.rowCount) return `You need **${it.price}** credits for the ${it.name.toLowerCase()}.`;
   if (kind === 'snack') {
     await query(`UPDATE pets SET snacks = jsonb_set(snacks, $3, to_jsonb(COALESCE((snacks->>$4)::int, 0) + 1)) WHERE guild_id = $1 AND user_id = $2`,
-      [guildId, userId, `{${id}}`, id]);
+      [WORLD, userId, `{${id}}`, id]);
   } else {
-    await query('UPDATE pets SET owned = array_append(owned, $3) WHERE guild_id = $1 AND user_id = $2', [guildId, userId, id]);
-    if (kind === 'wear') await query('UPDATE pets SET wearing = $3 WHERE guild_id = $1 AND user_id = $2', [guildId, userId, id]);
+    await query('UPDATE pets SET owned = array_append(owned, $3) WHERE guild_id = $1 AND user_id = $2', [WORLD, userId, id]);
+    if (kind === 'wear') await query('UPDATE pets SET wearing = $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, userId, id]);
   }
   return null;
 }
@@ -78,7 +79,7 @@ function addXp(p, amount) {
 
 // One lesson for the trick being learned. Returns { text, learned? }.
 async function lesson(guildId, userId, trick) {
-  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0];
+  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])).rows[0];
   if (!p) return { text: '🐾 Adopt a pet first with **/pet adopt**!' };
   const t = TRICKS[trick];
   if (!t) return { text: 'That trick doesn\'t exist.' };
@@ -90,7 +91,7 @@ async function lesson(guildId, userId, trick) {
   if (h < LESSON.minHappy) return { text: `🥺 **${p.name}** is too hungry to learn. Feed them first with **/pet feed**.` };
   // starting a new trick costs its price (switching tricks restarts the lessons)
   if (p.training !== trick) {
-    const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [guildId, userId, t.price]);
+    const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [WORLD, userId, t.price]);
     if (!paid.rowCount) return { text: `💳 Lessons for ${t.name} cost **${t.price}** credits.` };
     p.lessons = 0;
   }
@@ -101,7 +102,7 @@ async function lesson(guildId, userId, trick) {
     `UPDATE pets SET training = $3, lessons = $4, trained_at = now(), xp = $5, level = $6,
        happiness = GREATEST(0, $7), happy_at = now(), tricks = CASE WHEN $8 THEN array_append(tricks, $9) ELSE tricks END
      WHERE guild_id = $1 AND user_id = $2`,
-    [guildId, userId, learned ? null : trick, learned ? 0 : done, xp, level, h - LESSON.happyCost, learned, trick],
+    [WORLD, userId, learned ? null : trick, learned ? 0 : done, xp, level, h - LESSON.happyCost, learned, trick],
   );
   if (learned) return { learned: true, text: `🎉 **${p.name}** learned **${t.emoji} ${t.name}**! They might show it off in the café now.` };
   return { text: `${t.emoji} Lesson ${done} of ${t.lessons} for **${t.name}** done. Good ${PETS[p.type].kind}! Next lesson in an hour.` };
@@ -109,7 +110,7 @@ async function lesson(guildId, userId, trick) {
 
 // Play with a toy. Returns a text.
 async function play(guildId, userId) {
-  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0];
+  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])).rows[0];
   if (!p) return { text: '🐾 Adopt a pet first with **/pet adopt**!' };
   const toys = (p.owned ?? []).filter((x) => TOYS[x]);
   if (!toys.length) return { text: '🧶 Your pet has no toys yet. Get one in **/pet shop**!' };
@@ -118,7 +119,7 @@ async function play(guildId, userId) {
   const toy = TOYS[toys[Math.floor(Math.random() * toys.length)]];
   const { xp, level } = addXp(p, PLAY.xp);
   await query('UPDATE pets SET played_at = now(), happiness = LEAST(100, $3), happy_at = now(), xp = $4, level = $5 WHERE guild_id = $1 AND user_id = $2',
-    [guildId, userId, happinessNow(p) + PLAY.happy, xp, level]);
+    [WORLD, userId, happinessNow(p) + PLAY.happy, xp, level]);
   return { public: `-# ${toy.emoji} **${p.name}** ${toy.line}!${level > p.level ? ` They grew to **level ${level}**! 🎉` : ''}`, text: `${toy.emoji} Playtime! +${PLAY.happy} happiness.` };
 }
 
@@ -126,16 +127,16 @@ async function play(guildId, userId) {
 async function maybeShow(client, guildId, { force = false } = {}) {
   if (!force && Math.random() > SHOW_CHANCE) return null;
   const pets = (await query(
-    `SELECT p.* FROM pets p JOIN wallets w ON w.guild_id = p.guild_id AND w.user_id = p.user_id
-     WHERE p.guild_id = $1 AND cardinality(p.tricks) > 0 AND ($2 OR w.earn_day = CURRENT_DATE)`, [guildId, force],
+    `SELECT p.* FROM pets p JOIN branch_members b ON b.user_id = p.user_id AND b.guild_id = $3
+     WHERE p.guild_id = $1 AND cardinality(p.tricks) > 0 AND ($2 OR b.last_seen > now() - interval '1 day')`, [WORLD, force, guildId],
   )).rows.filter((p) => PETS[p.type]);
   if (!pets.length) return null;
   const p = pets[Math.floor(Math.random() * pets.length)];
   const trick = p.tricks[Math.floor(Math.random() * p.tricks.length)];
   const s = SHOWS[trick];
-  await query('UPDATE pets SET shows = shows + 1 WHERE guild_id = $1 AND user_id = $2', [guildId, p.user_id]);
+  await query('UPDATE pets SET shows = shows + 1 WHERE guild_id = $1 AND user_id = $2', [WORLD, p.user_id]);
   await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3)
-               ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [guildId, p.user_id, s.credits]);
+               ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, p.user_id, s.credits]);
   if (s.cafeXp) {
     const levels = require('./cafelevel');
     const g = await levels.gain(guildId, s.cafeXp, { served: false });

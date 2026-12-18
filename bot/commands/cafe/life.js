@@ -1,5 +1,6 @@
 // Little things that make the café feel alive: welcome-backs, a busy room, lost & found, wandering pets.
 const { Events, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { getCafe, ITEM } = require('../../lib/cafe');
 const { touchWallet } = require('../../lib/economy');
@@ -55,8 +56,10 @@ async function onMessage(message) {
     seen.set(k, now);
     await touchWallet(gid, message.author.id);
     const r = await query(
-      `UPDATE wallets w SET last_seen = now() FROM (SELECT last_seen FROM wallets WHERE guild_id = $1 AND user_id = $2) old
-       WHERE w.guild_id = $1 AND w.user_id = $2 RETURNING old.last_seen AS before`, [gid, message.author.id]);
+      `WITH old AS (SELECT last_seen FROM branch_members WHERE guild_id = $1 AND user_id = $2)
+       INSERT INTO branch_members (guild_id, user_id, last_seen) VALUES ($1, $2, now())
+       ON CONFLICT (guild_id, user_id) DO UPDATE SET last_seen = now()
+       RETURNING (SELECT last_seen FROM old) AS before`, [gid, message.author.id]);
     const before = r.rows[0]?.before;
     if (before && now - new Date(before).getTime() > RULES.welcomeBackDays * 86400e3) {
       const u = (await query(
@@ -102,7 +105,7 @@ async function wander(client) {
     const cafe = await cafeOf(gid);
     if (!cafe.is_open || !cafe.channel_id) continue;
     const users = [...new Set(fresh.map((x) => x.user))];
-    const pets = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = ANY($2)', [gid, users])).rows;
+    const pets = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = ANY($2)', [WORLD, users])).rows;
     if (!pets.length) continue;
     const pet = pick(pets);
     const ch = await require('../../lib/cafelog').logChannel(client, gid);
@@ -119,7 +122,7 @@ module.exports = {
       const f = r.rows[0];
       await query(
         `INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3)
-         ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [f.guild_id, interaction.user.id, f.reward]);
+         ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, interaction.user.id, f.reward]);
       await interaction.editReply({
         content: `-# 🔎 <@${interaction.user.id}> claimed ${f.thing} and found **${f.reward}** credits in the pocket! 💛`,
         components: [], allowedMentions: { parse: [] },

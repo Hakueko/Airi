@@ -1,5 +1,6 @@
 // /mug: regulars get their own mug. It sits on the counter in every picture of their orders.
 const { SlashCommandBuilder, MessageFlags, ActionRowBuilder, StringSelectMenuBuilder } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { getCafe, closedText } = require('../../lib/cafe');
 const { MUG, itemPicture } = require('../../lib/decor');
@@ -9,12 +10,12 @@ async function served(guildId, userId) {
 }
 
 async function view(guildId, userId, note = '') {
-  const w = (await query('SELECT mug FROM wallets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0];
+  const w = (await query('SELECT mug FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])).rows[0];
   const mug = w?.mug ?? { color: 'cream', pattern: 'plain' };
   const usual = (await query(
     `SELECT item FROM orders WHERE guild_id = $1 AND user_id = $2 AND status = 'served' GROUP BY item ORDER BY count(*) DESC LIMIT 1`,
     [guildId, userId])).rows[0]?.item ?? 'ChaiTeaLatte';
-  if (!w?.mug) await query('UPDATE wallets SET mug = $3 WHERE guild_id = $1 AND user_id = $2', [guildId, userId, mug]);
+  if (!w?.mug) await query('UPDATE wallets SET mug = $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, userId, mug]);
   const pic = await itemPicture(guildId, usual, userId);
   const sel = (id, label, opts, cur) => new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`mug:${id}`).setPlaceholder(label)
     .addOptions(Object.entries(opts).map(([v, l]) => ({ label: l, value: v, default: v === cur }))));
@@ -51,7 +52,7 @@ module.exports = {
       await interaction.deferUpdate();
       await query(
         `UPDATE wallets SET mug = jsonb_set(COALESCE(mug, '{"color":"cream","pattern":"plain"}'::jsonb), $3, to_jsonb($4::text)) WHERE guild_id = $1 AND user_id = $2`,
-        [interaction.guildId, interaction.user.id, `{${field}}`, v]);
+        [WORLD, interaction.user.id, `{${field}}`, v]);
       return interaction.editReply(await view(interaction.guildId, interaction.user.id, '✅ Saved'));
     },
   },

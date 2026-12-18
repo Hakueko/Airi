@@ -1,4 +1,5 @@
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { emoji } = require('../config');
 
 // The café pets (drawn in tools/banners/pets.py). Pets only eat sweets (no coffee for pets!)
@@ -36,7 +37,7 @@ function mood(h) {
 }
 
 async function getPet(guildId, userId) {
-  return (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0] ?? null;
+  return (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])).rows[0] ?? null;
 }
 
 module.exports = { PETS, CARE, happinessNow, mood, getPet };

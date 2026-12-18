@@ -2,6 +2,7 @@
 // The whole game lives in the buttons (ttt:m:<x>:<o>:<bet>:<board>:<cell>), so it survives a restart.
 // Bets: both pay when the game starts (a challenge takes nothing until it's accepted); the winner takes the pot, a draw gives it back. Against Airi, Airi matches your bet.
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const games = require('../../lib/games');
 
@@ -37,8 +38,8 @@ function view(x, o, bet, b, note) {
 }
 
 const pay = (gid, uid, n) => query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3)
-  ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [gid, uid, n]);
-const take = async (gid, uid, n) => (await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [gid, uid, n])).rowCount > 0;
+  ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3`, [WORLD, uid, n]);
+const take = async (gid, uid, n) => (await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [WORLD, uid, n])).rowCount > 0;
 
 // The game ended: money, stats, rewards. Returns the line to show.
 async function settle(interaction, x, o, bet, b) {

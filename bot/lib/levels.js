@@ -1,6 +1,7 @@
 // Levels ("Regulars"): XP comes from chatting, voice and treats; each level needs a bit more than the last.
 // Reaching a level gives credits, maybe a role the server set up, and a small line in the café news.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 const CURVE = { first: 100, step: 75 }; // level 1 -> 2 needs 100 XP, then 75 more each level
 const RANKS = [
@@ -25,19 +26,19 @@ const rankOf = (level) => [...RANKS].reverse().find((r) => level >= r.level);
 
 // After XP was added: handle a new level (once). Safe to call often.
 async function check(client, guildId, userId) {
-  const w = (await query('SELECT xp, level FROM wallets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0];
+  const w = (await query('SELECT xp, level FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])).rows[0];
   if (!w) return null;
   const { level } = fromXp(w.xp);
   if (w.level == null) { // first time we look: no fanfare for levels earned before levels existed
-    await query('UPDATE wallets SET level = $3 WHERE guild_id = $1 AND user_id = $2 AND level IS NULL', [guildId, userId, level]);
+    await query('UPDATE wallets SET level = $3 WHERE guild_id = $1 AND user_id = $2 AND level IS NULL', [WORLD, userId, level]);
     return null;
   }
   if (level <= w.level) return null;
-  const won = await query('UPDATE wallets SET level = $3 WHERE guild_id = $1 AND user_id = $2 AND level < $3 RETURNING 1', [guildId, userId, level]);
+  const won = await query('UPDATE wallets SET level = $3 WHERE guild_id = $1 AND user_id = $2 AND level < $3 RETURNING 1', [WORLD, userId, level]);
   if (!won.rowCount) return null;
   let credits = 0;
   for (let l = w.level + 1; l <= level; l++) credits += l * REWARD_PER_LEVEL;
-  await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [guildId, userId, credits]);
+  await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, userId, credits]);
   const roles = await giveRoles(client, guildId, userId, level);
   const before = rankOf(w.level); const now = rankOf(level);
   const name = await displayName(client, guildId, userId);
@@ -72,8 +73,8 @@ async function giveRoles(client, guildId, userId, level) {
 // Where someone is on the server's list (1 = top)
 async function position(guildId, userId) {
   const r = await query(
-    `SELECT 1 + count(*)::int AS pos FROM wallets
-     WHERE guild_id = $1 AND xp > COALESCE((SELECT xp FROM wallets WHERE guild_id = $1 AND user_id = $2), 0)`, [guildId, userId]);
+    `SELECT 1 + count(*)::int AS pos FROM wallets w JOIN branch_members b ON b.user_id = w.user_id AND b.guild_id = $3
+     WHERE w.guild_id = $1 AND w.xp > COALESCE((SELECT xp FROM wallets WHERE guild_id = $1 AND user_id = $2), 0)`, [WORLD, userId, guildId]);
   return r.rows[0].pos;
 }
 

@@ -2,6 +2,7 @@ const {
   SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, RoleSelectMenuBuilder,
   ChannelType, PermissionFlagsBits, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle,
 } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { file } = require('../../lib/assets');
@@ -12,7 +13,7 @@ const { getCafe, saveCafe } = require('../../lib/cafe');
 const P = PermissionFlagsBits;
 
 async function panel(guild, cafe, note = '') {
-  const guests = (await query('SELECT count(*)::int AS n FROM wallets WHERE guild_id = $1 AND welcomed', [guild.id])).rows[0].n;
+  const guests = (await query('SELECT count(*)::int AS n FROM branch_members WHERE guild_id = $1 AND welcomed', [guild.id])).rows[0].n;
   const ready = cafe.name && cafe.channel_id;
   const pic = await startCard({
     status: cafe.is_open ? 'open' : ready ? 'closed' : 'ready',
@@ -171,8 +172,9 @@ module.exports = {
           `INSERT INTO wallets (guild_id, user_id, credits, welcomed) VALUES ($1, $2, $3, true)
            ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, welcomed = true
            WHERE NOT wallets.welcomed RETURNING credits`,
-          [g.id, interaction.user.id, cafe.welcome_gift],
+          [WORLD, interaction.user.id, cafe.welcome_gift],
         );
+        await require('../../lib/world').seen(g.id, interaction.user.id, { welcomed: true });
         if (!r.rowCount) return interaction.editReply('🎁 You already got your welcome gift. Enjoy the café! ☕');
         return interaction.editReply(`🎁 Welcome to **${cafe.name}**! Here are **${cafe.welcome_gift} credits** ${emoji.coins}\nYou now have **${r.rows[0].credits}**. Open the menu book with **/menu** and order with **/order**!`);
       }

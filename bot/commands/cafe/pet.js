@@ -1,6 +1,7 @@
 const {
   SlashCommandBuilder, MessageFlags, ActionRowBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
 } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { card, bar, plural } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
@@ -38,7 +39,7 @@ async function petView(p, owner) {
 
 // The shop: one menu with everything, owned things marked
 async function shopView(gid, uid, p, note = '') {
-  const w = await query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [gid, uid]);
+  const w = await query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]);
   const credits = w.rows[0]?.credits ?? 0;
   const owned = p.owned ?? [];
   const opts = [
@@ -230,12 +231,12 @@ module.exports = {
           return interaction.reply({ content: '✏️ Names can be 1 to 20 letters, numbers, spaces and . \' _ -', flags: MessageFlags.Ephemeral });
         }
         if (action === 'rename') {
-          await query('UPDATE pets SET name = $3 WHERE guild_id = $1 AND user_id = $2', [gid, uid, name]);
+          await query('UPDATE pets SET name = $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, name]);
           return interaction.reply({ content: `✏️ Your pet is now called **${name}**!`, flags: MessageFlags.Ephemeral });
         }
         const r = await query(
           'INSERT INTO pets (guild_id, user_id, type, name) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING *',
-          [gid, uid, type, name],
+          [WORLD, uid, type, name],
         );
         if (!r.rowCount) return interaction.reply({ content: '🐾 You already have a pet here.', flags: MessageFlags.Ephemeral });
         await interaction.update({ content: '🎉 Welcome home!', components: [] }).catch(() => {});
@@ -263,7 +264,7 @@ module.exports = {
         const v = interaction.values[0];
         const p = await getPet(gid, uid);
         if (!p || (v !== 'none' && !(p.owned ?? []).includes(v))) return interaction.editReply({ content: '🎀 Hmm, that didn\'t work.', components: [] });
-        const r = await query('UPDATE pets SET wearing = $3 WHERE guild_id = $1 AND user_id = $2 RETURNING *', [gid, uid, v === 'none' ? null : v]);
+        const r = await query('UPDATE pets SET wearing = $3 WHERE guild_id = $1 AND user_id = $2 RETURNING *', [WORLD, uid, v === 'none' ? null : v]);
         return interaction.editReply({ content: '', ...(await petView(r.rows[0], interaction.member)), components: [] });
       }
 
@@ -287,12 +288,12 @@ module.exports = {
         if (interaction.values[0].startsWith('snack:')) {
           const k = interaction.values[0].slice(6); const sn = shop.SNACKS[k];
           const took = await query(`UPDATE pets SET snacks = jsonb_set(snacks, $3, to_jsonb((snacks->>$4)::int - 1))
-            WHERE guild_id = $1 AND user_id = $2 AND COALESCE((snacks->>$4)::int, 0) > 0 RETURNING *`, [gid, uid, `{${k}}`, k]);
+            WHERE guild_id = $1 AND user_id = $2 AND COALESCE((snacks->>$4)::int, 0) > 0 RETURNING *`, [WORLD, uid, `{${k}}`, k]);
           if (!sn || !took.rowCount) return interaction.editReply({ content: '🦴 None of those left.', components: [] });
           const q = took.rows[0];
           const { xp, level } = shop.addXp(q, sn.xp);
           const r = await query(`UPDATE pets SET happiness = LEAST(100, $3), happy_at = now(), xp = $4, level = $5, fed_at = now(), meals = meals + 1
-            WHERE guild_id = $1 AND user_id = $2 RETURNING *`, [gid, uid, happinessNow(q) + sn.happy, xp, level]);
+            WHERE guild_id = $1 AND user_id = $2 RETURNING *`, [WORLD, uid, happinessNow(q) + sn.happy, xp, level]);
           await interaction.channel?.send({
             content: `-# ${sn.emoji} **${q.name}** crunched a ${sn.name.toLowerCase()}${level > q.level ? ` and grew to **level ${level}**! 🎉` : ''}`,
             allowedMentions: { parse: [] },
@@ -311,7 +312,7 @@ module.exports = {
         const r = await query(
           `UPDATE pets SET happiness = $3, happy_at = now(), xp = $4, level = $5, fed_at = now(), meals = meals + 1
            WHERE guild_id = $1 AND user_id = $2 RETURNING *`,
-          [gid, uid, happy, xp, level],
+          [WORLD, uid, happy, xp, level],
         );
         const up = level > p.level;
         await interaction.channel?.send({

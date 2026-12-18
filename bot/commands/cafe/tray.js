@@ -1,6 +1,7 @@
 const {
   SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, UserSelectMenuBuilder,
 } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
@@ -23,7 +24,7 @@ async function trayItems(guildId, userId) {
 async function trayView(guildId, userId, note = '') {
   const rows = await trayItems(guildId, userId);
   const trayMax = perks((await getCafe(guildId)).level).trayMax;
-  const w = (await query('SELECT perk_item, perk_xp, perk_until FROM wallets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0];
+  const w = (await query('SELECT perk_item, perk_xp, perk_until FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])).rows[0];
   const lines = rows.map((t, i) => {
     const it = ITEM[t.item];
     const by = t.made_by === 'airi' ? 'Airi' : `<@${t.made_by}>`;
@@ -85,7 +86,7 @@ module.exports = {
         await query(
           `UPDATE wallets SET perk_item = $3, perk_xp = $4, perk_until = now() + make_interval(mins => $5)
            WHERE guild_id = $1 AND user_id = $2`,
-          [gid, uid, t.item, bonus, P.minutes],
+          [WORLD, uid, t.item, bonus, P.minutes],
         );
         // A small grey line in the chat, not a big card
         await interaction.channel?.send({
@@ -126,7 +127,7 @@ module.exports = {
           content: `-# 🎁 **${interaction.member.displayName}** treated <@${friend.id}> to ${a(it)} ${it.emoji} ${it.name}${t.perfect ? ' ⭐' : ''} 💛 · it's in your **/tray**`,
           allowedMentions: { users: [friend.id] },
         }).catch(() => {});
-        const g = (await query('UPDATE wallets SET gifts = gifts + 1 WHERE guild_id = $1 AND user_id = $2 RETURNING gifts', [gid, uid])).rows[0];
+        const g = (await query('UPDATE wallets SET gifts = gifts + 1 WHERE guild_id = $1 AND user_id = $2 RETURNING gifts', [WORLD, uid])).rows[0];
         if (g?.gifts >= 5) await badges.announce(interaction.channel, uid, await badges.award(gid, uid, 'generous'));
         return interaction.editReply({ content: `🎁 Sent! **${friend.username}** got your ${it.name}.`, components: [] });
       }
@@ -145,7 +146,7 @@ module.exports = {
           allowedMentions: { parse: [] },
         }).catch(() => {});
         await touchWallet(gid, uid);
-        const c = (await query('UPDATE wallets SET shares = shares + 1 WHERE guild_id = $1 AND user_id = $2 RETURNING shares', [gid, uid])).rows[0];
+        const c = (await query('UPDATE wallets SET shares = shares + 1 WHERE guild_id = $1 AND user_id = $2 RETURNING shares', [WORLD, uid])).rows[0];
         if (c?.shares >= 5) await badges.announce(interaction.channel, uid, await badges.award(gid, uid, 'sharer'));
         return interaction.editReply(await trayView(gid, uid, `🤝 You put your **${it.name}** on the table for everyone!`));
       }
@@ -166,7 +167,7 @@ module.exports = {
         }
         const sh = r.rows[0];
         await touchWallet(gid, uid);
-        await query('UPDATE wallets SET xp = xp + $3 WHERE guild_id = $1 AND user_id = $2', [gid, uid, P.biteXp]);
+        await query('UPDATE wallets SET xp = xp + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, P.biteXp]);
         await require('../../lib/levels').check(interaction.client, gid, uid).catch(() => {});
         await interaction.editReply({ components: [shareRow(Number(id), sh.max_takers - sh.n)] });
         return interaction.followUp({ content: `🍴 Yum! A bite of ${ITEM[sh.item].name} from <@${sh.user_id}>: **+${P.biteXp} XP**.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });

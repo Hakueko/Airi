@@ -1,4 +1,5 @@
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 // The menu. id never changes (it's saved in the database); name and price can.
 const ITEMS = [
@@ -88,7 +89,7 @@ async function saveCafe(guildId, patch) {
 }
 
 async function getWallet(guildId, userId) {
-  const r = await query('SELECT * FROM wallets WHERE guild_id = $1 AND user_id = $2', [guildId, userId]);
+  const r = await query('SELECT * FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId]);
   return r.rows[0] ?? { guild_id: guildId, user_id: userId, credits: 0, sold: 0, welcomed: false };
 }
 

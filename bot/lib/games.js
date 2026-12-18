@@ -1,14 +1,15 @@
 // Shared bits for games: rewards (capped per day), stats and streaks, and the question service.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { RULES, earn } = require('./economy');
 const { getJSON } = require('./http');
 
 // A win: credits (until today's game cap) and XP, then the level check. Returns the credits actually given.
 async function reward(client, guildId, userId, { mult = 1 } = {}) {
-  const before = (await query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0]?.credits ?? 0;
+  const before = (await query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])).rows[0]?.credits ?? 0;
   await earn(guildId, userId, 'game', { credits: Math.round(RULES.game.credits * mult), xp: Math.round(RULES.game.xp * mult) });
   await require('./levels').check(client, guildId, userId).catch(() => {});
-  const after = (await query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [guildId, userId])).rows[0]?.credits ?? 0;
+  const after = (await query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, userId])).rows[0]?.credits ?? 0;
   return after - before;
 }
 
@@ -21,14 +22,14 @@ async function played(guildId, userId, game, won) {
        played = game_stats.played + 1, won = game_stats.won + $4,
        streak = CASE WHEN $4 = 1 THEN game_stats.streak + 1 ELSE 0 END,
        best = GREATEST(game_stats.best, CASE WHEN $4 = 1 THEN game_stats.streak + 1 ELSE 0 END)
-     RETURNING streak, best, won, played`, [guildId, userId, game, w]);
+     RETURNING streak, best, won, played`, [WORLD, userId, game, w]);
   if (w) require('./events').addPoints(guildId, userId, 1).catch(() => {}); // weekly tournament
   return r.rows[0];
 }
 
 async function top(guildId, game, by = 'best', n = 8) {
   const col = { best: 'best', won: 'won' }[by] ?? 'best';
-  return (await query(`SELECT user_id, ${col} AS v FROM game_stats WHERE guild_id = $1 AND game = $2 AND ${col} > 0 ORDER BY ${col} DESC LIMIT $3`, [guildId, game, n])).rows;
+  return (await query(`SELECT user_id, ${col} AS v FROM game_stats WHERE guild_id = $1 AND game = $2 AND ${col} > 0 ORDER BY ${col} DESC LIMIT $3`, [WORLD, game, n])).rows;
 }
 
 // truthordarebot.xyz questions: truth, dare, wyr, nhie, paranoia; rating pg or pg13. Falls back to a few of our own.

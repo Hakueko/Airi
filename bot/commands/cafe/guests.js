@@ -1,5 +1,6 @@
 // Visiting guests: now and then someone walks in and asks for something. Bring it from your tray for a reward.
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, MessageFlags, Events } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const scheduler = require('../../lib/scheduler');
 const { stamp } = require('../../lib/time');
@@ -63,7 +64,7 @@ async function tick(client) {
   const r = await query(
     `SELECT c.* FROM cafes c WHERE c.is_open AND c.channel_id IS NOT NULL
        AND (c.last_guest IS NULL OR c.last_guest < now() - make_interval(hours => $1))
-       AND EXISTS (SELECT 1 FROM wallets w WHERE w.guild_id = c.guild_id AND w.last_seen > now() - interval '30 minutes')`,
+       AND EXISTS (SELECT 1 FROM branch_members b WHERE b.guild_id = c.guild_id AND b.last_seen > now() - interval '30 minutes')`,
     [RULES.gapHours]);
   for (const cafe of r.rows) {
     if (Math.random() > RULES.chance) continue;
@@ -112,7 +113,7 @@ module.exports = {
         const reward = Math.max(RULES.minReward, it.price * RULES.rewardX);
         await query(
           `UPDATE wallets SET credits = credits + $3, guests_served = guests_served + 1 WHERE guild_id = $1 AND user_id = $2`,
-          [g.guild_id, interaction.user.id, reward]);
+          [WORLD, interaction.user.id, reward]);
         const grew = await levels.gain(g.guild_id, RULES.xp, { served: false });
         const cafe = await getCafe(g.guild_id);
         levels.announce(interaction.client, cafe, grew.up).catch(() => {});

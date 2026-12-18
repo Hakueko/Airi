@@ -1,6 +1,7 @@
 // top.gg votes. top.gg calls POST /topgg (Authorization = TOPGG_WEBHOOK_AUTH) when someone votes.
 // The vote waits as a reward for 7 days; /vote claims it in the server where it's used.
 const crypto = require('crypto');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { query } = require('../db');
 
 const REWARD = { credits: 30, xp: 20 };   // per vote, doubled on weekends
@@ -72,7 +73,7 @@ async function claim(client, guildId, userId) {
     const economy = require('./economy'); const levels = require('./levels');
     await economy.touchWallet(guildId, userId);
     await levels.check(client, guildId, userId);
-    await query('UPDATE wallets SET credits = credits + $3, xp = xp + $4 WHERE guild_id = $1 AND user_id = $2', [guildId, userId, out.credits, out.xp]);
+    await query('UPDATE wallets SET credits = credits + $3, xp = xp + $4 WHERE guild_id = $1 AND user_id = $2', [WORLD, userId, out.credits, out.xp]);
     out.level = await levels.check(client, guildId, userId);
   }
   const stats = (await query(`SELECT count(*)::int AS total, max(voted_at) AS last FROM votes WHERE user_id = $1`, [userId])).rows[0];

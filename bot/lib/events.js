@@ -1,5 +1,6 @@
 // Server events: rush drops, counting, the weekly game tournament.
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { query, getSettings } = require('../db');
 const scheduler = require('./scheduler');
 
@@ -39,7 +40,7 @@ async function endWeek(client, { week }) {
       const names = [];
       for (const [i, r] of top.entries()) {
         await require('./economy').touchWallet(gid, r.user_id);
-        await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [gid, r.user_id, PRIZES[i]]);
+        await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, r.user_id, PRIZES[i]]);
         const m = await guild?.members.fetch(r.user_id).catch(() => null);
         names.push(m?.displayName ?? 'a regular');
       }
@@ -95,7 +96,7 @@ async function grab(interaction, [, id]) {
   if (d.grabbed.length >= 3) return interaction.reply({ content: 'All gone! 🫘', flags: MessageFlags.Ephemeral });
   const place = d.grabbed.push(interaction.user.id) - 1;
   await require('./economy').touchWallet(d.guildId, interaction.user.id);
-  await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [d.guildId, interaction.user.id, DROP.prizes[place]]);
+  await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, interaction.user.id, DROP.prizes[place]]);
   const full = d.grabbed.length >= 3;
   if (full) drops.delete(id);
   return interaction.update({ content: dropText(d), components: [dropRow(id, full)], allowedMentions: { parse: [] } });
@@ -134,7 +135,7 @@ async function count(message, n) {
   if (ok.rowCount) {
     if (n % MILESTONE === 0) {
       await require('./economy').touchWallet(gid, uid);
-      await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [gid, uid, MILESTONE_PRIZE]);
+      await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, MILESTONE_PRIZE]);
       await message.react('🎉').catch(() => {});
       return message.reply({ content: `🎉 **${n}!** +${MILESTONE_PRIZE} credits for ${message.member?.displayName ?? 'you'}. Keep going!`, allowedMentions: { parse: [] } }).catch(() => {});
     }

@@ -2,6 +2,7 @@
 // No framework: Node's http module. The page talks to /api/* (through Discord's proxy at /.proxy/api/*).
 // Pictures are cached for a day, so a new picture needs a new file name.
 const http = require('node:http');
+const { WORLD } = require('./lib/world'); // v1.3: players, pets, badges… are global
 const fs = require('node:fs');
 const path = require('node:path');
 const { query } = require('./db');
@@ -55,7 +56,7 @@ async function member(guildId, user) {
 async function board(guild, cafe, me) {
   const [orders, w, mine] = await Promise.all([
     query("SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND status IN ('waiting', 'brewing')", [guild.id]),
-    query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [guild.id, me]),
+    query('SELECT credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, me]),
     query("SELECT item, status FROM orders WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing') ORDER BY id DESC LIMIT 1", [guild.id, me]),
   ]);
   const fest = await require('./lib/festival').progress(guild.id, me).catch(() => null);
@@ -109,7 +110,7 @@ async function state(guild, me) {
   }
   // pets sit next to their owner's chair
   if (people.length) {
-    const pets = await query('SELECT user_id, type, name FROM pets WHERE guild_id = $1 AND user_id = ANY($2)', [guild.id, people.map((p) => p.id)]);
+    const pets = await query('SELECT user_id, type, name FROM pets WHERE guild_id = $1 AND user_id = ANY($2)', [WORLD, people.map((p) => p.id)]);
     for (const pt of pets.rows) { const p = people.find((x) => x.id === pt.user_id); if (p) p.pet = { type: pt.type, name: pt.name }; }
     // the drink each person has on their tray stands on the table in front of them
     const { ITEM } = require('./lib/cafe');

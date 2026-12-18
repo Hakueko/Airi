@@ -4,6 +4,7 @@
 // goals.bump() and the new town actions call track(). Sizes scale with how many people play here.
 // Stars (1–3) by how quickly a level is finished. Every 10th level is a boss, every 3rd/7th a story stop.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 
 const PLACES = [
   { key: 'kiosk', name: 'Little Kiosk', emoji: '🏪', chapters: ['The Little Kiosk', 'Town Square', 'Bakery Street'], title: 'Kiosk Keepers' },
@@ -135,7 +136,7 @@ async function activeFor(gid) {
   const r = await query(`SELECT count(DISTINCT u)::int AS n FROM (
       SELECT user_id AS u FROM orders WHERE guild_id = $1 AND npc IS NULL AND created_at > now() - interval '7 days'
       UNION SELECT barista_id FROM orders WHERE guild_id = $1 AND barista_id IS NOT NULL AND created_at > now() - interval '7 days'
-      UNION SELECT user_id FROM errands WHERE guild_id = $1 AND day > current_date - 7) t`, [gid]).catch(() => ({ rows: [{ n: 1 }] }));
+      UNION SELECT user_id FROM road_help WHERE guild_id = $1 AND level >= (SELECT level - 3 FROM road WHERE guild_id = $1)) t`, [gid]).catch(() => ({ rows: [{ n: 1 }] }));
   return r.rows[0]?.n ?? 1;
 }
 async function scaleFor(gid) {
@@ -206,7 +207,7 @@ async function track(gid, uid, ev, n = 1) {
   const role = ROLE_OF[ev];
   if (role) {
     query(`INSERT INTO roles_xp (guild_id, user_id, role, xp) VALUES ($1, $2, $3, $4)
-      ON CONFLICT (guild_id, user_id, role) DO UPDATE SET xp = roles_xp.xp + $4 RETURNING xp`, [gid, uid, role, n])
+      ON CONFLICT (guild_id, user_id, role) DO UPDATE SET xp = roles_xp.xp + $4 RETURNING xp`, [WORLD, uid, role, n])
       .then((r) => { const xp = r.rows[0].xp; if (TITLE_AT.some((t) => xp - n < t && xp >= t)) announceTitle(gid, uid, role, xp).catch(() => {}); }).catch(() => {});
   }
   // small material drops from normal play (everyone gathers for the town)
@@ -248,7 +249,7 @@ async function complete(gid, row, parts) {
   const pay = (isBoss(lv) ? 60 : 15) + st * 5;
   for (const [i, h] of helpers.entries()) {
     await query(`INSERT INTO wallets (guild_id, user_id, credits, xp) VALUES ($1, $2, $3, $4)
-      ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + $4`, [gid, h.user_id, pay + (i === 0 ? 20 : 0), 10]);
+      ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + $4`, [WORLD, h.user_id, pay + (i === 0 ? 20 : 0), 10]);
   }
   const gifts = await rewards(gid, lv, st, helpers);
   const lines = [
@@ -336,7 +337,7 @@ async function announceTitle(gid, uid, role, xp) {
 }
 
 async function rolesOf(gid, uid) {
-  const r = await query('SELECT role, xp FROM roles_xp WHERE guild_id = $1 AND user_id = $2', [gid, uid]);
+  const r = await query('SELECT role, xp FROM roles_xp WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]);
   const m = Object.fromEntries(r.rows.map((x) => [x.role, x.xp]));
   return Object.keys(ROLES).map((k) => ({ key: k, ...ROLES[k], xp: m[k] ?? 0, title: titleOf(k, m[k] ?? 0), next: TITLE_AT.find((n) => n > (m[k] ?? 0)) ?? null }));
 }

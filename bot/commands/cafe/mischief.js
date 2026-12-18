@@ -1,5 +1,6 @@
 // Pet mischief: sometimes a pet knocks over a drink or steals a sweet from someone's tray.
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { card } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
@@ -24,7 +25,8 @@ async function maybePlan(trayRow) {
   if (Math.random() > RULES.chance) return;
   const cafe = await getCafe(trayRow.guild_id);
   if (!cafe.mischief) return;
-  const pets = await query('SELECT 1 FROM pets WHERE guild_id = $1 LIMIT 1', [trayRow.guild_id]);
+  const pets = await query(`SELECT 1 FROM pets p JOIN branch_members b ON b.user_id = p.user_id AND b.guild_id = $2
+    WHERE p.guild_id = $1 AND b.last_seen > now() - interval '1 day' LIMIT 1`, [WORLD, trayRow.guild_id]);
   if (!pets.rowCount) return;
   const life = new Date(trayRow.expires_at).getTime() - Date.now();
   const at = Date.now() + 60e3 + Math.random() * Math.max(60e3, life - 5 * 60e3);
@@ -40,7 +42,7 @@ async function givePlate(guildId, userId, item) {
 async function strike(client, { trayId, test = false }) {
   const t = (await query('SELECT * FROM tray WHERE id = $1 AND expires_at > now()', [trayId])).rows[0];
   if (!t) return 'That tray item is gone (enjoyed, gifted or cold).'; // already enjoyed, gifted away or gone cold
-  const today = await query('SELECT last_mishap FROM wallets WHERE guild_id = $1 AND user_id = $2 AND last_mishap = CURRENT_DATE', [t.guild_id, t.user_id]);
+  const today = await query('SELECT last_mishap FROM wallets WHERE guild_id = $1 AND user_id = $2 AND last_mishap = CURRENT_DATE', [WORLD, t.user_id]);
   if (today.rowCount && !test) return 'Already had a mishap today.'; // one mishap per person per day is plenty
   const cafe = await getCafe(t.guild_id);
   if (!cafe.is_open) return 'The café is closed.';
@@ -48,9 +50,9 @@ async function strike(client, { trayId, test = false }) {
 
   // Pets of people who were around recently (their own pet included); hungrier pets are more likely
   const pets = (await query(
-    `SELECT p.* FROM pets p JOIN wallets w ON w.guild_id = p.guild_id AND w.user_id = p.user_id
-     WHERE p.guild_id = $1 AND ($3 OR w.earn_day = CURRENT_DATE OR p.user_id = $2)`,
-    [t.guild_id, t.user_id, test],
+    `SELECT p.* FROM pets p JOIN branch_members b ON b.user_id = p.user_id AND b.guild_id = $4
+     WHERE p.guild_id = $1 AND ($3 OR b.last_seen > now() - interval '1 day' OR p.user_id = $2)`,
+    [WORLD, t.user_id, test, t.guild_id],
   )).rows.filter((p) => PETS[p.type]);
   if (!pets.length) return test ? 'There are no pets in this server yet. Adopt one with **/pet adopt**!' : 'No pets around.';
   const weights = pets.map((p) => 1 + (100 - happinessNow(p)) / 25);
@@ -59,8 +61,8 @@ async function strike(client, { trayId, test = false }) {
 
   const gone = await query('DELETE FROM tray WHERE id = $1 RETURNING *', [trayId]);
   if (!gone.rowCount) return 'That tray item is gone.';
-  await query('UPDATE wallets SET last_mishap = CURRENT_DATE WHERE guild_id = $1 AND user_id = $2', [t.guild_id, t.user_id]);
-  await query('UPDATE pets SET mischief = mischief + 1 WHERE guild_id = $1 AND user_id = $2', [pet.guild_id, pet.user_id]);
+  await query('UPDATE wallets SET last_mishap = CURRENT_DATE WHERE guild_id = $1 AND user_id = $2', [WORLD, t.user_id]);
+  await query('UPDATE pets SET mischief = mischief + 1 WHERE guild_id = $1 AND user_id = $2', [WORLD, pet.user_id]);
 
   const it = ITEM[t.item];
   const pt = PETS[pet.type];
@@ -131,12 +133,12 @@ module.exports = {
       if (action === 'pay') {
         const paid = await query(
           'UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING credits',
-          [mm.guild_id, mm.owner_id, mm.price],
+          [WORLD, mm.owner_id, mm.price],
         );
         if (!paid.rowCount) return interaction.followUp({ content: `${emoji.coins} You don't have **${mm.price}** credits in that server right now.`, flags: MessageFlags.Ephemeral });
         const ok = await query("UPDATE mishaps SET status = 'paid' WHERE id = $1 AND status = 'pending' RETURNING *", [mm.id]);
         if (!ok.rowCount) {
-          await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [mm.guild_id, mm.owner_id, mm.price]);
+          await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, mm.owner_id, mm.price]);
           return done('This one is already settled.');
         }
         await givePlate(mm.guild_id, mm.victim_id, mm.item);

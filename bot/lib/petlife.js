@@ -1,6 +1,7 @@
 // Pets, v1.1: growth stages, expeditions (they go out and come back with finds and a story),
 // café jobs (greeter, mouser, singer) and playdates with other pets.
 const { query } = require('../db');
+const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
 const { PETS, CARE, happinessNow } = require('./pets');
 
 // Growth: little → young → grown, by level
@@ -25,13 +26,13 @@ const FIND_ING = [['berries', 4, 'wild berries'], ['mint', 4, 'fresh mint'], ['a
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 async function startTrip(gid, uid, hours) {
-  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [gid, uid])).rows[0];
+  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid])).rows[0];
   if (!p) return { text: '🐾 Adopt a pet first with **/pet adopt**!' };
   if (p.trip_until && new Date(p.trip_until) > new Date()) return { text: `🧭 **${p.name}** is already out exploring, back <t:${Math.floor(new Date(p.trip_until) / 1000)}:R>.` };
   if (!TRIPS[hours]) return { text: 'Pick 2, 4 or 8 hours.' };
   if (happinessNow(p) < 30) return { text: `🥺 **${p.name}** is too hungry to go exploring. Feed them first with **/pet feed**.` };
   const until = new Date(Date.now() + hours * 3600e3);
-  await query('UPDATE pets SET trip_until = $3, trip_hours = $4 WHERE guild_id = $1 AND user_id = $2', [gid, uid, until, hours]);
+  await query('UPDATE pets SET trip_until = $3, trip_hours = $4 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, until, hours]);
   await require('./scheduler').schedule('pet.trip', until, { guildId: gid, userId: uid });
   return { ok: true, text: `🧭 **${p.name}** trotted off on a ${hours}-hour expedition!\n-# back <t:${Math.floor(until / 1000)}:R> with finds and a story · no meals or play while they're out` };
 }
@@ -40,7 +41,7 @@ const onTrip = (p) => Boolean(p?.trip_until && new Date(p.trip_until) > new Date
 
 // Back home: finds (credits, snacks, ingredients for the café, souvenirs), XP and a little story in the café news
 async function endTrip(client, { guildId: gid, userId: uid }) {
-  const p = (await query('UPDATE pets SET trip_until = NULL, trips = trips + 1 WHERE guild_id = $1 AND user_id = $2 AND trip_until IS NOT NULL AND trip_until <= now() + interval \'1 minute\' RETURNING *', [gid, uid])).rows[0];
+  const p = (await query('UPDATE pets SET trip_until = NULL, trips = trips + 1 WHERE guild_id = $1 AND user_id = $2 AND trip_until IS NOT NULL AND trip_until <= now() + interval \'1 minute\' RETURNING *', [WORLD, uid])).rows[0];
   if (!p) return;
   const care = (await require('./skills').of(gid, uid)).care;
   const finds = TRIPS[p.trip_hours ?? 2].finds + (care >= 2 ? 1 : 0);
@@ -54,7 +55,7 @@ async function endTrip(client, { guildId: gid, userId: uid }) {
       await query('INSERT INTO pantry (guild_id, ing, qty, expires_at, source) VALUES ($1, $2, $3, $4, \'pet\')', [gid, ing, n, new Date(Date.now() + pantry.ING[ing].days * 86400e3)]);
       got.push(`${words} for the pantry`);
     } else if (r < 0.75) {
-      await query("UPDATE pets SET snacks = jsonb_set(snacks, '{biscuit}', to_jsonb(COALESCE((snacks->>'biscuit')::int, 0) + 1)) WHERE guild_id = $1 AND user_id = $2", [gid, uid]);
+      await query("UPDATE pets SET snacks = jsonb_set(snacks, '{biscuit}', to_jsonb(COALESCE((snacks->>'biscuit')::int, 0) + 1)) WHERE guild_id = $1 AND user_id = $2", [WORLD, uid]);
       got.push('a pet biscuit (for later)');
     } else {
       const s = pick(SOUVENIRS.filter((x) => !(p.souvenirs ?? []).includes(x))) ?? pick(SOUVENIRS);
@@ -62,9 +63,9 @@ async function endTrip(client, { guildId: gid, userId: uid }) {
     }
   }
   const xp = Math.round(10 * (p.trip_hours ?? 2) * (1 + 0.1 * care));
-  await query(`UPDATE pets SET xp = xp + $3, souvenirs = COALESCE((SELECT array_agg(DISTINCT x) FROM unnest(souvenirs || $4::text[]) x), '{}') WHERE guild_id = $1 AND user_id = $2`, [gid, uid, xp, souvenirs]);
+  await query(`UPDATE pets SET xp = xp + $3, souvenirs = COALESCE((SELECT array_agg(DISTINCT x) FROM unnest(souvenirs || $4::text[]) x), '{}') WHERE guild_id = $1 AND user_id = $2`, [WORLD, uid, xp, souvenirs]);
   await levelUp(gid, uid);
-  if (credits) await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [gid, uid, credits]);
+  if (credits) await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, credits]);
   if (p.trips + 0 >= 10) await require('./badges').award(gid, uid, 'explorer').catch(() => {});
   const t = PETS[p.type];
   const line = `🧭 **${p.name}** the ${t.name.toLowerCase()} came back from ${pick(PLACES)}! They ${pick(DOINGS)}.\n-# <@${uid}> · brought home ${got.join(', ')} · +${xp} pet XP`;
@@ -74,18 +75,18 @@ async function endTrip(client, { guildId: gid, userId: uid }) {
 
 // Pet level-ups after XP (same rule as feeding: level n -> n+1 needs n × 50)
 async function levelUp(gid, uid) {
-  const p = (await query('SELECT xp, level FROM pets WHERE guild_id = $1 AND user_id = $2', [gid, uid])).rows[0];
+  const p = (await query('SELECT xp, level FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid])).rows[0];
   if (!p) return;
   let { xp, level } = p;
   while (xp >= level * CARE.xpPerLevel) { xp -= level * CARE.xpPerLevel; level += 1; }
-  if (level !== p.level) await query('UPDATE pets SET xp = $3, level = $4 WHERE guild_id = $1 AND user_id = $2', [gid, uid, xp, level]);
+  if (level !== p.level) await query('UPDATE pets SET xp = $3, level = $4 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, xp, level]);
 }
 
 async function setJob(gid, uid, job) {
-  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [gid, uid])).rows[0];
+  const p = (await query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid])).rows[0];
   if (!p) return { text: '🐾 Adopt a pet first with **/pet adopt**!' };
   if (job !== 'none' && !JOBS[job]) return { text: 'Pick a job from the list.' };
-  await query('UPDATE pets SET job = $3 WHERE guild_id = $1 AND user_id = $2', [gid, uid, job === 'none' ? null : job]);
+  await query('UPDATE pets SET job = $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, job === 'none' ? null : job]);
   return { ok: true, text: job === 'none' ? `🛋️ **${p.name}** is taking a break from work.` : `${JOBS[job].emoji} **${p.name}** is the café's new **${JOBS[job].name.toLowerCase()}**!\n-# ${JOBS[job].what}` };
 }
 async function hasJob(gid, job, uid = null) {
@@ -95,14 +96,14 @@ async function hasJob(gid, job, uid = null) {
 
 // Two pets play together: both get happier and learn something (once every 12 hours per pet)
 async function playdate(gid, uid, otherId) {
-  const [a, b] = await Promise.all([uid, otherId].map((u) => query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [gid, u]).then((r) => r.rows[0])));
+  const [a, b] = await Promise.all([uid, otherId].map((u) => query('SELECT * FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, u]).then((r) => r.rows[0])));
   if (!a) return { text: '🐾 Adopt a pet first with **/pet adopt**!' };
   if (!b) return { text: '🐾 They don\'t have a pet here yet.' };
   if (onTrip(a) || onTrip(b)) return { text: `🧭 ${onTrip(a) ? a.name : b.name} is out exploring right now.` };
   const soon = [a, b].find((p) => p.playdate_at && Date.now() - new Date(p.playdate_at) < 12 * 3600e3);
   if (soon) return { text: `💤 **${soon.name}** is still tired from the last playdate. Try again later!` };
   for (const p of [a, b]) {
-    await query('UPDATE pets SET happiness = LEAST(100, $3 + 15), happy_at = now(), xp = xp + 20, playdate_at = now() WHERE guild_id = $1 AND user_id = $2', [gid, p.user_id, happinessNow(p)]);
+    await query('UPDATE pets SET happiness = LEAST(100, $3 + 15), happy_at = now(), xp = xp + 20, playdate_at = now() WHERE guild_id = $1 AND user_id = $2', [WORLD, p.user_id, happinessNow(p)]);
     await levelUp(gid, p.user_id);
   }
   require('./goals').bump(gid, uid, 'pet').catch(() => {});
