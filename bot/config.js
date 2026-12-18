@@ -4,7 +4,7 @@ module.exports = {
   news: 'The Living Café: a menu book, a real pantry, regulars with stories, solo shifts, a recipe lab, pet expeditions and more. See /help → What\'s new.',
   // v1.2 (shown where v1.2 is on: the test servers until it's released)
   news12: 'The Café Road: 300 levels climbed together, a town to build, errands and roles for everyone, and baristas behind the counter in the Activity. See /help → What\'s new.',
-  supportUrl: 'https://discord.gg/rcY7UmDMjG',
+  supportUrl: 'https://discord.gg/pp95VXdS8T',
   colors: {
     main: 0xc7b299,
     dark: 0xa78a73,
