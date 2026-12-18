@@ -205,6 +205,8 @@ async function graduate(client, interaction, r) {
   const l = await L.issue(client, r.user_id, r.hq_guild);
   await save(r.user_id, { step: 'done', passed_at: new Date(), data: {} });
   await require('../../lib/achieve').award(r.user_id, 'graduate').catch(() => {});
+  const gu = await client.users.fetch(r.user_id).catch(() => null);
+  require('../../lib/plaza').add('graduate', `${gu?.globalName ?? gu?.username ?? 'A new barista'} graduated from the Barista Academy · ${L.label(l)}`, { userId: r.user_id, guildId: r.hq_guild }).catch(() => {});
   await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ('0', $1, 150)
     ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + 150`, [r.user_id]);
   const h = await hq.get(r.hq_guild);

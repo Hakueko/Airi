@@ -69,6 +69,7 @@ function living(cafe, note = '') {
     `-# regulars: ${cafe.regulars_on === false ? '🔴 they stay home' : '🟢 they walk in now and then and order (only when people are around)'}`,
     `-# barista news: ${cafe.staff_channel_id ? `🟢 <#${cafe.staff_channel_id}>` : '🔴 off · pick a private channel for your baristas'}`,
     `-# global order board: ${MODES[cafe.order_mode ?? 'overflow']}`,
+    `-# the Plaza: ${cafe.plaza_on === false ? '🔴 hidden in this server' : '🟢 shown (the Airi world\'s shared feed)'} · visitors: ${cafe.visitors_on === false ? '🔴 not taking visitors' : '🟢 other servers can visit with /visit'}`,
   ].filter(Boolean);
   return {
     content: lines.join('\n'), embeds: [], allowedMentions: { parse: [] },
@@ -80,6 +81,10 @@ function living(cafe, note = '') {
         new ButtonBuilder().setCustomId('settings:pmode').setLabel(cafe.pantry_mode === 'managed' ? 'Let Airi restock' : 'Let baristas manage').setEmoji(cafe.pantry_mode === 'managed' ? '🤖' : '🧑‍🍳').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId('settings:regs').setLabel(cafe.regulars_on === false ? 'Regulars on' : 'Regulars off').setEmoji('🪑').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId('settings:omode').setLabel('Global board').setEmoji('🌍').setStyle(ButtonStyle.Secondary),
+      ),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('settings:plaza').setLabel(cafe.plaza_on === false ? 'Show the Plaza' : 'Hide the Plaza').setEmoji('🏙️').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('settings:visitors').setLabel(cafe.visitors_on === false ? 'Welcome visitors' : 'No visitors').setEmoji('🧳').setStyle(ButtonStyle.Secondary),
       ),
     ],
   };
@@ -177,6 +182,11 @@ module.exports = {
       }
       if (action === 'pmode') {
         await query("UPDATE cafes SET pantry_mode = CASE WHEN pantry_mode = 'auto' THEN 'managed' ELSE 'auto' END WHERE guild_id = $1", [g.id]);
+        return interaction.editReply(living(await getCafe(g.id), '✅ Saved.'));
+      }
+      if (action === 'plaza' || action === 'visitors') {
+        const col = action === 'plaza' ? 'plaza_on' : 'visitors_on';
+        await query(`UPDATE cafes SET ${col} = NOT ${col} WHERE guild_id = $1`, [g.id]);
         return interaction.editReply(living(await getCafe(g.id), '✅ Saved.'));
       }
       if (action === 'omode') {

@@ -175,6 +175,7 @@ async function completedSets(uid, itemId) {
     await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ('0', $1, $2)
       ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $2`, [uid, s.reward]);
     require('./achieve').bump(uid, 'sets', 1).catch(() => {});
+    if (s.reward >= 400) require('./plaza').add('set', `someone completed the ${s.name} set!`, { userId: uid }).catch(() => {});
     done.push({ key: k, ...s });
   }
   return done;
@@ -182,6 +183,9 @@ async function completedSets(uid, itemId) {
 async function openCrate(uid, crate, source = 'crate') {
   const got = [];
   for (const id of roll(crate)) got.push(await give(uid, id, 1, source));
+  // something very rare: the whole world hears about it
+  const best = got.map((g) => g.item).find((i) => ['legendary', 'golden'].includes(i.rarity));
+  if (best) require('./plaza').add('rare', `someone just found a ${RARITY[best.rarity].name.toLowerCase()} ${best.name}!`, { userId: uid }).catch(() => {});
   require('./achieve').bump(uid, 'crates', 1).catch(() => {});
   return got;
 }

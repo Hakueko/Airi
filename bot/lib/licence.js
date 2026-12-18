@@ -52,6 +52,8 @@ async function brewed(client, uid) {
   if (l && l.tier === 'barista' && l.brews >= SENIOR.brews && l.shift_min >= SENIOR.shiftMin && l.strikes === 0) {
     await setTier(client, uid, 'senior');
     await require('./achieve').award(uid, 'senior').catch(() => {});
+    const u = await client.users.fetch(uid).catch(() => null);
+    require('./plaza').add('senior', `${u?.globalName ?? u?.username ?? 'A barista'} became a Senior Barista`, { userId: uid }).catch(() => {});
     return 'senior';
   }
   return null;

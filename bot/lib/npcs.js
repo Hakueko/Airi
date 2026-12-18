@@ -301,7 +301,19 @@ async function visit(client, gid, { force = false, npcKey = null } = {}) {
     require('./stars').recompute(gid).catch(() => {});
     return { npc: who, soldOut: true };
   }
-  return require('../commands/cafe/order').placeRegular(client, guild, ch, cafe, who, it, w);
+  // v1.3: travelling regulars remember where they were last, anywhere in the Airi world
+  let ww = w;
+  if (npc.travels) {
+    const trail = (await query('SELECT value FROM bot_state WHERE key = $1', [`npc_trail:${who}`])).rows[0]?.value;
+    const from = trail?.gid && trail.gid !== gid ? client.guilds.cache.get(trail.gid) : null;
+    if (from) {
+      const sis = await require('./sisters').are(gid, from.id).catch(() => false);
+      const fromCafe = (await getCafe(from.id).catch(() => null))?.name ?? from.name;
+      ww = { ...w, line: `${w.line} · ${npc.name} just came from ${fromCafe}${sis ? ', your sister café' : ''}` };
+    }
+    await query(`INSERT INTO bot_state (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2`, [`npc_trail:${who}`, JSON.stringify({ gid, at: Date.now() })]);
+  }
+  return require('../commands/cafe/order').placeRegular(client, guild, ch, cafe, who, it, ww);
 }
 
 async function tick(client) {

@@ -161,6 +161,7 @@ async function approve(client, gid, by) {
   ].join('\n'));
   memberCache.clear();
   await require('./audit').log('hq.approve', { actor: by, target: gid, guildId: gid });
+  require('./plaza').add('hq', `${guild.name} is a new Airi HQ · the Barista Academy is open there`, { guildId: gid }).catch(() => {});
   return { ok: true, built };
 }
 async function decline(client, gid, by, reason = '') {

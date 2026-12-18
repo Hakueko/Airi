@@ -98,3 +98,39 @@ ALTER TABLE wallets ADD COLUMN IF NOT EXISTS joined_at TIMESTAMPTZ NOT NULL DEFA
 -- Little notes for a player, shown privately the next time they use Airi (a sale, a gift, a friend request…)
 CREATE TABLE IF NOT EXISTS player_notes (id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL, text TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), seen BOOLEAN NOT NULL DEFAULT false);
 CREATE INDEX IF NOT EXISTS player_notes_new ON player_notes (user_id) WHERE NOT seen;
+-- The Plaza: the Airi world's shared feed (big moments, and short posts from players)
+CREATE TABLE IF NOT EXISTS plaza (
+  id       BIGSERIAL PRIMARY KEY,
+  kind     TEXT NOT NULL,               -- post, graduate, rare, set, cafe_level, cotw, boss, season…
+  user_id  TEXT,
+  guild_id TEXT,
+  text     TEXT NOT NULL,
+  at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  hidden   BOOLEAN NOT NULL DEFAULT false,
+  likes    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS plaza_recent ON plaza (at DESC) WHERE NOT hidden;
+CREATE TABLE IF NOT EXISTS plaza_likes (post_id BIGINT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (post_id, user_id));
+-- Home cafés: everyone's own little café room
+CREATE TABLE IF NOT EXISTS homes (
+  user_id  TEXT PRIMARY KEY,
+  name     TEXT,
+  layout   JSONB NOT NULL DEFAULT '{}'::jsonb,   -- slot -> item
+  owned    TEXT[] NOT NULL DEFAULT '{}',
+  visits   INTEGER NOT NULL DEFAULT 0,
+  hearts   INTEGER NOT NULL DEFAULT 0,
+  open     BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS home_visits (host TEXT NOT NULL, guest TEXT NOT NULL, day DATE NOT NULL DEFAULT CURRENT_DATE, note TEXT, hearted BOOLEAN NOT NULL DEFAULT false, PRIMARY KEY (host, guest, day));
+-- Sister cafés (two servers linked) and visits to other cafés
+CREATE TABLE IF NOT EXISTS sisters (a TEXT NOT NULL, b TEXT NOT NULL, since TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (a, b));
+CREATE TABLE IF NOT EXISTS sister_codes (code TEXT PRIMARY KEY, guild_id TEXT NOT NULL, by_user TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS cafe_visits (user_id TEXT NOT NULL, guild_id TEXT NOT NULL, day DATE NOT NULL DEFAULT CURRENT_DATE, PRIMARY KEY (user_id, guild_id, day));
+ALTER TABLE cafes ADD COLUMN IF NOT EXISTS plaza_on BOOLEAN NOT NULL DEFAULT true;     -- show the Plaza and accept visitors
+ALTER TABLE cafes ADD COLUMN IF NOT EXISTS visitors_on BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE cafes ADD COLUMN IF NOT EXISTS cotw INTEGER NOT NULL DEFAULT 0;              -- times it was café of the week
+ALTER TABLE cafes ADD COLUMN IF NOT EXISTS welcome_drink TEXT;                            -- what visitors are offered
+-- Postcards between friends
+CREATE TABLE IF NOT EXISTS postcards (id SERIAL PRIMARY KEY, sender TEXT NOT NULL, receiver TEXT NOT NULL, card TEXT, text TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), read BOOLEAN NOT NULL DEFAULT false);
+CREATE INDEX IF NOT EXISTS postcards_to ON postcards (receiver, at DESC);

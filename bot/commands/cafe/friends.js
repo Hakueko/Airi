@@ -44,7 +44,20 @@ module.exports = {
     .addSubcommand((s) => s.setName('list').setDescription('Your friends, everywhere'))
     .addSubcommand((s) => s.setName('add').setDescription('Ask someone to be friends').addUserOption((o) => o.setName('user').setDescription('Who').setRequired(true)))
     .addSubcommand((s) => s.setName('requests').setDescription('People who asked to be your friend'))
-    .addSubcommand((s) => s.setName('remove').setDescription('Stop being friends').addUserOption((o) => o.setName('user').setDescription('Who').setRequired(true)))),
+    .addSubcommand((s) => s.setName('remove').setDescription('Stop being friends').addUserOption((o) => o.setName('user').setDescription('Who').setRequired(true)))
+    .addSubcommand((s) => s.setName('postcard').setDescription('Send a friend a postcard, wherever they are')
+      .addUserOption((o) => o.setName('user').setDescription('Which friend').setRequired(true))
+      .addStringOption((o) => o.setName('text').setDescription('What you write').setRequired(true).setMaxLength(200))
+      .addStringOption((o) => o.setName('card').setDescription('A postcard from your collection (optional)').setAutocomplete(true)))
+    .addSubcommand((s) => s.setName('mailbox').setDescription('Postcards you got'))),
+
+  async autocomplete(interaction) {
+    const C = require('../../lib/collect');
+    const typed = interaction.options.getFocused().toLowerCase();
+    const have = await C.owned(interaction.user.id);
+    await interaction.respond([...have.keys()].filter((k) => k.startsWith('card_') && C.ITEMS[k]?.name.toLowerCase().includes(typed)).slice(0, 25)
+      .map((k) => ({ name: C.ITEMS[k].name, value: k }))).catch(() => {});
+  },
 
   areFriends, add, list,
 
@@ -56,6 +69,30 @@ module.exports = {
       const o = interaction.options.getUser('user');
       const r = await query('DELETE FROM friends WHERE (a = $1 AND b = $2) OR (a = $2 AND b = $1)', [uid, o.id]);
       return interaction.reply({ content: r.rowCount ? `🍂 You and <@${o.id}> aren't friends anymore.` : `🫂 You and <@${o.id}> weren't friends.`, flags: eph, allowedMentions: { parse: [] } });
+    }
+    if (sub === 'postcard') {
+      const to = interaction.options.getUser('user'); const text = interaction.options.getString('text').trim().replace(/\s+/g, ' ');
+      const card = interaction.options.getString('card');
+      const C = require('../../lib/collect');
+      if (!(await areFriends(uid, to.id))) return interaction.reply({ content: `💌 Postcards are for friends · ask <@${to.id}> with **/friends add** first.`, flags: eph, allowedMentions: { parse: [] } });
+      if (require('../../lib/wordfilter').isBad(text) || await require('../../lib/players').muted(uid)) return interaction.reply({ content: '💌 Let\'s keep postcards kind.', flags: eph });
+      const today = (await query("SELECT count(*)::int AS n FROM postcards WHERE sender = $1 AND at > now() - interval '1 day'", [uid])).rows[0].n;
+      if (today >= 10) return interaction.reply({ content: '💌 That\'s 10 postcards today · the post office closes at some point!', flags: eph });
+      const useCard = card && (await C.owned(uid)).has(card) ? card : null;
+      await query('INSERT INTO postcards (sender, receiver, card, text) VALUES ($1, $2, $3, $4)', [uid, to.id, useCard, text]);
+      require('../../lib/achieve').bump(uid, 'postcards', 1).catch(() => {});
+      const me = interaction.user.globalName ?? interaction.user.username;
+      await require('../../lib/notes').add(to.id, `💌 A postcard from ${me}: "${text.slice(0, 120)}" · **/friends mailbox**`);
+      const pic = useCard ? await C.itemCard(useCard, { owner: me }).catch(() => null) : null;
+      await to.send({ content: `💌 **A postcard from ${me}!**\n> ${text}`, files: pic ? [pic] : [], allowedMentions: { parse: [] } }).catch(() => {});
+      return interaction.reply({ content: `💌 **Postcard sent to <@${to.id}>!**${useCard ? `\n-# on your ${C.ITEMS[useCard].name}` : ''}`, flags: eph, allowedMentions: { parse: [] } });
+    }
+    if (sub === 'mailbox') {
+      const box = (await query('SELECT * FROM postcards WHERE receiver = $1 ORDER BY at DESC LIMIT 8', [uid])).rows;
+      await query('UPDATE postcards SET read = true WHERE receiver = $1 AND NOT read', [uid]);
+      if (!box.length) return interaction.reply({ content: '📭 No postcards yet · friends can send you one with **/friends postcard**.', flags: eph });
+      const C = require('../../lib/collect');
+      return interaction.reply({ content: ['📬 **Your mailbox**', ...box.map((b) => `-# 💌 <@${b.sender}>${b.card && C.ITEMS[b.card] ? ` · ${C.ITEMS[b.card].name}` : ''} · <t:${Math.floor(new Date(b.at).getTime() / 1000)}:R>\n> ${b.text}`)].join('\n'), flags: eph, allowedMentions: { parse: [] } });
     }
     if (sub === 'requests') {
       const who = await asked(uid);
