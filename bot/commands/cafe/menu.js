@@ -7,8 +7,10 @@ const pantry = require('../../lib/pantry');
 const stars = require('../../lib/stars');
 const book = require('../../lib/menubook');
 
-const COFFEE = ['CaramelMacchiato', 'HazelnutMocha', 'RaspberryWhiteMocha', 'CoconutMilkLatte', 'ColdBrewCoffee'];
-const TEA = ['ChaiTeaLatte', 'MatchaLatte', 'SpicedHotChocolate', 'VanillaBeanFrappuccino'];
+const COFFEE = ['Espresso', 'Americano', 'Cortado', 'FlatWhite', 'Cappuccino', 'CaramelMacchiato', 'HazelnutMocha', 'CafeMocha', 'RaspberryWhiteMocha', 'CoconutMilkLatte',
+  'HoneyOatLatte', 'LavenderLatte', 'RoseLatte', 'SaltedCaramelLatte', 'PumpkinSpiceLatte', 'Affogato'];
+const COLD = ['ColdBrewCoffee', 'CaramelColdFoam', 'IcedLatte', 'VietIcedCoffee', 'IcedMatchaLatte', 'VanillaBeanFrappuccino', 'StrawberryMilk', 'BlueLemonade'];
+const TEA = ['ChaiTeaLatte', 'MatchaLatte', 'HojichaLatte', 'EarlGrey', 'GoldenMilk', 'SpicedHotChocolate'];
 
 function chapters(gid) {
   const fest = require('../../lib/festival').current();
@@ -17,6 +19,7 @@ function chapters(gid) {
   const town = require('../../lib/town').itemsFor(gid); // v1.2: drinks from the town's buildings and the Café Road
   return [
     { key: 'coffee', name: 'Coffee', items: COFFEE.map((id) => ITEM[id]) },
+    { key: 'cold', name: 'Cold drinks', items: COLD.map((id) => ITEM[id]) },
     { key: 'tea', name: 'Tea & more', items: TEA.map((id) => ITEM[id]) },
     { key: 'sweets', name: 'Sweets', items: ITEMS.filter((i) => i.type === 'sweet') },
     ...(fest?.items.length ? [{ key: 'festival', name: `${fest.name} festival`, items: fest.items }] : []),

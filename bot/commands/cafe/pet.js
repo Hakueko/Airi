@@ -122,7 +122,7 @@ module.exports = {
         content: '🐾 Who would you like to bring home?',
         components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('pet:choose').setPlaceholder('Pick a pet…')
           .addOptions(Object.entries(PETS).map(([id, t]) => ({
-            label: t.name, value: id, description: `Loves ${ITEM[t.fav].name}`, emoji: t.emoji,
+            label: t.name, value: id, description: `${t.price ? `${t.price} credits · ` : 'free · '}loves ${ITEM[t.fav].name}`, emoji: t.emoji,
           }))))],
         flags: MessageFlags.Ephemeral,
       });
@@ -220,6 +220,10 @@ module.exports = {
 
       if (action === 'choose') {
         const t = interaction.values[0];
+        const price = PETS[t]?.price ?? 0;
+        if (price && (await require('../../lib/players').credits(uid)) < price) {
+          return interaction.update({ content: `🐾 A ${PETS[t].name} needs **${price}** credits to adopt · the first nine pets are free!`, components: [] });
+        }
         return interaction.showModal(new ModalBuilder().setCustomId(`pet:name:${t}`).setTitle(`Name your ${PETS[t].name}`).addComponents(
           new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('name').setLabel('Name')
             .setStyle(TextInputStyle.Short).setMinLength(1).setMaxLength(20).setPlaceholder('Biscuit')),
@@ -235,11 +239,19 @@ module.exports = {
           await query('UPDATE pets SET name = $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, name]);
           return interaction.reply({ content: `✏️ Your pet is now called **${name}**!`, flags: MessageFlags.Ephemeral });
         }
+        const price = PETS[type]?.price ?? 0;
+        if (price) {
+          const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [WORLD, uid, price]);
+          if (!paid.rowCount) return interaction.reply({ content: `🐾 You need **${price}** credits to adopt a ${PETS[type].name}.`, flags: MessageFlags.Ephemeral });
+        }
         const r = await query(
           'INSERT INTO pets (guild_id, user_id, type, name) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING *',
           [WORLD, uid, type, name],
         );
-        if (!r.rowCount) return interaction.reply({ content: '🐾 You already have a pet here.', flags: MessageFlags.Ephemeral });
+        if (!r.rowCount) {
+          if (price) await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, uid, price]);
+          return interaction.reply({ content: '🐾 You already have a pet.', flags: MessageFlags.Ephemeral });
+        }
         await interaction.update({ content: '🎉 Welcome home!', components: [] }).catch(() => {});
         await interaction.followUp({ ...(await petView(r.rows[0], interaction.member)), flags: MessageFlags.Ephemeral });
         await interaction.channel?.send({

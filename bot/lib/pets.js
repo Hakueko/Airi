@@ -13,8 +13,23 @@ const PETS = {
   redpanda: { name: 'Red Panda', fav: 'BlueberryMuffins', kind: 'red panda' },
   hedgehog: { name: 'Hedgehog', fav: 'LemonPoppyseedLoaf', kind: 'hedgehog' },
   duckling: { name: 'Duckling', fav: 'Scones', kind: 'duckling' },
+  // v1.3: eleven more, adopted for credits (the first nine stay free)
+  fox: { name: 'Fox', fav: 'Madeleines', kind: 'fox', price: 300, uni: '🦊' },
+  frog: { name: 'Frog', fav: 'MatchaRollCake', kind: 'frog', price: 300, uni: '🐸' },
+  lamb: { name: 'Lamb', fav: 'StrawberryShortcake', kind: 'lamb', price: 300, uni: '🐑' },
+  penguin: { name: 'Penguin', fav: 'Donuts', kind: 'penguin', price: 500, uni: '🐧' },
+  otter: { name: 'Otter', fav: 'BananaBread', kind: 'otter', price: 500, uni: '🦦' },
+  raccoon: { name: 'Raccoon', fav: 'PainAuChocolat', kind: 'raccoon', price: 500, uni: '🦝' },
+  koala: { name: 'Koala', fav: 'Cheesecake', kind: 'koala', price: 800, uni: '🐨' },
+  owl: { name: 'Owl', fav: 'Tiramisu', kind: 'owl', price: 800, uni: '🦉' },
+  panda: { name: 'Panda', fav: 'Macarons', kind: 'panda', price: 1000, uni: '🐼' },
+  capybara: { name: 'Capybara', fav: 'BananaBread', kind: 'capybara', price: 1200, uni: '🦫' },
+  axolotl: { name: 'Axolotl', fav: 'Macarons', kind: 'axolotl', price: 1500, uni: '🩷' },
 };
-for (const [id, p] of Object.entries(PETS)) p.emoji = emoji.pets[id];
+// The emoji: the hand-made ones in config, or the ones Airi uploaded for the new pets (lib/appemoji.js)
+for (const [id, p] of Object.entries(PETS)) {
+  Object.defineProperty(p, 'emoji', { get: () => emoji.pets[id] ?? require('./appemoji').get(`pet_${id}`) ?? p.uni ?? '🐾', enumerable: true });
+}
 
 const CARE = {
   start: 70, perHour: 1, feedCooldownMin: 60,

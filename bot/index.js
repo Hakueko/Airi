@@ -43,6 +43,7 @@ client.on(Events.MessageCreate, (m) => {
 });
 
 client.once(Events.ClientReady, async (c) => {
+  require('./lib/appemoji').sync(c).catch(() => {}); // v1.3: emoji for the new pets
   const commit = (process.env.RENDER_GIT_COMMIT ?? 'local').slice(0, 7);
   console.log(`☕ ${c.user.tag} is open in ${c.guilds.cache.size} servers · code ${commit}`);
   try {

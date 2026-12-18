@@ -383,7 +383,7 @@ async function finish(client, gid, b, level) {
       files: pic ? [pic] : [], allowedMentions: { parse: [] },
     }).catch(() => {});
   }
-  if (b === 'terrace' && level === 3) require('./road').addUnlock(gid, 'npc:pip').catch(() => {});
+  if (b === 'terrace' && level === 3) require('./road').addUnlock(gid, 'npc:percy').catch(() => {});
   return true;
 }
 // A free level from a 3-star boss: the lowest building that isn't maxed

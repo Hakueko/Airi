@@ -37,6 +37,15 @@ const ING = {
   almonds:     { name: 'Almonds', emoji: '🥜', days: 120, small: [10, 30], large: [30, 72] },
   lemons:      { name: 'Lemons', emoji: '🍋', days: 21, small: [6, 12], large: [18, 29] },
   chocchips:   { name: 'Chocolate chips', emoji: '🍪', days: 180, small: [10, 15], large: [30, 36] },
+  // v1.3
+  honey:       { name: 'Wildflower honey', emoji: '🍯', days: 365, small: [15, 18], large: [45, 43] },
+  bananas:     { name: 'Bananas', emoji: '🍌', days: 6, small: [6, 9], large: [18, 22] },
+  rosewater:   { name: 'Rose water', emoji: '🌹', days: 120, small: [15, 20], large: [45, 48] },
+  butterfly:   { name: 'Butterfly pea flowers', emoji: '🦋', days: 180, small: [15, 22], large: [45, 53] },
+  pumpkinpuree:{ name: 'Pumpkin purée', emoji: '🎃', days: 10, small: [8, 12], large: [24, 29] },
+  icecream:    { name: 'Vanilla ice cream', emoji: '🍨', days: 60, small: [8, 14], large: [24, 34] },
+  mascarpone:  { name: 'Mascarpone', emoji: '🥣', days: 10, small: [6, 20], large: [18, 48] },
+  almondflour: { name: 'Almond flour', emoji: '🥜', days: 120, small: [10, 24], large: [30, 58] },
   // Festival-only: the supplier only has these while their festival runs
   gingerbread: { name: 'Gingerbread syrup', emoji: '🍪', days: 90, small: [15, 20], large: [45, 50], festival: 'christmas' },
   peppermint:  { name: 'Peppermint syrup', emoji: '🍬', days: 90, small: [15, 20], large: [45, 50], festival: 'christmas' },
@@ -70,6 +79,23 @@ const MENU = {
   CinnamonRolls: { batch: { flour: 6, butter: 6, sugar: 3, spice: 4, milk: 3 }, days: 3 },
   AlmondCroissant: { batch: { flour: 4, butter: 6, almonds: 4, sugar: 1 }, days: 2 },
   LemonPoppyseedLoaf: { batch: { flour: 3, butter: 3, eggs: 3, sugar: 3, lemons: 3 }, days: 4 },
+  // v1.3
+  FlatWhite: { beans: 2, milk: 1 }, Cappuccino: { beans: 1, milk: 1, cocoa: 1 }, Americano: { beans: 2 }, Espresso: { beans: 1 },
+  CafeMocha: { beans: 1, milk: 1, cocoa: 2, cream: 1 }, IcedLatte: { beans: 1, milk: 1, ice: 1 }, IcedMatchaLatte: { matcha: 1, milk: 1, ice: 1 },
+  LavenderLatte: { beans: 1, milk: 1, floral: 1 }, HoneyOatLatte: { beans: 1, oatmilk: 1, honey: 1 }, PumpkinSpiceLatte: { beans: 1, milk: 1, pumpkinpuree: 1, spice: 1, cream: 1 },
+  Cortado: { beans: 1, milk: 1 }, Affogato: { beans: 1, icecream: 1 }, SaltedCaramelLatte: { beans: 1, milk: 1, caramel: 1, sugar: 1 },
+  RoseLatte: { beans: 1, milk: 1, rosewater: 1 }, StrawberryMilk: { berries: 2, milk: 1, cream: 1 }, EarlGrey: { tea: 1, lemons: 1 },
+  HojichaLatte: { tea: 2, milk: 1 }, BlueLemonade: { butterfly: 1, lemons: 1, sugar: 1, ice: 1 }, CaramelColdFoam: { beans: 1, ice: 1, caramel: 1, cream: 1 },
+  GoldenMilk: { milk: 1, spice: 2, honey: 1 }, VietIcedCoffee: { beans: 2, cream: 1, sugar: 1, ice: 1 },
+  StrawberryShortcake: { batch: { flour: 3, eggs: 4, sugar: 3, cream: 4, berries: 4 }, days: 2 },
+  MatchaRollCake: { batch: { flour: 3, eggs: 4, sugar: 2, cream: 4, matcha: 2 }, days: 2 },
+  PainAuChocolat: { batch: { flour: 4, butter: 6, chocchips: 4, sugar: 1 }, days: 2 },
+  BananaBread: { batch: { flour: 3, butter: 2, eggs: 2, sugar: 2, bananas: 4 }, days: 4 },
+  Macarons: { batch: { almondflour: 4, eggs: 3, sugar: 4, berries: 1 }, days: 5 },
+  Tiramisu: { batch: { mascarpone: 4, eggs: 3, sugar: 2, beans: 2, cocoa: 2 }, days: 2 },
+  Cheesecake: { batch: { creamcheese: 6, eggs: 3, sugar: 3, butter: 2, flour: 1, berries: 2 }, days: 3 },
+  Madeleines: { batch: { flour: 2, butter: 3, eggs: 2, sugar: 2, lemons: 1 }, days: 4 },
+  Donuts: { batch: { flour: 3, butter: 1, eggs: 2, sugar: 3, milk: 1, cocoa: 1 }, days: 2 },
 };
 // Festival drinks use their festival's own ingredients
 const FESTIVAL_DRINKS = {

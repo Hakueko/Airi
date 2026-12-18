@@ -78,11 +78,16 @@ const QUALITY = {
 const PATTERNS = { heart: '🤍', leaf: '🌿', swan: '🦢', tulip: '🌷', bear: '🐻' };
 // v1.2: patterns unlocked on the Café Road
 const EXTRA_PATTERNS = { star: '🌟', rosetta: '🌹', cat: '🐱', wave: '🌊', maple: '🍁', snowflake: '❄️', moon: '🌙', train: '🚂', crown: '👑', cloud: '☁️' };
-const ALL_PATTERNS = { ...PATTERNS, ...EXTRA_PATTERNS };
-const patternsFor = (gid) => {
+// v1.3: ten more patterns: a barista who owns that latte art card (from /collection) can pour it in any café
+const WORLD_PATTERNS = { bunny: '🐰', sun: '☀️', flower: '🌼', paw: '🐾', note: '🎵', butterfly: '🦋', fish: '🐟', owl: '🦉', ghost: '👻', tree: '🌲' };
+const ALL_PATTERNS = { ...PATTERNS, ...EXTRA_PATTERNS, ...WORLD_PATTERNS };
+const patternsFor = (gid, uid = null) => {
   const road = require('../../lib/road');
-  if (!gid || !require('../../lib/release').isOnSync(gid)) return PATTERNS;
-  return { ...PATTERNS, ...Object.fromEntries(Object.entries(EXTRA_PATTERNS).filter(([k]) => road.unlocked(gid, `pattern:${k}`))) };
+  const mine = uid ? require('../../lib/collect').artsOf(uid) : null;
+  const card = (k) => Boolean(mine?.has(`art_${k}`));
+  const base = !gid || !require('../../lib/release').isOnSync(gid) ? PATTERNS
+    : { ...PATTERNS, ...Object.fromEntries(Object.entries(EXTRA_PATTERNS).filter(([k]) => road.unlocked(gid, `pattern:${k}`) || card(k))) };
+  return { ...base, ...Object.fromEntries(Object.entries(WORLD_PATTERNS).filter(([k]) => card(k))) };
 };
 function ticket(o, cafe, status) {
   const it = ITEM[o.item];
@@ -290,7 +295,7 @@ function gameView(orderId, g, note = '') {
     .setDisabled(g.steps.indexOf(st) < g.idx));
   const rows = [new ActionRowBuilder().addComponents(buttons)];
   if (art) {
-    const pats = Object.entries(patternsFor(g.gid));
+    const pats = Object.entries(patternsFor(g.gid, g.uid));
     for (let i = 0; i < pats.length && rows.length < 5; i += 5) {
       rows.push(new ActionRowBuilder().addComponents(pats.slice(i, i + 5).map(([k, e]) => new ButtonBuilder()
         .setCustomId(`order:art:${orderId}:${k}`).setLabel(k).setEmoji(e).setStyle(ButtonStyle.Primary))));
@@ -523,16 +528,17 @@ async function apiClaim(client, guild, member, orderId) {
     await query('UPDATE orders SET barista_guild = $2 WHERE id = $1', [orderId, guild.id]);
     require('../../lib/board').update(client, orderId, `🫖 being brewed by <@${member.id}>`).catch(() => {});
   }
-  return { ok: true, order: r.rows[0], steps: stepsFor(ITEM[o.item]).map((x) => ({ id: x.id, label: x.label, emoji: x.emoji })), patterns: patternsFor(guild.id), limit: BREW_LIMIT_MS };
+  await require('../../lib/collect').warmArts(member.id);
+  return { ok: true, order: r.rows[0], steps: stepsFor(ITEM[o.item]).map((x) => ({ id: x.id, label: x.label, emoji: x.emoji })), patterns: patternsFor(o.guild_id, member.id), limit: BREW_LIMIT_MS };
 }
 // One station clicked. art: the pattern for the latte art step
 async function apiStep(client, guild, uid, orderId, step, art = null) {
-  const o = (await query('SELECT * FROM orders WHERE id = $1 AND guild_id = $2', [orderId, guild.id])).rows[0];
+  const o = (await query('SELECT * FROM orders WHERE id = $1 AND (guild_id = $2 OR global_at IS NOT NULL)', [orderId, guild.id])).rows[0];
   if (!o || o.status !== 'brewing' || o.barista_id !== uid) return { error: 'This order was already served.' };
   const steps = stepsFor(ITEM[o.item]);
   const started = new Date(o.claimed_at ?? Date.now()).getTime();
   if (Date.now() - started > BREW_LIMIT_MS) return { error: 'Too slow! Airi stepped in and finished it.' };
-  if (step === 'art' && art && patternsFor(guild.id)[art]) await query('UPDATE orders SET art = $2 WHERE id = $1', [orderId, art]);
+  if (step === 'art' && art && patternsFor(o.guild_id, uid)[art]) await query('UPDATE orders SET art = $2 WHERE id = $1', [orderId, art]);
   if (steps[o.brew_step]?.id !== step) {
     await query('UPDATE orders SET brew_mistakes = brew_mistakes + 1 WHERE id = $1', [orderId]);
     return { ok: false, wrong: true, next: steps[o.brew_step]?.label, idx: o.brew_step };
@@ -718,7 +724,8 @@ module.exports = {
           await query('UPDATE orders SET barista_guild = $2 WHERE id = $1', [orderId, interaction.guildId]);
           require('../../lib/board').update(interaction.client, orderId, `🫖 being brewed by <@${interaction.user.id}>${lic ? ` · ${require('../../lib/licence').label(lic)}` : ''}`).catch(() => {});
         }
-        const g = { item: o.item, gid: o.guild_id, steps: stepsFor(ITEM[o.item]), idx: 0, mistakes: 0, started: Date.now() };
+        await require('../../lib/collect').warmArts(interaction.user.id);
+        const g = { item: o.item, gid: o.guild_id, uid: interaction.user.id, steps: stepsFor(ITEM[o.item]), idx: 0, mistakes: 0, started: Date.now() };
         await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
         const who = lic ? require('../../lib/licence').label(lic)
           : (({ emoji: e, name }) => `${e} ${name}`)(barista.rankFor(await barista.brews(o.guild_id, interaction.user.id)));
@@ -733,12 +740,12 @@ module.exports = {
       }
 
       if (action === 'art') { // the latte art step, with a pattern
-        if (o.status === 'brewing' && o.barista_id === interaction.user.id && patternsFor(o.guild_id)[step]) await query('UPDATE orders SET art = $2 WHERE id = $1', [orderId, step]);
+        if (o.status === 'brewing' && o.barista_id === interaction.user.id && patternsFor(o.guild_id, interaction.user.id)[step]) await query('UPDATE orders SET art = $2 WHERE id = $1', [orderId, step]);
         action = 'step'; step = 'art';
       }
       if (action === 'step') {
         const g = {
-          item: o.item, gid: o.guild_id, steps: stepsFor(ITEM[o.item]), idx: o.brew_step, mistakes: o.brew_mistakes,
+          item: o.item, gid: o.guild_id, uid: interaction.user.id, steps: stepsFor(ITEM[o.item]), idx: o.brew_step, mistakes: o.brew_mistakes,
           started: new Date(o.claimed_at ?? Date.now()).getTime(),
         };
         if (o.status !== 'brewing' || o.barista_id !== interaction.user.id) {

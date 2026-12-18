@@ -145,12 +145,20 @@ async function give(uid, itemId, qty = 1, source = 'play') {
     ON CONFLICT (user_id, item) DO UPDATE SET qty = collection.qty + $3 RETURNING (xmax = 0) AS new, qty`, [uid, itemId, qty, source])).rows[0];
   const sets = r.new ? await completedSets(uid, itemId) : [];
   if (r.new) require('./achieve').bump(uid, 'collected', 1).catch(() => {});
+  if (itemId.startsWith('art_') && arts.has(uid)) arts.get(uid).add(itemId);
   return { item: ITEMS[itemId], new: r.new, qty: r.qty, sets };
 }
+// Latte art cards a player owns (they unlock those patterns when brewing), cached for the sync brewing panel
+const arts = new Map();
+async function warmArts(uid) {
+  arts.set(uid, new Set((await query("SELECT item FROM collection WHERE user_id = $1 AND item LIKE 'art_%' AND qty > 0", [uid])).rows.map((r) => r.item)));
+}
+const artsOf = (uid) => arts.get(uid) ?? new Set();
+
 async function take(uid, itemId, qty = 1) {
   const r = await query('UPDATE collection SET qty = qty - $3 WHERE user_id = $1 AND item = $2 AND qty >= $3 RETURNING qty', [uid, itemId, qty]);
   if (!r.rowCount) return false;
-  if (r.rows[0].qty === 0) await query('DELETE FROM collection WHERE user_id = $1 AND item = $2 AND qty = 0', [uid, itemId]);
+  if (r.rows[0].qty === 0) { await query('DELETE FROM collection WHERE user_id = $1 AND item = $2 AND qty = 0', [uid, itemId]); arts.get(uid)?.delete(itemId); }
   return true;
 }
 async function owned(uid) {
@@ -358,4 +366,4 @@ async function bookPage(family, page, have, title) {
   }, `book_${family}_${page + 1}.png`);
 }
 
-module.exports = { RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, completedSets, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };
+module.exports = { RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, completedSets, warmArts, artsOf, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };

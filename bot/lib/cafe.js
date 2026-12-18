@@ -21,6 +21,37 @@ const ITEMS = [
   { id: 'CinnamonRolls', name: 'Cinnamon Roll', price: 15, type: 'sweet', emoji: '🌀' },
   { id: 'AlmondCroissant', name: 'Almond Croissant', price: 15, type: 'sweet', emoji: '🥐' },
   { id: 'LemonPoppyseedLoaf', name: 'Lemon Poppyseed Loaf', price: 10, type: 'sweet', emoji: '🍋' },
+  // v1.3: 21 more drinks and 9 more sweets
+  { id: 'FlatWhite', name: 'Flat White', price: 15, type: 'drink', emoji: '🤍' },
+  { id: 'Cappuccino', name: 'Cappuccino', price: 15, type: 'drink', emoji: '☕' },
+  { id: 'Americano', name: 'Americano', price: 10, type: 'drink', emoji: '🫖' },
+  { id: 'Espresso', name: 'Espresso', price: 10, type: 'drink', emoji: '⚫' },
+  { id: 'CafeMocha', name: 'Café Mocha', price: 20, type: 'drink', emoji: '🍫' },
+  { id: 'IcedLatte', name: 'Iced Latte', price: 15, type: 'drink', emoji: '🧋' },
+  { id: 'IcedMatchaLatte', name: 'Iced Matcha Latte', price: 20, type: 'drink', emoji: '🍵' },
+  { id: 'LavenderLatte', name: 'Lavender Latte', price: 20, type: 'drink', emoji: '💜' },
+  { id: 'HoneyOatLatte', name: 'Honey Oat Latte', price: 20, type: 'drink', emoji: '🍯' },
+  { id: 'PumpkinSpiceLatte', name: 'Pumpkin Spice Latte', price: 25, type: 'drink', emoji: '🎃' },
+  { id: 'Cortado', name: 'Cortado', price: 15, type: 'drink', emoji: '🥛' },
+  { id: 'Affogato', name: 'Affogato', price: 20, type: 'drink', emoji: '🍨' },
+  { id: 'SaltedCaramelLatte', name: 'Salted Caramel Latte', price: 20, type: 'drink', emoji: '🧂' },
+  { id: 'RoseLatte', name: 'Rose Latte', price: 20, type: 'drink', emoji: '🌹' },
+  { id: 'StrawberryMilk', name: 'Strawberry Milk', price: 15, type: 'drink', emoji: '🍓' },
+  { id: 'EarlGrey', name: 'Earl Grey Tea', price: 10, type: 'drink', emoji: '🫖' },
+  { id: 'HojichaLatte', name: 'Hojicha Latte', price: 20, type: 'drink', emoji: '🍂' },
+  { id: 'BlueLemonade', name: 'Butterfly Pea Lemonade', price: 15, type: 'drink', emoji: '🦋' },
+  { id: 'CaramelColdFoam', name: 'Caramel Cold Foam Brew', price: 20, type: 'drink', emoji: '🧊' },
+  { id: 'GoldenMilk', name: 'Golden Milk', price: 15, type: 'drink', emoji: '🌕' },
+  { id: 'VietIcedCoffee', name: 'Vietnamese Iced Coffee', price: 15, type: 'drink', emoji: '🇻🇳' },
+  { id: 'StrawberryShortcake', name: 'Strawberry Shortcake', price: 25, type: 'sweet', emoji: '🍰' },
+  { id: 'MatchaRollCake', name: 'Matcha Roll Cake', price: 20, type: 'sweet', emoji: '🍥' },
+  { id: 'PainAuChocolat', name: 'Pain au Chocolat', price: 15, type: 'sweet', emoji: '🥖' },
+  { id: 'BananaBread', name: 'Banana Bread', price: 10, type: 'sweet', emoji: '🍌' },
+  { id: 'Macarons', name: 'Macarons', price: 20, type: 'sweet', emoji: '🌈' },
+  { id: 'Tiramisu', name: 'Tiramisu', price: 25, type: 'sweet', emoji: '🍮' },
+  { id: 'Cheesecake', name: 'Berry Cheesecake', price: 20, type: 'sweet', emoji: '🫐' },
+  { id: 'Madeleines', name: 'Madeleines', price: 10, type: 'sweet', emoji: '🐚' },
+  { id: 'Donuts', name: 'Glazed Donuts', price: 10, type: 'sweet', emoji: '🍩' },
 ];
 // What each item is like (guest requests ask for these)
 const TAGS = {
@@ -31,6 +62,16 @@ const TAGS = {
   BlueberryMuffins: ['baked', 'fruity'], AppleTurnovers: ['baked', 'fruity', 'warm'], ChocolateBrownie: ['baked', 'chocolate'],
   Scones: ['baked', 'warm'], ChocolateChipCookies: ['baked', 'chocolate'], CheeseDanish: ['baked', 'creamy'],
   CinnamonRolls: ['baked', 'cinnamon', 'warm', 'spiced'], AlmondCroissant: ['baked', 'nutty'], LemonPoppyseedLoaf: ['baked', 'fruity', 'citrus'],
+  FlatWhite: ['hot', 'coffee', 'milky', 'strong'], Cappuccino: ['hot', 'coffee', 'foamy', 'milky'], Americano: ['hot', 'coffee', 'strong'],
+  Espresso: ['hot', 'coffee', 'strong'], CafeMocha: ['hot', 'coffee', 'chocolate', 'creamy'], IcedLatte: ['cold', 'coffee', 'milky'],
+  IcedMatchaLatte: ['cold', 'tea', 'green', 'milky'], LavenderLatte: ['hot', 'coffee', 'floral', 'milky'], HoneyOatLatte: ['hot', 'coffee', 'sweet', 'milky'],
+  PumpkinSpiceLatte: ['hot', 'coffee', 'spiced', 'cinnamon', 'creamy'], Cortado: ['hot', 'coffee', 'strong', 'milky'], Affogato: ['cold', 'coffee', 'vanilla', 'creamy'],
+  SaltedCaramelLatte: ['hot', 'coffee', 'caramel', 'creamy'], RoseLatte: ['hot', 'coffee', 'floral', 'milky'], StrawberryMilk: ['cold', 'fruity', 'creamy', 'milky'],
+  EarlGrey: ['hot', 'tea', 'citrus'], HojichaLatte: ['hot', 'tea', 'nutty', 'milky'], BlueLemonade: ['cold', 'tea', 'citrus', 'fruity'],
+  CaramelColdFoam: ['cold', 'coffee', 'caramel', 'creamy', 'strong'], GoldenMilk: ['hot', 'spiced', 'cinnamon', 'milky'], VietIcedCoffee: ['cold', 'coffee', 'strong', 'sweet'],
+  StrawberryShortcake: ['baked', 'fruity', 'creamy'], MatchaRollCake: ['baked', 'green', 'creamy'], PainAuChocolat: ['baked', 'chocolate', 'warm'],
+  BananaBread: ['baked', 'fruity', 'warm'], Macarons: ['baked', 'fruity', 'nutty'], Tiramisu: ['coffee', 'creamy', 'chocolate'],
+  Cheesecake: ['baked', 'creamy', 'fruity'], Madeleines: ['baked', 'warm', 'citrus'], Donuts: ['baked', 'sweet', 'chocolate'],
 };
 for (const it of ITEMS) it.tags = TAGS[it.id] ?? [];
 const BASE_ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
@@ -112,10 +153,10 @@ function season(date = new Date()) {
   return m === 11 || m < 2 ? 'winter' : m < 5 ? 'spring' : m < 8 ? 'summer' : 'autumn';
 }
 const SEASON = {
-  winter: { name: 'Winter', emoji: '❄️', menu: ['SpicedHotChocolate', 'ChaiTeaLatte', 'HazelnutMocha', 'CinnamonRolls', 'ChocolateBrownie', 'AlmondCroissant'] },
-  spring: { name: 'Spring', emoji: '🌸', menu: ['MatchaLatte', 'RaspberryWhiteMocha', 'CoconutMilkLatte', 'LemonPoppyseedLoaf', 'Scones', 'BlueberryMuffins'] },
-  summer: { name: 'Summer', emoji: '☀️', menu: ['ColdBrewCoffee', 'VanillaBeanFrappuccino', 'CoconutMilkLatte', 'LemonPoppyseedLoaf', 'BlueberryMuffins', 'ChocolateChipCookies'] },
-  autumn: { name: 'Autumn', emoji: '🍂', menu: ['ChaiTeaLatte', 'CaramelMacchiato', 'HazelnutMocha', 'AppleTurnovers', 'CinnamonRolls', 'CheeseDanish'] },
+  winter: { name: 'Winter', emoji: '❄️', menu: ['SpicedHotChocolate', 'ChaiTeaLatte', 'HazelnutMocha', 'GoldenMilk', 'CafeMocha', 'CinnamonRolls', 'ChocolateBrownie', 'AlmondCroissant', 'Madeleines'] },
+  spring: { name: 'Spring', emoji: '🌸', menu: ['MatchaLatte', 'RaspberryWhiteMocha', 'CoconutMilkLatte', 'RoseLatte', 'LavenderLatte', 'LemonPoppyseedLoaf', 'Scones', 'BlueberryMuffins', 'MatchaRollCake', 'StrawberryShortcake'] },
+  summer: { name: 'Summer', emoji: '☀️', menu: ['ColdBrewCoffee', 'VanillaBeanFrappuccino', 'CoconutMilkLatte', 'IcedLatte', 'BlueLemonade', 'StrawberryMilk', 'LemonPoppyseedLoaf', 'BlueberryMuffins', 'ChocolateChipCookies', 'Donuts'] },
+  autumn: { name: 'Autumn', emoji: '🍂', menu: ['ChaiTeaLatte', 'CaramelMacchiato', 'HazelnutMocha', 'PumpkinSpiceLatte', 'HojichaLatte', 'AppleTurnovers', 'CinnamonRolls', 'CheeseDanish', 'BananaBread'] },
 };
 // Item banner with the current season outside the window (winter ones live in items/)
 const itemBanner = (id, date = new Date()) => (season(date) === 'winter' ? `items/${id}.png` : `items/${season(date)}/${id}.png`);

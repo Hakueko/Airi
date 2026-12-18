@@ -26,8 +26,16 @@ const ERRANDS = {
   parcels:  { name: 'Station parcels', emoji: '📦', place: 7, game: 'pick', about: 'find the parcels for the café on the platform', mats: ['planks', 'bricks', 'glass'], ings: true },
   books:    { name: 'Library run', emoji: '📚', place: 8, game: 'whack', target: '📕', decoys: ['📗', '📘', '📙', '🕯️'], about: 'bring back the red books, nothing else', mats: ['stone', 'bricks'] },
   clouds:   { name: 'Cloud gathering', emoji: '☁️', place: 9, game: 'whack', target: '☁️', decoys: ['⛅', '🌈', '🪁', '🕊️'], about: 'catch the fluffiest clouds for the cloud gardens', mats: ['fabric', 'glass', 'stone'] },
+  // v1.3: seven more, open from the start
+  beans:    { name: 'Bean sorting', emoji: '🫘', place: 0, game: 'whack', target: '🫘', decoys: ['🪨', '🌰', '🥜', '🐞'], about: 'pick out the good beans for the roaster', mats: ['fabric', 'planks'], ings: ['beans', 'hazelnut', 'cocoa'] },
+  milk:     { name: 'Dairy farm', emoji: '🐄', place: 0, game: 'reel', about: 'wait for the cows to come home, then carry the milk churns', mats: ['planks', 'glass'], ings: ['milk', 'cream', 'butter'] },
+  bakery:   { name: 'Bakery help', emoji: '🥖', place: 0, game: 'pick', about: 'fetch what the baker needs from the pantry', mats: ['bricks', 'fabric'], ings: ['flour', 'butter', 'eggs', 'sugar'] },
+  flowers:  { name: 'Flower stall', emoji: '💐', place: 0, game: 'whack', target: '🌷', decoys: ['🥀', '🌵', '🍂', '🐝'], about: 'pick fresh tulips for the café tables, leave the wilted ones', mats: ['fabric', 'glass'], ings: ['floral', 'rosewater', 'mint'] },
+  honey:    { name: 'The beehives', emoji: '🐝', place: 2, game: 'reel', about: 'wait for the bees to settle, then gently take a frame of honey', mats: ['planks', 'glass'], ings: ['honey', 'honey', 'floral'] },
+  leaves:   { name: 'Leaf sweeping', emoji: '🍂', place: 4, game: 'whack', target: '🍂', decoys: ['🐿️', '🌰', '🍄', '🪲'], about: 'sweep the leaves off the terrace, don\'t bother the squirrel', mats: ['planks', 'fabric'] },
+  stars:    { name: 'Stargazing walk', emoji: '🔭', place: 9, game: 'whack', target: '⭐', decoys: ['🌙', '☁️', '🛰️', '🦇'], about: 'help Ada count the shooting stars for the observatory', mats: ['glass', 'stone', 'fabric'] },
 };
-const PICK_POOL = ['beans', 'milk', 'cream', 'cocoa', 'sugar', 'flour', 'butter', 'eggs', 'berries', 'lemons', 'mint', 'vanilla', 'caramel', 'tea', 'apples'];
+const PICK_POOL = ['beans', 'milk', 'cream', 'cocoa', 'sugar', 'flour', 'butter', 'eggs', 'berries', 'lemons', 'mint', 'vanilla', 'caramel', 'tea', 'apples', 'honey', 'bananas'];
 
 async function available(gid) {
   const r = await road.get(gid);
