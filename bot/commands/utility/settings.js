@@ -53,6 +53,13 @@ function home(guild, s, cafe = {}) {
   return { content: lines.join('\n'), embeds: [], components: [new ActionRowBuilder().addComponents(menu)], allowedMentions: { parse: [] } };
 }
 
+// v1.3: how a café's orders use the global order board (licensed baristas from the Airi HQs)
+const MODES = {
+  overflow: '🌍 when nobody here takes an order within a minute, it goes up on the global board',
+  global: '🌍 every order goes up on the global board straight away (your baristas can still take them)',
+  local: '🏠 orders stay in this café (your baristas, then Airi)',
+};
+const NEXT_MODE = { overflow: 'global', global: 'local', local: 'overflow' };
 // v1.1: the pantry mode, the regulars and the private barista news channel
 function living(cafe, note = '') {
   const lines = [
@@ -61,6 +68,7 @@ function living(cafe, note = '') {
     `-# pantry: ${cafe.pantry_mode === 'managed' ? '🧑‍🍳 the baristas buy, bake and plan (sold-out items and the morning report go to the barista news)' : '🤖 Airi restocks the basics every morning, nothing ever runs out'}`,
     `-# regulars: ${cafe.regulars_on === false ? '🔴 they stay home' : '🟢 they walk in now and then and order (only when people are around)'}`,
     `-# barista news: ${cafe.staff_channel_id ? `🟢 <#${cafe.staff_channel_id}>` : '🔴 off · pick a private channel for your baristas'}`,
+    `-# global order board: ${MODES[cafe.order_mode ?? 'overflow']}`,
   ].filter(Boolean);
   return {
     content: lines.join('\n'), embeds: [], allowedMentions: { parse: [] },
@@ -71,6 +79,7 @@ function living(cafe, note = '') {
         new ButtonBuilder().setCustomId('settings:home').setLabel('Back').setEmoji('⬅️').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId('settings:pmode').setLabel(cafe.pantry_mode === 'managed' ? 'Let Airi restock' : 'Let baristas manage').setEmoji(cafe.pantry_mode === 'managed' ? '🤖' : '🧑‍🍳').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId('settings:regs').setLabel(cafe.regulars_on === false ? 'Regulars on' : 'Regulars off').setEmoji('🪑').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('settings:omode').setLabel('Global board').setEmoji('🌍').setStyle(ButtonStyle.Secondary),
       ),
     ],
   };
@@ -168,6 +177,11 @@ module.exports = {
       }
       if (action === 'pmode') {
         await query("UPDATE cafes SET pantry_mode = CASE WHEN pantry_mode = 'auto' THEN 'managed' ELSE 'auto' END WHERE guild_id = $1", [g.id]);
+        return interaction.editReply(living(await getCafe(g.id), '✅ Saved.'));
+      }
+      if (action === 'omode') {
+        const c = await getCafe(g.id);
+        await query('UPDATE cafes SET order_mode = $2 WHERE guild_id = $1', [g.id, NEXT_MODE[c.order_mode ?? 'overflow']]);
         return interaction.editReply(living(await getCafe(g.id), '✅ Saved.'));
       }
       if (action === 'regs') {

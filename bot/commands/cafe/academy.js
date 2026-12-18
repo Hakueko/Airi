@@ -18,30 +18,61 @@ const PRACTICE = 3;
 const QUIZ_N = 5; const QUIZ_PASS = 4;
 
 const LESSONS = [
-  ['☕ **Lesson 1 · The counter**', [
-    'guests order with **/order** · the ticket shows up in the café, and on the global order board when the café has no barista free',
+  ['☕ **Lesson 1 · The counter**', 'The counter', [
+    'guests order with **/order** · a ticket shows up in the café, and on the global order board when the café has no barista free',
     'press **Claim & brew**, then the recipe steps in order · quick and clean (no mistakes) makes a ⭐ perfect brew',
-    'you have about a minute and a half · if you leave an order, Airi finishes it and it counts as a strike']],
-  ['🌍 **Lesson 2 · The global board**', [
-    'your licence works in every café in the Airi world · orders from cafés everywhere appear in the HQ order boards',
-    '**/counter shift** puts you on duty for two hours · you get a ping when a new order goes up',
-    'guests can tip and give you hearts · the guests who love your coffee most see you as their favourite barista']],
-  ['🤝 **Lesson 3 · Being a good barista**', [
+    'you have about a minute and a half · leave an order half-made and Airi finishes it, with a strike for you']],
+  ['🎨 **Lesson 2 · Latte art**', 'Latte art', [
+    'drinks with milk end with **Latte art** · pick the pattern the guest asked for (it\'s on the ticket)',
+    'the right pattern is part of a perfect brew · no pattern asked? any one is fine',
+    'new patterns come from the Café Road and the World Road · the guest\'s favourite earns a bigger tip']],
+  ['🌍 **Lesson 3 · The global board**', 'The global board', [
+    'your licence works in every café of the Airi world · orders from cafés everywhere appear in each HQ\'s order board',
+    '**/counter shift** puts you on duty for two hours · you get a ping when a new order goes up · **/counter board** lists them',
+    'guests can tip you and give you hearts (4★ or 5★) · the guests who love your coffee most see you as their favourite']],
+  ['🤝 **Lesson 4 · Being a good barista**', 'The Barista Code', [
     'be kind to every guest, from every server · no spam, no begging for tips, no brewing for your own alt accounts',
-    '3 strikes suspend your licence for 7 days · serious trouble and the HQ staff can take it away',
-    'Senior Barista comes by itself: 100 global brews, 10 hours on shift and no strikes']],
+    '3 strikes suspend your licence for 7 days · strikes fade after 30 days of good brewing',
+    'serious trouble and the HQ staff can take a licence away for good']],
+  ['⭐ **Lesson 5 · Growing**', 'Growing', [
+    '⭐ **Senior Barista** comes by itself: 100 global brews, 10 hours on shift and no strikes',
+    '🧑‍🏫 **Mentor** and 👑 **Head Barista** are chosen by the HQ staff · mentors help new baristas through the Academy',
+    'your licence card shows it all: **/academy licence** · and it travels with your profile']],
 ];
+// [question, answers, right]
 const QUIZ = [
-  ['What makes a ⭐ perfect brew?', ['No mistakes, and quick', 'Pressing the steps fast in any order', 'A big tip'], 0],
+  ['What makes a ⭐ perfect brew?', ['No mistakes, quick, the right pattern', 'Pressing the steps fast in any order', 'A big tip'], 0],
   ['A guest\'s café has no barista free. Where does the order go?', ['It gets cancelled', 'The global order board', 'Only to Airi'], 1],
   ['You claimed an order and then left. What happens?', ['Nothing', 'Airi finishes it and you get a strike', 'The guest pays twice'], 1],
   ['How many strikes suspend a licence for a week?', ['1', '3', '10'], 1],
   ['How do you go on duty for the order board?', ['/counter shift', '/daily', 'Ask the guest'], 0],
   ['Which of these is against the Barista Code?', ['Brewing for guests from other servers', 'Brewing for your own alt account', 'Saying thank you for a tip'], 1],
   ['How does someone become a Senior Barista?', ['By paying credits', 'Automatically: 100 brews, 10 h on shift, no strikes', 'By asking in chat'], 1],
-  ['Where does your licence work?', ['Only in the HQ where you trained', 'In every café in the Airi world', 'Only on weekends'], 1],
+  ['Where does your licence work?', ['Only in the HQ where you trained', 'In every café of the Airi world', 'Only on weekends'], 1],
   ['A guest is rude to you. What do you do?', ['Be rude back', 'Stay kind and tell the HQ staff if it keeps going', 'Spill their drink'], 1],
   ['Your licence says "paused". Why?', ['You\'re not in any Airi HQ right now', 'You brewed too much', 'It\'s Monday'], 0],
+  ['The ticket says "🦢 swan please". Which pattern?', ['Heart', 'Swan', 'Any one'], 1],
+  ['The ticket asks for no pattern. What\'s fine?', ['Any pattern', 'Only the heart', 'Skip the drink'], 0],
+  ['Where do new latte art patterns come from?', ['The Café Road and World Road', 'Buying them from strangers', 'They never change'], 0],
+  ['How long is a shift on the global board?', ['10 minutes', 'Two hours', 'A whole week'], 1],
+  ['What does a 4★ or 5★ rating from a guest give you?', ['A heart', 'A strike', 'Nothing'], 0],
+  ['A guest with many hearts for you orders. What happens?', ['You get a "💗 a guest of yours" ping if you\'re on shift', 'Their order is free', 'It skips the board'], 0],
+  ['Who chooses Mentors and Head Baristas?', ['Anyone who asks', 'The HQ staff', 'A random draw'], 1],
+  ['When do strikes fade?', ['Never', 'After 30 days of good brewing', 'When you pay credits'], 1],
+  ['Someone asks you to brew for their alt to farm credits. You…', ['Say no, kindly', 'Do it once', 'Do it if they tip'], 0],
+  ['Where can you see the open orders?', ['/counter board, or an HQ\'s order board', 'Only in DMs', 'Nowhere'], 0],
+  ['What happens if nobody claims a board order in time?', ['It\'s lost', 'Airi brews it', 'The café closes'], 1],
+  ['What shows your licence number, tier and hours?', ['/academy licence', '/menu', '/8ball'], 0],
+  ['You claimed by mistake. What\'s the kind thing to do?', ['Finish it anyway, calmly', 'Walk away', 'Claim three more'], 0],
+  ['A guest from another server leaves a nice note. Where did it come from?', ['The global board brought their order to you', 'A bug', 'Airi wrote it'], 0],
+  ['What\'s a good first step after graduating?', ['/counter shift and brew a few orders', 'Ask everyone for tips', 'Leave the HQ'], 0],
+  ['Can you claim an order from an HQ\'s board while in another server?', ['Yes, with your licence', 'Never', 'Only in DMs'], 0],
+  ['How much does graduating give you?', ['150 credits and your licence', '1 credit', 'A strike'], 0],
+  ['What makes a brew "a bit rushed"?', ['Two or more mistakes', 'A perfect pattern', 'Being on shift'], 0],
+  ['Does skill in your café\'s skill tree make Academy exams easier?', ['No, the exam is the same for everyone', 'Yes, much easier', 'Only on Fridays'], 0],
+  ['An HQ goes quiet for weeks. What happens?', ['A warning, then it pauses', 'Nothing ever', 'It gets deleted at once'], 0],
+  ['Your café has its own baristas. When does an order reach the global board?', ['After about a minute with nobody taking it', 'Never', 'Before your baristas see it'], 0],
+  ['What\'s the Barista Code about?', ['Kindness, honesty and finishing what you claim', 'Speed only', 'Collecting tips'], 0],
 ];
 const CODE = [
   'I brew for every guest kindly, wherever they\'re from.',
@@ -50,6 +81,22 @@ const CODE = [
   'I keep the board and the HQ friendly and safe.',
 ];
 
+// The lesson's picture: Airi's chalkboard with the lesson written up, like a real class
+function lessonCard(page, short) {
+  const { boardCard, seasonal } = require('../../lib/boardcard');
+  return boardCard(seasonal('cards', 'help.png'), (b) => {
+    const { LEFT: L, C } = b;
+    b.text(L, 31, 'Barista Academy', 10, C.warm, 150);
+    b.text(L, 47, `Lesson ${page + 1}`, 15, C.chalk, 150);
+    b.text(L, 61, short, 11, C.gold, 156);
+    b.dots(L, 68, 156);
+    LESSONS.forEach(([, s2], i) => {
+      const y = 76 + i * 7;
+      b.icon(L, y - 3, i < page ? 'star' : i === page ? 'cup' : 'heart', i < page ? C.gold : i === page ? C.chalk : 'rgb(90,100,95)');
+      b.text(L + 11, y + 1, s2, 7, i === page ? C.chalk : C.dim, 140);
+    });
+  }, `lesson${page + 1}.png`);
+}
 const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
 const drinks = () => ITEMS.filter((i) => i.type === 'drink' && !i.recipe);
 const stamp = (ms) => `<t:${Math.floor(ms / 1000)}:R>`;
@@ -67,11 +114,13 @@ const btn = (id, label, emoji, style = ButtonStyle.Secondary, disabled = false) 
 const row = (...b) => new ActionRowBuilder().addComponents(...b);
 
 // ---------- views ----------
-function lessonView(page) {
-  const [title, lines] = LESSONS[page];
+async function lessonView(page) {
+  const [title, short, lines] = LESSONS[page];
   const last = page === LESSONS.length - 1;
+  const pic = await lessonCard(page, short).catch(() => null);
   return {
-    content: [title, ...lines.map((l) => `-# ${l}`), `-# ${progress('lessons')}`].join('\n'),
+    files: pic ? [pic] : [],
+    content: [title, ...lines.map((l) => `-# ${l}`), `-# lesson ${page + 1} of ${LESSONS.length} · ${progress('lessons')}`].join('\n'),
     components: [row(btn(`academy:lesson:${page + 1}`, last ? 'Start practice' : 'Next lesson', last ? '🫖' : '➡️', ButtonStyle.Primary))],
   };
 }
@@ -81,21 +130,28 @@ function brewView(kind, d, note = '') {
   const done = steps.slice(0, d.idx).map((s) => `~~${s.label}~~`);
   const next = steps[d.idx];
   const n = kind === 'practice' ? `practice ${d.n + 1} of ${PRACTICE}` : `exam brew ${d.n + 1} of 2`;
+  const art = next?.id === 'art';
+  const rows = [row(...shuffle(steps).map((s) => btn(`academy:step:${s.id}`, s.label, s.emoji, ButtonStyle.Secondary, steps.indexOf(s) < d.idx || (art && s.id === 'art'))))];
+  if (art) rows.push(row(...Object.entries(PATTERNS).map(([k, e]) => btn(`academy:art:${k}`, k, e, ButtonStyle.Primary))));
+  const ask = steps.some((s) => s.id === 'art') ? (d.want ? `🎫 the guest asks for a **${PATTERNS[d.want]} ${d.want}**` : '🎫 no pattern asked, any one is fine') : '';
   return {
     content: [
       `🫖 **${kind === 'exam' ? '🎓 Exam' : 'Practice'} · ${it.emoji} ${it.name}**`,
       `-# ${n} · in order, no mistakes, under ${PERFECT_SECS}s for a ⭐ · time's up ${stamp(d.started + BREW_SECS * 1000)}`,
-      `${done.length ? `${done.join(' → ')} → ` : ''}${next ? `**${next.emoji} ${next.label}**` : ''}`,
+      ask ? `-# ${ask}` : '',
+      `${done.length ? `${done.join(' → ')} → ` : ''}${next ? `**${next.emoji} ${next.label}**${art ? ' (pick the pattern below)' : ''}` : ''}`,
       `-# mistakes: ${d.mistakes}${note ? ` · ${note}` : ''}`,
-    ].join('\n'),
-    components: [row(...shuffle(steps).map((s) => btn(`academy:step:${s.id}`, s.label, s.emoji, ButtonStyle.Secondary, steps.indexOf(s) < d.idx)))],
+    ].filter(Boolean).join('\n'),
+    components: rows,
   };
 }
 function quizView(d) {
-  const [q, answers] = QUIZ[d.qs[d.i]];
+  const [q, all] = QUIZ[d.qs[d.i]];
+  const order = d.ord?.[d.i] ?? [0, 1, 2];
+  const answers = order.map((k) => all[k]);
   return {
     content: [`📝 **Quiz · question ${d.i + 1} of ${QUIZ_N}**`, q, `-# ${d.right} right so far · ${QUIZ_PASS} of ${QUIZ_N} to pass`].join('\n'),
-    components: [row(...answers.map((a, k) => btn(`academy:answer:${k}`, a.slice(0, 80), ['🅰️', '🅱️', '🆎'][k] ?? '▫️')))],
+    components: [row(...answers.map((a, k) => btn(`academy:answer:${order[k]}`, a.slice(0, 80), ['🅰️', '🅱️', '🆎'][k] ?? '▫️')))],
   };
 }
 function codeView() {
@@ -104,7 +160,11 @@ function codeView() {
     components: [row(btn('academy:code:yes', 'I promise', '🤝', ButtonStyle.Success))],
   };
 }
-function newBrew(n) { return { item: shuffle(drinks())[0].id, idx: 0, mistakes: 0, started: Date.now(), n, results: [] }; }
+const PATTERNS = { heart: '🤍', leaf: '🌿', swan: '🦢', tulip: '🌷', bear: '🐻' };
+function newBrew(n) {
+  const keys = Object.keys(PATTERNS);
+  return { item: shuffle(drinks())[0].id, idx: 0, mistakes: 0, started: Date.now(), n, results: [], want: Math.random() < 0.75 ? keys[Math.floor(Math.random() * keys.length)] : null };
+}
 
 async function viewFor(r) {
   if (r.retry_at && new Date(r.retry_at) > new Date()) {
@@ -117,7 +177,7 @@ async function viewFor(r) {
     return brewView(r.step, d);
   }
   if (r.step === 'quiz') {
-    if (!d.qs) { const q = { qs: shuffle(QUIZ.map((_, i) => i)).slice(0, QUIZ_N), i: 0, right: 0 }; await save(r.user_id, { data: q }); return quizView(q); }
+    if (!d.qs) { const q = { qs: shuffle(QUIZ.map((_, i) => i)).slice(0, QUIZ_N), ord: Array.from({ length: QUIZ_N }, () => shuffle([0, 1, 2])), i: 0, right: 0 }; await save(r.user_id, { data: q }); return quizView(q); }
     return quizView(d);
   }
   if (r.step === 'code') return codeView();
@@ -130,11 +190,13 @@ async function licencePage(client, uid) {
   const l = st.licence;
   const state = st.ok ? '🟢 valid in every café' : st.why === 'paused' ? '⏸️ paused (join an Airi HQ to use it)' : st.why === 'suspended' ? `⛔ suspended until ${stamp(new Date(l.suspended_until).getTime())}` : '✖️ revoked';
   const next = l.tier === 'barista' ? ` · ⭐ Senior at ${L.SENIOR.brews} brews and ${L.SENIOR.shiftMin / 60} h on shift` : '';
+  const card = await require('../../lib/licencecard').forUser(client, uid).catch(() => null);
   return {
+    files: card ? [card] : [],
     content: [
       `🪪 **${L.label(l)}**`,
       `-# ${state} · since ${stamp(new Date(l.issued_at).getTime())}`,
-      `-# ${l.brews} global brews · ${Math.round(l.shift_min / 60)} h on shift · ${l.strikes} strike${l.strikes === 1 ? '' : 's'}${next}`,
+      `-# ${l.brews} global brew${l.brews === 1 ? '' : 's'} · ${Math.round(l.shift_min / 60)} h on shift · ${l.strikes} strike${l.strikes === 1 ? '' : 's'}${next}`,
     ].join('\n'),
   };
 }
@@ -146,8 +208,11 @@ async function graduate(client, interaction, r) {
     ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + 150`, [r.user_id]);
   const h = await hq.get(r.hq_guild);
   const ch = h?.channels?.events ? await client.channels.fetch(h.channels.events).catch(() => null) : null;
-  await ch?.send({ content: `🎓 **<@${r.user_id}> graduated from the Barista Academy!**\n-# ${L.label(l)} · welcome to the order board ☕`, allowedMentions: { users: [r.user_id] } }).catch(() => {});
+  const pic = await require('../../lib/licencecard').forUser(client, r.user_id, { graduated: true }).catch(() => null);
+  await ch?.send({ content: `🎓 **<@${r.user_id}> graduated from the Barista Academy!**\n-# ${L.label(l)} · welcome to the order board ☕`, files: pic ? [pic] : [], allowedMentions: { users: [r.user_id] } }).catch(() => {});
+  const card = await require('../../lib/licencecard').forUser(client, r.user_id, { graduated: true }).catch(() => null);
   return {
+    files: card ? [card] : [],
     content: [`🎓 **You graduated! Welcome, ${L.label(l)}**`,
       '-# your licence works in every café in the Airi world · +150 credits for graduating',
       '-# **/counter shift** to go on duty · **/counter board** to see the open orders'].join('\n'),
@@ -190,13 +255,14 @@ module.exports = {
         return interaction.reply({ content: `🎓 **The Academy is in the Airi HQs**\n-# come to ${live.length ? live.slice(0, 3).join(', ') : 'the main HQ'} and type **/academy start** there · the invite is in **/hq**`, flags: eph });
       }
       await query("INSERT INTO academy_runs (user_id, hq_guild) VALUES ($1, $2) ON CONFLICT DO NOTHING", [uid, interaction.guildId]);
-      return interaction.reply({ ...lessonView(0), flags: eph });
+      return interaction.reply({ ...(await lessonView(0)), flags: eph });
     }
     return interaction.reply({ ...(await viewFor(r0)), flags: eph });
   },
 
   components: {
-    academy: async (interaction, [action, arg]) => {
+    academy: async (interaction, [action0, arg0]) => {
+      let action = action0; let arg = arg0;
       const uid = interaction.user.id;
       const r = await run(uid);
       if (!r || r.step === 'done') return interaction.update({ content: '🎓 Type **/academy start** to continue.', components: [] });
@@ -205,12 +271,21 @@ module.exports = {
 
       if (action === 'lesson' && r.step === 'lessons') {
         const page = Number(arg);
-        if (page < LESSONS.length) { await save(uid, { data: { page } }); return interaction.update(lessonView(page)); }
+        if (page < LESSONS.length) { await save(uid, { data: { page } }); return interaction.update(await lessonView(page)); }
         const b = newBrew(0);
         await save(uid, { step: 'practice', data: b });
         return interaction.update(brewView('practice', b));
       }
 
+      if (action === 'art' && (r.step === 'practice' || r.step === 'exam')) {
+        const it = drinks().find((i) => i.id === d.item);
+        const steps = it ? stepsFor(it) : [];
+        if (steps[d.idx]?.id === 'art' && d.want && arg !== d.want) {
+          d.mistakes += 1; await save(uid, { data: d });
+          return interaction.update(brewView(r.step, d, `❌ the guest asked for a ${PATTERNS[d.want]} ${d.want}`));
+        }
+        action = 'step'; arg = 'art';
+      }
       if (action === 'step' && (r.step === 'practice' || r.step === 'exam')) {
         const it = drinks().find((i) => i.id === d.item);
         if (!it) return interaction.update(await viewFor({ ...r, data: { ...d, item: null } }));

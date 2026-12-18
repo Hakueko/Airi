@@ -65,6 +65,7 @@ async function startRush(guildId, channel, party) {
 
 const AUTO_MS = 3 * 60_000; // Airi brews it herself if no barista claims it
 const AUTO_NO_ROLE_MS = 45_000; // faster when the café has no baristas at all
+const LIMITS = { sameGuestPerDay: 10, tipsPerPair: 3 }; // v1.3 fair play
 const GLOBAL_AUTO_MS = 90_000; // on the global board with licensed baristas on shift: a bit longer for them to claim it
 const BREW_LIMIT_MS = 90_000; // a barista has this long to finish
 
@@ -145,7 +146,8 @@ async function serve(client, orderId, quality, baristaId = null) {
   const o = r.rows[0];
   if (!o) return null;
   if (o.global_at) {
-    require('../../lib/board').clear(client, o.id).catch(() => {});
+    require('../../lib/board').update(client, o.id, o.barista_id && o.barista_id !== o.user_id
+      ? `✅ served by <@${o.barista_id}> · ${QUALITY[quality]}` : `✅ ${QUALITY[quality]}`, { done: true }).catch(() => {});
     if (baristaId && !String(baristaId).startsWith('npc:') && baristaId !== o.user_id) {
       require('../../lib/licence').brewed(client, baristaId).then((up) => up && announcePromotion(client, baristaId, up)).catch(() => {});
     }
@@ -179,6 +181,10 @@ async function serve(client, orderId, quality, baristaId = null) {
     const rank = barista.rankFor(before);
     wage = Math.round((Math.round(worth * SPLIT.barista) + (quality === 'perfect' ? SPLIT.perfectBonus : 0)) * (o.rush ? RUSH.wageX : 1) * (1 + rank.bonus))
       + (shift ? barista.SHIFT.brewBonus : 0) + candle;
+    // v1.3 fair play: brewing for the same guest more than 10 times a day pays half (no farming with friends or alts)
+    const same = (await query(`SELECT count(*)::int AS n FROM orders WHERE barista_id = $1 AND COALESCE(for_user, user_id) = $2
+      AND status = 'served' AND served_at > now() - interval '1 day'`, [baristaId, o.for_user ?? o.user_id])).rows[0].n;
+    if (same > LIMITS.sameGuestPerDay) wage = Math.max(1, Math.floor(wage / 2));
     if (shift) await query('UPDATE shifts SET served = served + 1, earned = earned + $2 WHERE id = $1', [shift.id, wage]);
     await query(
       `INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)
@@ -490,10 +496,10 @@ async function counterBoard(gid) {
 }
 // Same checks and the same claim as "Claim & brew" (first click wins)
 async function apiClaim(client, guild, member, orderId) {
-  const o = (await query('SELECT * FROM orders WHERE id = $1 AND guild_id = $2', [orderId, guild.id])).rows[0];
+  const o = (await query('SELECT * FROM orders WHERE id = $1 AND (guild_id = $2 OR global_at IS NOT NULL)', [orderId, guild.id])).rows[0];
   if (!o) return { error: 'This order is gone.' };
-  const cafe = await getCafe(guild.id);
-  const local = cafe.barista_role && member.roles.cache.has(cafe.barista_role);
+  const cafe = await getCafe(o.guild_id);
+  const local = o.guild_id === guild.id && cafe.barista_role && member.roles.cache.has(cafe.barista_role);
   if (!local && o.global_at) {
     const st = await require('../../lib/licence').state(client, member.id);
     if (!st.ok) return { error: require('../../lib/licence').WHY[st.why].replace(/\*\*/g, '') };
@@ -505,6 +511,10 @@ async function apiClaim(client, guild, member, orderId) {
   if (!r.rowCount) return { error: 'Someone else is already on it!' };
   await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
   await editTicket(client, r.rows[0], `<@${member.id}> is brewing it behind the counter…`, []);
+  if (o.global_at) {
+    await query('UPDATE orders SET barista_guild = $2 WHERE id = $1', [orderId, guild.id]);
+    require('../../lib/board').update(client, orderId, `🫖 being brewed by <@${member.id}>`).catch(() => {});
+  }
   return { ok: true, order: r.rows[0], steps: stepsFor(ITEM[o.item]).map((x) => ({ id: x.id, label: x.label, emoji: x.emoji })), patterns: patternsFor(guild.id), limit: BREW_LIMIT_MS };
 }
 // One station clicked. art: the pattern for the latte art step
@@ -600,6 +610,9 @@ module.exports = {
         await interaction.deferUpdate();
         const n = Number(step);
         if (!TIPS.includes(n) || interaction.user.id !== o.user_id) return interaction.editReply({ content: 'Hmm, that didn\'t work.', components: [] });
+        const pair = (await query(`SELECT count(*)::int AS n FROM orders WHERE user_id = $1 AND barista_id = $2 AND tip > 0
+          AND served_at > now() - interval '1 day'`, [o.user_id, o.barista_id])).rows[0].n;
+        if (pair >= LIMITS.tipsPerPair) return interaction.editReply({ content: `💝 You already tipped <@${o.barista_id}> ${LIMITS.tipsPerPair} times today · a lovely rating says thank you too!`, components: [], allowedMentions: { parse: [] } });
         const paid = await query('UPDATE wallets SET credits = credits - $3 WHERE guild_id = $1 AND user_id = $2 AND credits >= $3 RETURNING 1', [WORLD, o.user_id, n]);
         if (!paid.rowCount) return interaction.editReply({ content: `${emoji.coins} You don't have ${n} credits right now.`, components: [] });
         const ok = await query('UPDATE orders SET tip = $2 WHERE id = $1 AND tip = 0 RETURNING *', [o.id, n]);
@@ -664,7 +677,7 @@ module.exports = {
         if (!r.rowCount) return say('🫖 Too late, someone is already brewing it!');
         await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, o.user_id, o.price]);
         await require('../../lib/pantry').putBack(o.guild_id, ITEM[o.item]).catch(() => {});
-        require('../../lib/board').clear(interaction.client, orderId).catch(() => {});
+        require('../../lib/board').update(interaction.client, orderId, '✖️ the guest cancelled it', { done: true }).catch(() => {});
         await interaction.update({ content: ticket(r.rows[0], cafe, `cancelled · ${o.price} credits refunded`), embeds: [], components: [] });
         return;
       }
@@ -693,7 +706,7 @@ module.exports = {
         }
         if (o.global_at) {
           await query('UPDATE orders SET barista_guild = $2 WHERE id = $1', [orderId, interaction.guildId]);
-          require('../../lib/board').clear(interaction.client, orderId).catch(() => {});
+          require('../../lib/board').update(interaction.client, orderId, `🫖 being brewed by <@${interaction.user.id}>${lic ? ` · ${require('../../lib/licence').label(lic)}` : ''}`).catch(() => {});
         }
         const g = { item: o.item, gid: o.guild_id, steps: stepsFor(ITEM[o.item]), idx: 0, mistakes: 0, started: Date.now() };
         await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
@@ -756,6 +769,7 @@ module.exports = {
   },
 
   async setup() {
+    require('../../lib/board').setup();
     scheduler.on('rush.end', async (client, { guildId, channelId }) => {
       const n = (await query(
         "SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND rush AND status = 'served' AND served_at > now() - interval '30 minutes'",

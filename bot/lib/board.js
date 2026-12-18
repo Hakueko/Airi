@@ -58,6 +58,7 @@ async function publish(client, orderId) {
   const shift = await onShift();
   const fav = o.npc ? null : await favouriteOf(o.for_user ?? o.user_id);
   const posted = [];
+  const pic = await require('./decor').itemPicture(o.guild_id, o.item, o.for_user ?? o.user_id).catch(() => null);
   for (const h of await require('./hq').list({ live: true })) {
     const ch = h.channels?.board ? await client.channels.fetch(h.channels.board).catch(() => null) : null;
     if (!ch) continue;
@@ -68,6 +69,7 @@ async function publish(client, orderId) {
     const msg = await ch.send({
       content: [card(o, cafe, ITEM[o.item], guestName), ping].filter(Boolean).join('\n'),
       components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`order:claim:${o.id}`).setLabel('Claim & brew').setEmoji('🫖').setStyle(ButtonStyle.Success))],
+      files: pic ? [pic] : [],
       allowedMentions: { users: here.slice(0, 10) },
     }).catch(() => null);
     if (msg) {
@@ -78,7 +80,22 @@ async function publish(client, orderId) {
   return { order: o, posted: posted.length };
 }
 
-// The order was claimed, served or cancelled: take it off every board
+// Show what happened to the order on every board it's on (claimed, served, cancelled); the buttons go away.
+// Finished posts tidy themselves away after a while so the board stays about what's open now.
+async function update(client, orderId, line, { done = false } = {}) {
+  const rows = (await query('SELECT * FROM order_boards WHERE order_id = $1', [orderId])).rows;
+  for (const r of rows) {
+    const ch = await client.channels.fetch(r.channel_id).catch(() => null);
+    const msg = await ch?.messages.fetch(r.message_id).catch(() => null);
+    if (!msg) continue;
+    const head = String(msg.content ?? '').split('\n')[0];
+    await msg.edit({ content: `${head}\n-# ${line}`, components: [], allowedMentions: { parse: [] } }).catch(() => {});
+  }
+  if (done && rows.length) await require('./scheduler').schedule('board.tidy', new Date(Date.now() + 10 * 60e3), { id: orderId });
+  return rows.length;
+}
+
+// Take the order's posts off every board
 async function clear(client, orderId) {
   const rows = (await query('DELETE FROM order_boards WHERE order_id = $1 RETURNING *', [orderId])).rows;
   for (const r of rows) {
@@ -93,4 +110,8 @@ async function open(limit = 15) {
   return (await query(`SELECT * FROM orders WHERE status = 'waiting' AND global_at IS NOT NULL ORDER BY global_at LIMIT $1`, [limit])).rows;
 }
 
-module.exports = { OVERFLOW_MS, SHIFT_HOURS, onShift, clockIn, clockOut, isOnShift, favouriteOf, heart, publish, clear, open };
+function setup() {
+  require('./scheduler').on('board.tidy', async (client, { id }) => { await clear(client, id); });
+}
+
+module.exports = { OVERFLOW_MS, SHIFT_HOURS, onShift, clockIn, clockOut, isOnShift, favouriteOf, heart, publish, update, clear, open, setup };

@@ -160,12 +160,14 @@ async function approve(client, gid, by) {
     `-# after ${TRIAL_DAYS} days of being a friendly, active HQ it becomes a full Regional HQ`,
   ].join('\n'));
   memberCache.clear();
+  await require('./audit').log('hq.approve', { actor: by, target: gid, guildId: gid });
   return { ok: true, built };
 }
 async function decline(client, gid, by, reason = '') {
   const h = await get(gid);
   if (!h) return { error: 'No application.' };
   await query("UPDATE hqs SET status = 'declined', decided_at = now(), decided_by = $2 WHERE guild_id = $1", [gid, by]);
+  await require('./audit').log('hq.decline', { actor: by, target: gid, guildId: gid, data: { note: reason } });
   await tell(client, h, `🗂️ **About your HQ application for ${h.name}**\n-# the Airi team said no for now${reason ? `: ${reason}` : ''} · you can apply again in a month`);
   return { ok: true };
 }

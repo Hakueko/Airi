@@ -26,6 +26,76 @@ async function isStaff(interaction) {
   return Boolean(m?.permissions.has(PermissionFlagsBits.ManageGuild));
 }
 
+// Who may use /hq staff here: main HQ staff anywhere; a Regional HQ's admins or staff role for baristas in their HQ
+async function staffScope(interaction) {
+  if (await isStaff(interaction)) return 'main';
+  const h = interaction.guildId ? await hq.get(interaction.guildId) : null;
+  if (!hq.isLive(h)) return null;
+  const m = interaction.member;
+  if (interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) || (h.staff_role && m?.roles?.cache?.has(h.staff_role))) return 'regional';
+  return null;
+}
+
+async function staffAction(interaction) {
+  const eph = MessageFlags.Ephemeral;
+  const scope = await staffScope(interaction);
+  if (!scope) return interaction.reply({ content: '🏛️ This is for the HQ staff.', flags: eph });
+  const L = require('../../lib/licence');
+  const audit = require('../../lib/audit');
+  const who = interaction.options.getUser('user');
+  const act = interaction.options.getString('action');
+  const l = await L.get(who.id);
+  if (!l && act !== 'look') return interaction.reply({ content: `🪪 <@${who.id}> has no licence.`, flags: eph, allowedMentions: { parse: [] } });
+  if (scope === 'regional') {
+    if (['head', 'revoke', 'restore'].includes(act)) return interaction.reply({ content: '🏛️ Only the main HQ staff can do that · ask them in the main HQ.', flags: eph });
+    const here = await interaction.guild.members.fetch(who.id).catch(() => null);
+    if (!here) return interaction.reply({ content: '🏛️ You can look after the baristas who are in your HQ.', flags: eph });
+  }
+  if (who.id === interaction.user.id && act !== 'look') return interaction.reply({ content: '🏛️ Someone else on the staff should do that one.', flags: eph });
+  const c = interaction.client;
+  if (act === 'look') {
+    const hist = (await audit.about(who.id, 6)).map((a) => `-# ${new Date(a.at).toISOString().slice(0, 10)} · ${KIND[a.kind] ?? a.kind.replace(/[._]/g, ' ')}${a.actor && a.actor !== who.id ? ` by <@${a.actor}>` : ''}`);
+    if (!l) return interaction.reply({ content: [`🪪 <@${who.id}> · no licence`, ...hist].join('\n'), flags: eph, allowedMentions: { parse: [] } });
+    const card = await require('../../lib/licencecard').forUser(c, who.id).catch(() => null);
+    return interaction.reply({ content: [`🪪 **${L.label(l)}** · <@${who.id}>`, `-# ${pl(l.brews, 'global brew')} · ${Math.round(l.shift_min / 60)} h on shift · ${pl(l.strikes, 'strike')}${l.revoked ? ' · revoked' : ''}`, ...hist].join('\n'),
+      files: card ? [card] : [], flags: eph, allowedMentions: { parse: [] } });
+  }
+  let note = '';
+  if (act === 'strike') { const r = await L.strike(c, who.id); note = r?.suspended ? 'third strike · suspended for 7 days' : `strike ${r?.strikes ?? '?'} of ${L.STRIKES_TO_SUSPEND}`; }
+  if (act === 'clear') { await require('../../db').query('UPDATE licences SET strikes = 0, suspended_until = NULL WHERE user_id = $1', [who.id]); note = 'strikes cleared'; }
+  if (act === 'mentor' || act === 'barista' || act === 'head') { await L.setTier(c, who.id, act); note = `now ${L.TIERS[act].name}`; }
+  if (act === 'revoke') { await L.revoke(c, who.id, true); note = 'licence taken away'; }
+  if (act === 'restore') { await L.revoke(c, who.id, false); note = 'licence given back'; }
+  await audit.log(`licence.${act}`, { actor: interaction.user.id, target: who.id, guildId: interaction.guildId, data: { note } });
+  const told = { strike: `⚠️ **A strike on your barista licence** · from the HQ staff\n-# ${note}`, mentor: '🧑‍🏫 **You\'re now a Mentor!** · the HQ staff chose you to help new baristas', head: '👑 **You\'re now a Head Barista!**', revoke: '🪪 **Your barista licence was taken away** by the HQ staff', restore: '🪪 **Your barista licence is back!**' }[act];
+  if (told) await (await c.users.fetch(who.id).catch(() => null))?.send(told).catch(() => {});
+  return interaction.reply({ content: `🪪 **<@${who.id}>** · ${note}`, flags: eph, allowedMentions: { parse: [] } });
+}
+
+async function infoPage(interaction) {
+  const { query } = require('../../db');
+  const h = interaction.guildId ? await hq.get(interaction.guildId) : null;
+  if (!hq.isLive(h)) return { content: '🏛️ This server isn\'t an Airi HQ · see them all with **/hq list**' };
+  const st = (await query(`SELECT
+      (SELECT count(*) FROM licences WHERE hq_guild = $1)::int AS grads,
+      (SELECT count(*) FROM licences WHERE hq_guild = $1 AND issued_at > now() - interval '7 days')::int AS week,
+      (SELECT count(*) FROM academy_runs WHERE hq_guild = $1 AND step <> 'done')::int AS training,
+      (SELECT count(*) FROM orders WHERE barista_guild = $1 AND status = 'served')::int AS brews`, [h.guild_id])).rows[0];
+  const ch = h.channels ?? {};
+  return {
+    content: [
+      `🏛️ **${h.name}** · ${STATUS[h.status] ?? h.status}${h.status === 'trial' && h.trial_until ? ` until <t:${Math.floor(new Date(h.trial_until).getTime() / 1000)}:D>` : ''}`,
+      `-# 🎓 ${pl(st.grads, 'graduate')} (${st.week} this week) · ${st.training} in training · 🫖 ${pl(st.brews, 'global order')} brewed from here`,
+      `-# ${ch.academy ? `<#${ch.academy}>` : 'academy'} · ${ch.board ? `<#${ch.board}>` : 'order board'} · ${ch.events ? `<#${ch.events}>` : 'events'}`,
+      h.staff_role ? `-# staff: <@&${h.staff_role}> · **/hq staff**` : '-# admins look after baristas with **/hq staff** · **/hq role** adds a staff role',
+    ].join('\n'),
+    allowedMentions: { parse: [] },
+  };
+}
+
+const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const KIND = { 'licence.strike': 'strike', 'licence.clear': 'strikes cleared', 'licence.mentor': 'made Mentor', 'licence.head': 'made Head Barista',
+  'licence.barista': 'back to Barista', 'licence.revoke': 'licence taken away', 'licence.restore': 'licence given back', 'licence.look': 'looked up' };
 const STATUS = { main: '🏛️ main HQ', trial: '🌱 trial', active: '☕ Regional HQ' };
 
 module.exports = {
@@ -33,11 +103,31 @@ module.exports = {
     .setName('hq')
     .setDescription('The Airi HQs: the Barista Academy and the global order board 🏛️')
     .addSubcommand((s) => s.setName('list').setDescription('Every Airi HQ, with an invite'))
-    .addSubcommand((s) => s.setName('apply').setDescription('Ask for this server to become a Regional HQ (admins)'))),
+    .addSubcommand((s) => s.setName('info').setDescription('This HQ: its graduates, brews and baristas'))
+    .addSubcommand((s) => s.setName('apply').setDescription('Ask for this server to become a Regional HQ (admins)'))
+    .addSubcommand((s) => s.setName('staff').setDescription('HQ staff: look after a barista\'s licence')
+      .addUserOption((o) => o.setName('user').setDescription('The barista').setRequired(true))
+      .addStringOption((o) => o.setName('action').setDescription('What to do').setRequired(true).addChoices(
+        { name: 'Look (licence and history)', value: 'look' }, { name: 'Give a strike', value: 'strike' },
+        { name: 'Clear strikes', value: 'clear' }, { name: 'Make Mentor', value: 'mentor' }, { name: 'Back to Barista', value: 'barista' },
+        { name: 'Make Head Barista (main HQ)', value: 'head' }, { name: 'Take the licence away (main HQ)', value: 'revoke' },
+        { name: 'Give the licence back (main HQ)', value: 'restore' })))
+    .addSubcommand((s) => s.setName('role').setDescription('Regional HQ admins: the role that may use /hq staff here')
+      .addRoleOption((o) => o.setName('role').setDescription('Your HQ staff role').setRequired(true)))),
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(false) ?? 'list';
     const eph = MessageFlags.Ephemeral;
+    if (sub === 'info') return interaction.reply({ ...(await infoPage(interaction)), flags: eph });
+    if (sub === 'staff') return staffAction(interaction);
+    if (sub === 'role') {
+      const h = interaction.guildId ? await hq.get(interaction.guildId) : null;
+      if (!hq.isLive(h)) return interaction.reply({ content: '🏛️ This server isn\'t an Airi HQ.', flags: eph });
+      if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ content: '🏛️ Only server admins (Manage Server) can choose it.', flags: eph });
+      const role = interaction.options.getRole('role');
+      await require('../../db').query('UPDATE hqs SET staff_role = $2 WHERE guild_id = $1', [h.guild_id, role.id]);
+      return interaction.reply({ content: `🏛️ **${role} can look after baristas here** · with **/hq staff**`, flags: eph, allowedMentions: { parse: [] } });
+    }
     if (sub === 'apply') {
       if (!interaction.guild) return interaction.reply({ content: '🏛️ Use **/hq apply** inside the server that wants to be an HQ.', flags: eph });
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ content: '🏛️ Only server admins (Manage Server) can apply.', flags: eph });

@@ -44,7 +44,11 @@ async function issue(client, uid, hqGuild) {
 
 // A brew from the global board: count it, and promote to Senior when it's earned
 async function brewed(client, uid) {
-  const l = (await query('UPDATE licences SET brews = brews + 1 WHERE user_id = $1 RETURNING *', [uid])).rows[0];
+  // a strike fades after 30 days of brewing without a new one
+  const l = (await query(`UPDATE licences SET brews = brews + 1,
+      strikes = CASE WHEN strikes > 0 AND strike_at < now() - interval '30 days' THEN strikes - 1 ELSE strikes END,
+      strike_at = CASE WHEN strikes > 0 AND strike_at < now() - interval '30 days' THEN now() ELSE strike_at END
+    WHERE user_id = $1 RETURNING *`, [uid])).rows[0];
   if (l && l.tier === 'barista' && l.brews >= SENIOR.brews && l.shift_min >= SENIOR.shiftMin && l.strikes === 0) {
     await setTier(client, uid, 'senior');
     return 'senior';
@@ -58,7 +62,7 @@ async function setTier(client, uid, tier) {
   return l;
 }
 async function strike(client, uid) {
-  const l = (await query('UPDATE licences SET strikes = strikes + 1 WHERE user_id = $1 RETURNING *', [uid])).rows[0];
+  const l = (await query('UPDATE licences SET strikes = strikes + 1, strike_at = now() WHERE user_id = $1 RETURNING *', [uid])).rows[0];
   if (l && l.strikes >= STRIKES_TO_SUSPEND) {
     await query('UPDATE licences SET suspended_until = now() + make_interval(days => $2), strikes = 0 WHERE user_id = $1', [uid, SUSPEND_DAYS]);
     return { ...l, suspended: true };

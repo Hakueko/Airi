@@ -55,7 +55,7 @@ async function statsPage(interaction) {
   const rank = barista.rankFor(n);
   return interaction.reply({
     content: [`${rank.emoji} **${rank.name}** · ${n} brews`,
-      l ? `-# 🪪 ${L.label(l)} · ${l.brews} global brews · ${Math.round(l.shift_min / 60)} h on the board · ${l.strikes} strike${l.strikes === 1 ? '' : 's'}`
+      l ? `-# 🪪 ${L.label(l)} · ${l.brews} global brew${l.brews === 1 ? '' : 's'} · ${Math.round(l.shift_min / 60)} h on the board · ${l.strikes} strike${l.strikes === 1 ? '' : 's'}`
         : '-# 🎓 no licence yet · train for one in an Airi HQ (**/hq**)'].join('\n'),
     flags: MessageFlags.Ephemeral,
   });
