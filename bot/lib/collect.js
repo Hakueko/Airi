@@ -358,4 +358,4 @@ async function bookPage(family, page, have, title) {
   }, `book_${family}_${page + 1}.png`);
 }
 
-module.exports = { RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };
+module.exports = { RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, completedSets, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };

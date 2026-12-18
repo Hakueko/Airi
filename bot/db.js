@@ -62,4 +62,20 @@ async function setSettings(guildId, patch) {
   );
 }
 
-module.exports = { pool, query, migrate, getSettings, setSettings };
+// Runs fn(q) inside one transaction (all or nothing): for trades, market sales and gifts
+async function tx(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const out = await fn((text, params) => client.query(text, params));
+    await client.query('COMMIT');
+    return out;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { pool, query, migrate, getSettings, setSettings, tx };

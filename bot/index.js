@@ -71,19 +71,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (cmd?.autocomplete) await cmd.autocomplete(interaction);
       return;
     }
-    if (interaction.isChatInputCommand()) {
+    if (interaction.isChatInputCommand() || interaction.isContextMenuCommand?.()) {
       const cmd = commands.get(interaction.commandName);
       if (cmd) {
+        if (await require('./lib/players').blocked(interaction)) return; // v1.3: banned from the Airi world
         await cmd.execute(interaction);
         await require('./lib/updatetip').maybeTip(interaction);
         await require('./lib/firstsip').maybeWelcome(interaction); // v1.3: Airi's personal welcome, once per player
         await require('./lib/achieve').flush(interaction).catch(() => {}); // v1.3: new achievements, privately
+        await require('./lib/notes').flush(interaction).catch(() => {}); // v1.3: sales, gifts, friend requests…
       }
       return;
     }
     if (interaction.isButton() || interaction.isModalSubmit() || interaction.isAnySelectMenu()) {
       const [prefix, ...args] = interaction.customId.split(':');
       const fn = components.get(prefix);
+      if (fn && await require('./lib/players').blocked(interaction)) return;
       if (fn) await fn(interaction, args);
       if (fn) await require('./lib/achieve').flush(interaction).catch(() => {});
     }

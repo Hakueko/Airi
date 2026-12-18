@@ -13,6 +13,7 @@
 //   airi give materials @user 50 → 50 of every town material
 //   airi hq approve|pause|revoke|resume [server id] → a Regional HQ (no id: this server) · airi hq build → rebuild this HQ's channels and roles
 //   airi licence revoke|restore|strike|senior|mentor|head @user → a barista licence
+//   airi mute @user [days] · airi unmute @user · airi ban @user · airi unban @user → in the whole Airi world (v1.3)
 //   airi preview milestone [200] → shows the server-count thank-you here · airi send milestone [200] → posts it in every café's news once
 const { query } = require('../../db');
 const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
@@ -30,7 +31,8 @@ const TOWNFIN = /^airi,?\s+town\s+finish\s*$/i;
 const MATS = /^airi,?\s+give\s+materials\s+<@!?(\d+)>\s+(\d{1,4})\s*$/i;
 const HQ = /^airi,?\s+hq\s+(approve|pause|revoke|resume|build)(?:\s+(\d{15,21}))?\s*$/i;
 const LIC = /^airi,?\s+licen[cs]e\s+(revoke|restore|strike|senior|mentor|head|barista)\s+<@!?(\d+)>\s*$/i;
-const isOwnerLine = (t) => HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
+const MOD = /^airi,?\s+(mute|unmute|ban|unban)\s+<@!?(\d+)>(?:\s+(\d{1,3}))?\s*$/i;
+const isOwnerLine = (t) => MOD.test(t) || HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
@@ -83,11 +85,20 @@ module.exports = {
       const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
       const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t); const ms = t && MILESTONE.exec(t); const ss = t && SETUP_STATS.test(t);
       const v12 = t && V12.exec(t); const rd = t && ROAD.exec(t); const mt = t && MATS.exec(t); const tf = t && TOWNFIN.test(t);
-      const hqm = t && HQ.exec(t); const lic = t && LIC.exec(t);
-      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf && !hqm && !lic)) return;
+      const hqm = t && HQ.exec(t); const lic = t && LIC.exec(t); const md = t && MOD.exec(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf && !hqm && !lic && !md)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
       const say = (content) => message.reply({ content, allowedMentions: { parse: [] } }).catch(() => {});
+      if (md) { // v1.3: mute / ban in the whole Airi world
+        const P = require('../../lib/players');
+        const act = md[1].toLowerCase(); const uid = md[2]; const days = Number(md[3] ?? 7);
+        if (act === 'mute') await P.setFlag(uid, { muted_until: new Date(Date.now() + days * 86400e3) }, message.author.id);
+        if (act === 'unmute') await P.setFlag(uid, { muted_until: null }, message.author.id);
+        if (act === 'ban') await P.setFlag(uid, { banned: true }, message.author.id);
+        if (act === 'unban') await P.setFlag(uid, { banned: false }, message.author.id);
+        return say(`🛡️ <@${uid}> · ${{ mute: `muted for ${days} days (no market, trades, gifts or public posts)`, unmute: 'unmuted', ban: 'banned from Airi everywhere', unban: 'unbanned' }[act]}`);
+      }
       if (hqm) { // v1.3: Regional HQs
         const hq = require('../../lib/hq');
         const gid = hqm[2] ?? message.guild.id; const act = hqm[1].toLowerCase();
