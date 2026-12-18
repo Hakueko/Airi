@@ -174,6 +174,7 @@ module.exports = {
     if (!(await release.isOn(gid))) return interaction.reply({ content: '🏘️ **The town is coming soon**', flags: MessageFlags.Ephemeral });
     const cafe = await getCafe(gid);
     if (!cafe.is_open) return interaction.reply({ content: closedText, flags: MessageFlags.Ephemeral });
+    if (cafe.popup) return interaction.reply({ content: '🏘️ **The town opens with the café**\n-# this is a pop-up café for now · an admin can open the real café with **/cafe** → Open this café', flags: MessageFlags.Ephemeral });
     await interaction.deferReply();
     await road.get(gid);
     return interaction.editReply(await panel(gid, interaction.user.id));
@@ -248,6 +249,7 @@ module.exports = {
   },
   async setup(client) {
     road.setClient(client);
+    require('../../lib/cafe').setClient(client); // pop-up cafés are named after their server
     scheduler.on('town.vote', async (c, { gid, plot }) => { await town.closeVote(c, gid, plot); });
     client.once('ready', async () => {
       await release.isReleased().catch(() => {});

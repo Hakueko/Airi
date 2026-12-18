@@ -7,11 +7,12 @@ const { PETS } = require('../../lib/pets');
 const { profileCard } = require('../../lib/profilecard');
 const wordfilter = require('../../lib/wordfilter');
 
+// guild: null when Airi isn't in this server (installed on someone's account) or in DMs: the world view
 async function gather(guild, user) {
-  const gid = guild.id; const uid = user.id;
+  const gid = guild?.id ?? WORLD; const uid = user.id;
   const [w, orders, badges, pet, buddy, bio] = await Promise.all([
     query('SELECT xp, credits FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]),
-    query("SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND user_id = $2 AND status = 'served'", [gid, uid]),
+    query("SELECT count(*)::int AS n FROM orders WHERE user_id = $1 AND status = 'served'", [uid]), // every café
     query('SELECT count(*)::int AS n FROM badges WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]),
     query('SELECT type, name, wearing FROM pets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid]),
     query(`SELECT CASE WHEN a = $2 THEN b ELSE a END AS friend, total FROM coffee_dates
@@ -24,14 +25,14 @@ async function gather(guild, user) {
   // married? then the partner shows instead of the coffee buddy
   const partner = await require('../../lib/bonds').partnerOf(gid, uid);
   const friendId = partner?.id ?? buddy.rows[0]?.friend;
-  const friend = friendId ? await guild.members.fetch(friendId).catch(() => null) : null;
-  const member = await guild.members.fetch(uid).catch(() => null);
+  const friend = friendId && guild ? await guild.members.fetch(friendId).catch(() => null) : null;
+  const member = guild ? await guild.members.fetch(uid).catch(() => null) : null;
   return {
     name: member?.displayName ?? user.username,
     avatar: (member ?? user).displayAvatarURL({ extension: 'png', size: 128 }),
     level: lv.level, rank: levels.rankOf(lv.level).name, into: lv.into, need: lv.need,
     credits: w.rows[0]?.credits ?? 0, orders: orders.rows[0].n, badges: badges.rows[0].n,
-    position: await levels.position(gid, uid), bio: bio.rows[0]?.bio ?? '',
+    position: guild ? await levels.position(gid, uid) : null, bio: bio.rows[0]?.bio ?? '',
     pet: p && PETS[p.type] ? { file: `${p.type}${p.wearing ? `-${p.wearing}` : ''}`, name: p.name, species: PETS[p.type].name } : null,
     buddy: friend?.displayName ?? null, married: Boolean(partner), rankEmoji: levels.rankOf(lv.level).emoji,
   };
@@ -39,10 +40,9 @@ async function gather(guild, user) {
 
 module.exports = {
   gather,
-  data: new SlashCommandBuilder()
+  data: require('../../lib/install').anywhere(new SlashCommandBuilder())
     .setName('profile')
-    .setDescription('Your café profile card 🪪')
-    .setDMPermission(false)
+    .setDescription('Your café profile card: one profile in every server 🪪')
     .addSubcommand((s) => s.setName('view').setDescription("See your profile (or someone else's)")
       .addUserOption((o) => o.setName('user').setDescription('Whose profile? (yours if empty)')))
     .addSubcommand((s) => s.setName('bio').setDescription('Write a short line about yourself for your profile')),
@@ -58,12 +58,13 @@ module.exports = {
     const user = interaction.options.getUser('user') ?? interaction.user;
     if (user.bot) return interaction.reply({ content: '🤖 Bots don\'t have a café profile.', flags: MessageFlags.Ephemeral });
     await interaction.deferReply();
-    const o = await gather(interaction.guild, user);
+    const o = await gather(require('../../lib/install').here(interaction) ? interaction.guild : null, user);
     const pic = await profileCard(o);
     const line = `-# ${o.rankEmoji} ${o.rank} · level ${o.level} · next level in ${o.need - o.into} XP`;
-    return interaction.editReply(pic ? { content: line, files: [pic], components: [require('../../lib/invite').inviteRow(interaction.client)] } : {
+    const invite = require('../../lib/invite').inviteRow(interaction.client);
+    return interaction.editReply(pic ? { content: line, files: [pic], components: invite ? [invite] : [] } : {
       content: [`🪪 **${o.name}** · ${o.rankEmoji} ${o.rank} · level ${o.level} (${o.into}/${o.need} XP)`,
-        `🪙 ${o.credits} credits · ☕ ${o.orders} orders · ⭐ ${o.badges} badges · #${o.position} here`,
+        `🪙 ${o.credits} credits · ☕ ${o.orders} orders · ⭐ ${o.badges} badges${o.position ? ` · #${o.position} here` : ''}`,
         o.bio && `> ${o.bio}`].filter(Boolean).join('\n'),
     });
   },

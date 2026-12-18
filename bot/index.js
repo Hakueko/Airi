@@ -73,7 +73,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     if (interaction.isChatInputCommand()) {
       const cmd = commands.get(interaction.commandName);
-      if (cmd) { await cmd.execute(interaction); await require('./lib/updatetip').maybeTip(interaction); }
+      if (cmd) {
+        await cmd.execute(interaction);
+        await require('./lib/updatetip').maybeTip(interaction);
+        await require('./lib/firstsip').maybeWelcome(interaction); // v1.3: Airi's personal welcome, once per player
+      }
       return;
     }
     if (interaction.isButton() || interaction.isModalSubmit() || interaction.isAnySelectMenu()) {

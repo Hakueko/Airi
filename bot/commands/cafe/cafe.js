@@ -12,8 +12,31 @@ const { cafeCard } = require('../../lib/cafecard');
 const PARTY_COOLDOWN_H = 12;
 const plain = (t) => t.replace(/\*\*/g, '').replace(/^\S+\s/, ''); // "🎨 **Custom drink #1**: …" -> "Custom drink #1: …"
 
+// v1.3: a server without its own café yet sees its pop-up café: what works now, what opening the café unlocks
+async function popupView(guild, cafe) {
+  const gid = guild.id;
+  const today = (await query(`SELECT count(*)::int AS n, count(DISTINCT barista_id) FILTER (WHERE barista_id IS NOT NULL AND barista_id NOT LIKE 'npc:%')::int AS b
+    FROM orders WHERE guild_id = $1 AND status = 'served' AND served_at > now() - interval '1 day'`, [gid])).rows[0];
+  const road = await require('../../lib/road').get(gid).catch(() => null);
+  return {
+    content: [
+      `🏪 **${cafe.name}** · pop-up café`,
+      '-# a little stand run by Airi until the staff open the real café',
+      `-# today: ${today.n} drink${today.n === 1 ? '' : 's'} served${today.b ? ` · ${today.b} barista${today.b === 1 ? '' : 's'} helped` : ''}${road ? ` · road level ${road.level}` : ''}`,
+      '-# ✅ open now: **/order**, brewing, **/errand**, **/daily**, your profile, gifts, pets and the first chapter of **/road**',
+      '-# 🔒 when an admin opens the café: its own name, look and channel, café news, the town, more road chapters, role rewards and events',
+    ].join('\n'),
+    embeds: [], files: [],
+    components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('onboard:setup').setLabel('Open this café (admins)').setEmoji('☕').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('onboard:show').setLabel('See the settings first').setEmoji('👀').setStyle(ButtonStyle.Secondary))],
+    allowedMentions: { parse: [] },
+  };
+}
+
 async function view(guild, cafe) {
   const gid = guild.id;
+  if (cafe.popup) return popupView(guild, cafe);
   const p = levels.perks(cafe.level);
   const nx = levels.nextUnlock(cafe.level);
   const need = levels.need(cafe.level);

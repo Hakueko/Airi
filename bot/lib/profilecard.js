@@ -25,7 +25,7 @@ function profileCard(o) {
     b.icon(L, 62, 'coin', 'rgb(240, 196, 90)'); b.text(L + 10, 66, `${o.credits} credits`, 8, C.chalk, 64);
     b.icon(L + 80, 62, 'cup', 'rgb(236, 232, 220)'); b.text(L + 90, 66, `${o.orders} orders`, 8, C.chalk, 60);
     b.icon(L, 73, 'star', 'rgb(240, 196, 90)'); b.text(L + 10, 77, `${o.badges} badges`, 8, C.chalk, 64);
-    b.icon(L + 80, 73, 'flame', 'rgb(240, 150, 90)'); b.text(L + 90, 77, `#${o.position} here`, 8, C.chalk, 60);
+    b.icon(L + 80, 73, 'flame', 'rgb(240, 150, 90)'); b.text(L + 90, 77, o.position ? `#${o.position} here` : 'the Airi world', 8, C.chalk, 60);
     const bio = wrap(clean(o.bio || 'No bio yet · /profile bio', 90), 38).slice(0, 2);
     bio.forEach((l, i) => b.text(L, 90 + i * 8, l, 7, o.bio ? C.chalk : C.dim, 152));
     const foot = [o.pet && `${clean(o.pet.name, 14)} the ${o.pet.species}`, o.buddy && `${o.married ? 'married to' : 'buddy:'} ${clean(o.buddy, 12)}`].filter(Boolean).join(' · ');

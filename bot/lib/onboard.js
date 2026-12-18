@@ -89,8 +89,8 @@ async function setupNow(interaction) {
   if (!cafe.name || !cafe.channel_id) return { ok: false, note: r.note };
   const ch = await g.channels.fetch(cafe.channel_id).catch(() => null);
   if (!ch) return { ok: false, note: r.note };
-  if (!cafe.is_open) {
-    cafe = await saveCafe(g.id, { is_open: true, opened_at: cafe.opened_at ?? new Date() });
+  if (!cafe.is_open || cafe.popup) {
+    cafe = await saveCafe(g.id, { is_open: true, popup: false, opened_at: cafe.opened_at ?? new Date() });
     await ch.send(start.grandOpening(cafe)).catch(() => {});
   }
   return { ok: true, cafe, ch, note: r.note };

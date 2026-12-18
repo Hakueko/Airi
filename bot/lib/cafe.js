@@ -71,9 +71,20 @@ function stepsFor(item) {
   return describe(item.recipe).steps;
 }
 
+// v1.3: every server has a café. Without one yet, a pop-up café opens by itself (run by Airi, named after the
+// server) until an admin opens the real one with /cafe open; closing a café turns it back into a pop-up.
+let clientRef = null;
+const setClient = (c) => { clientRef = c; };
 async function getCafe(guildId) {
   const r = await query('SELECT * FROM cafes WHERE guild_id = $1', [guildId]);
-  return r.rows[0] ?? { guild_id: guildId, welcome_gift: 50, is_open: false };
+  if (r.rows[0]) return r.rows[0];
+  const g = clientRef?.guilds.cache.get(guildId);
+  // not a server Airi is in (installed on someone's account, or a DM): no café to make
+  if (!guildId || guildId === WORLD || (clientRef && !g)) return { guild_id: guildId, name: 'the Airi world', welcome_gift: 50, is_open: true, popup: true, virtual: true };
+  const name = `${(g?.name ?? 'The pop-up').replace(/\s*(café|cafe)$/i, '').slice(0, 40)} Café`;
+  const made = await query(`INSERT INTO cafes (guild_id, name, is_open, popup, opened_at) VALUES ($1, $2, true, true, now())
+    ON CONFLICT (guild_id) DO NOTHING RETURNING *`, [guildId, name]);
+  return made.rows[0] ?? (await query('SELECT * FROM cafes WHERE guild_id = $1', [guildId])).rows[0];
 }
 
 async function saveCafe(guildId, patch) {
@@ -125,6 +136,7 @@ const priceFor = (item, guildId) => (item.id === dailySpecial(guildId) ? Math.ma
 const closedText = '☕ The Coffee Shop isn\'t open in this server yet. An admin can open it with **/start**.';
 
 module.exports = {
+  setClient,
   ITEMS, ITEM, CUSTOM, stepsFor, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, saveCafe, getWallet, closedText,
   dailySpecial, priceFor, season, SEASON, itemBanner,
 };

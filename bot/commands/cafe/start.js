@@ -15,8 +15,9 @@ const P = PermissionFlagsBits;
 async function panel(guild, cafe, note = '') {
   const guests = (await query('SELECT count(*)::int AS n FROM branch_members WHERE guild_id = $1 AND welcomed', [guild.id])).rows[0].n;
   const ready = cafe.name && cafe.channel_id;
+  const live = cafe.is_open && !cafe.popup; // v1.3: a pop-up café isn't "open" yet: the admin opens the real one here
   const pic = await startCard({
-    status: cafe.is_open ? 'open' : ready ? 'closed' : 'ready',
+    status: live ? 'open' : ready ? 'closed' : 'ready',
     name: cafe.name, tagline: cafe.tagline,
     channel: cafe.channel_id ? guild.channels.cache.get(cafe.channel_id)?.name ?? 'café' : null,
     role: cafe.barista_role ? guild.roles.cache.get(cafe.barista_role)?.name ?? 'baristas' : null,
@@ -27,7 +28,7 @@ async function panel(guild, cafe, note = '') {
     .setAuthor({ name: guild.name, iconURL: guild.iconURL() ?? undefined })
     .setTitle('☕ Your Coffee Shop')
     .setDescription([
-      cafe.is_open ? '🟢 **Open and brewing**' : ready ? '🔴 **Closed** · press **Open the café** when you\'re ready' : '🛠️ **Getting ready** · press **Set up for me**, or fill in the details and pick a channel yourself',
+      live ? '🟢 **Open and brewing**' : cafe.popup ? '🏪 **Pop-up café** · Airi runs a little stand for now · press **Open the café** to make it yours' : ready ? '🔴 **Closed** · press **Open the café** when you\'re ready' : '🛠️ **Getting ready** · press **Set up for me**, or fill in the details and pick a channel yourself',
       '',
       `${emoji.arrow} **Name:** ${cafe.name ? `**${cafe.name}**` : '*not set*'}`,
       `${emoji.arrow} **Tagline:** ${cafe.tagline ? `*${cafe.tagline}*` : '*not set*'}`,
@@ -54,14 +55,14 @@ async function panel(guild, cafe, note = '') {
         ? [new ButtonBuilder().setCustomId('start:auto').setLabel('Set up for me').setEmoji('✨').setStyle(ButtonStyle.Primary)] : []),
       new ButtonBuilder().setCustomId('start:details').setLabel('Café details').setEmoji('✏️').setStyle(cafe.name ? ButtonStyle.Secondary : ButtonStyle.Primary),
       new ButtonBuilder().setCustomId('start:mischief').setLabel(cafe.mischief === false ? 'Turn mischief on' : 'Turn mischief off').setEmoji('🐾').setStyle(ButtonStyle.Secondary),
-      cafe.is_open
-        ? new ButtonBuilder().setCustomId('start:close').setLabel('Close the café').setEmoji('🔴').setStyle(ButtonStyle.Danger)
+      live
+        ? new ButtonBuilder().setCustomId('start:close').setLabel('Back to a pop-up').setEmoji('🏪').setStyle(ButtonStyle.Danger)
         : new ButtonBuilder().setCustomId('start:open').setLabel('Open the café').setEmoji('🎉').setStyle(ButtonStyle.Success).setDisabled(!ready),
     ),
   ];
   if (pic) {
     // Just the picture: the hint line (if any) as small text above it
-    const hint = note || (cafe.is_open ? '' : ready ? '-# Press **Open the café** when you\'re ready 🎉' : '-# Press **Set up for me** and I\'ll make the channels and Barista role, or pick them below yourself');
+    const hint = note || (live ? '' : ready ? '-# Press **Open the café** when you\'re ready 🎉' : '-# Press **Set up for me** and I\'ll make the channels and Barista role, or pick them below yourself');
     return { content: hint ? (hint.startsWith('-#') || hint.includes('\n') ? hint : `-# ${hint}`) : '', embeds: [], files: [pic], attachments: [], components: rows, allowedMentions: { parse: [] } };
   }
   return { content: '', embeds: [embed], files: [], attachments: [], components: rows, allowedMentions: { parse: [] } };
@@ -127,7 +128,7 @@ async function autoSetup(g, cafe) {
   if (patch.name) lines.push(`I named the café **${cafe.name}**. Change it any time with **Café details**.`);
   if (failed.length) lines.push(`⚠️ I couldn't make ${failed.join(', ')}. Pick ${failed.length > 1 ? 'them' : 'it'} below by hand.`);
   if (patch.barista_role) lines.push('-# Give the Barista role to the people who should brew orders. Rename or move anything I made, it keeps working.');
-  if (cafe.name && cafe.channel_id && !cafe.is_open) lines.push('-# Press **Open the café** when you\'re ready 🎉');
+  if (cafe.name && cafe.channel_id && (!cafe.is_open || cafe.popup)) lines.push('-# Press **Open the café** when you\'re ready 🎉');
   return { cafe, note: lines.join('\n') };
 }
 
@@ -255,7 +256,7 @@ module.exports = {
         if (!cafe.name || !cafe.channel_id) return interaction.editReply(await panel(g, cafe, '⚠️ Give the café a name and a channel first.'));
         const ch = await g.channels.fetch(cafe.channel_id).catch(() => null);
         if (!ch) return interaction.editReply(await panel(g, cafe, '⚠️ I can\'t find the café channel. Pick it again.'));
-        cafe = await saveCafe(g.id, { is_open: true, opened_at: cafe.opened_at ?? new Date() });
+        cafe = await saveCafe(g.id, { is_open: true, popup: false, opened_at: cafe.opened_at ?? new Date() });
         await ch.send(grandOpening(cafe));
         await require('../../lib/onboard').markDone(g.id, 'start');
         return interaction.editReply(await panel(g, cafe, `🎉 **${cafe.name}** is open! The Grand Opening was posted in ${ch}.`));
@@ -272,8 +273,8 @@ module.exports = {
       }
 
       if (action === 'close') {
-        cafe = await saveCafe(g.id, { is_open: false });
-        return interaction.editReply(await panel(g, cafe, '🔴 The café is closed. Everyone keeps their credits and items until you open again.'));
+        cafe = await saveCafe(g.id, { is_open: true, popup: true });
+        return interaction.editReply(await panel(g, cafe, '🏪 The café is a pop-up again: Airi keeps a little stand going, and everyone keeps playing. Open it again any time.'));
       }
     },
   },

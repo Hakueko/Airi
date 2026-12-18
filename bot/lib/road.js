@@ -220,6 +220,7 @@ async function track(gid, uid, ev, n = 1) {
   return locked(gid, async () => {
     const row = await get(gid);
     if (row.level > LEVELS) return null;
+    if (row.level > PER_CHAPTER && (await require('./cafe').getCafe(gid)).popup) return null; // v1.3: pop-up cafés climb chapter 1
     const parts = row.parts;
     let moved = false;
     for (const p of parts) {

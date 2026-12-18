@@ -90,7 +90,10 @@ async function setJob(gid, uid, job) {
   return { ok: true, text: job === 'none' ? `🛋️ **${p.name}** is taking a break from work.` : `${JOBS[job].emoji} **${p.name}** is the café's new **${JOBS[job].name.toLowerCase()}**!\n-# ${JOBS[job].what}` };
 }
 async function hasJob(gid, job, uid = null) {
-  const r = await query(`SELECT 1 FROM pets WHERE guild_id = $1 AND job = $2 AND (trip_until IS NULL OR trip_until < now()) ${uid ? 'AND user_id = $3' : ''} LIMIT 1`, uid ? [gid, job, uid] : [gid, job]);
+  // pets are global (v1.3): a pet works in this café when its owner plays here (seen in the last week)
+  const r = await query(`SELECT 1 FROM pets p JOIN branch_members b ON b.user_id = p.user_id AND b.guild_id = $1
+    WHERE p.guild_id = $3 AND p.job = $2 AND (p.trip_until IS NULL OR p.trip_until < now()) AND b.last_seen > now() - interval '7 days'
+    ${uid ? 'AND p.user_id = $4' : ''} LIMIT 1`, uid ? [gid, job, WORLD, uid] : [gid, job, WORLD]);
   return r.rowCount > 0;
 }
 

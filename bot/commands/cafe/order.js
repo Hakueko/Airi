@@ -401,13 +401,14 @@ async function place(client, guild, uid, opts = {}) {
       : `${emoji.coins} You need **${price}** credits for a ${it.name}. Try **/daily**, or chat and hang out in voice to earn more!`);
   }
   const refund = () => query(useFree ? 'UPDATE wallets SET free_drinks = free_drinks + 1 WHERE guild_id = $1 AND user_id = $2'
-    : 'UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', useFree ? [gid, uid] : [gid, uid, price]);
+    : 'UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', useFree ? [WORLD, uid] : [WORLD, uid, price]);
 
-  const ch = await guild.channels.fetch(cafe.channel_id).catch(() => null);
+  // the café's channel, or (a pop-up café, v1.3) right where the order was made
+  const ch = await guild.channels.fetch(cafe.channel_id ?? opts.channelId ?? '0').catch(() => null);
   if (!ch) {
     await refund();
     await pantry.putBack(gid, it).catch(() => {});
-    return fail('☕ I can\'t find the café channel. Please tell an admin to check **/start**. (You were not charged.)');
+    return fail('☕ I can\'t post the ticket here. Try ordering in another channel. (You were not charged.)');
   }
   const rushOn = cafe.rush_until && new Date(cafe.rush_until) > new Date();
   const r = await query(
@@ -536,6 +537,7 @@ module.exports = {
     const r = await place(interaction.client, interaction.guild, interaction.user.id, {
       item: interaction.options.getString('item'), note: interaction.options.getString('note'),
       forUser: interaction.options.getUser('for'), useFree: interaction.options.getBoolean('free') === true,
+      channelId: interaction.channelId,
     });
     return interaction.editReply(r.text);
   },

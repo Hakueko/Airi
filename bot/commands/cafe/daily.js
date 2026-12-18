@@ -8,6 +8,7 @@ const { getCafe, closedText } = require('../../lib/cafe');
 const { RULES, touchWallet } = require('../../lib/economy');
 
 const D = RULES.daily;
+const FREEZE_MAX = 2; // streak freezes you can hold (one earned every 7-day streak)
 const DAY = 86400e3;
 
 // 7 cups for the week: ☕ collected, 🎁 the 7th-day bonus, ▫️ still to come
@@ -17,10 +18,9 @@ function week(streak) {
 }
 
 module.exports = {
-  data: new SlashCommandBuilder()
+  data: require('../../lib/install').anywhere(new SlashCommandBuilder())
     .setName('daily')
-    .setDescription('Pick up your daily tip from the café jar 💰')
-    .setDMPermission(false),
+    .setDescription('Pick up your daily tip from the café jar 💰'),
 
   async execute(interaction) {
     const cafe = await getCafe(interaction.guildId);
@@ -42,23 +42,29 @@ module.exports = {
       });
     }
 
-    const kept = last && now - last < D.graceHours * 3600e3;
+    const inTime = last && now - last < D.graceHours * 3600e3;
+    // v1.3: a streak freeze saves the streak once when a day was missed (missed by up to a week)
+    const frozen = !inTime && last && w.streak_freezes > 0 && w.daily_streak > 1 && now - last < 8 * DAY;
+    const kept = inTime || frozen;
     const streak = kept ? w.daily_streak + 1 : 1;
+    const earnFreeze = streak % 7 === 0 && (w.streak_freezes - (frozen ? 1 : 0)) < FREEZE_MAX;
     const bonus = Math.min((streak - 1) * D.perStreak, D.maxStreakBonus);
     const weekly = streak % 7 === 0 ? D.weekBonus : 0;
     const total = D.base + bonus + weekly;
     const r = await query(
-      `UPDATE wallets SET credits = credits + $3, daily_last = now(), daily_streak = $4
+      `UPDATE wallets SET credits = credits + $3, daily_last = now(), daily_streak = $4, streak_freezes = streak_freezes + $5
        WHERE guild_id = $1 AND user_id = $2 AND (daily_last IS NULL OR daily_last <= now() - interval '1 day')
-       RETURNING credits`,
-      [WORLD, interaction.user.id, total, streak],
+       RETURNING credits, streak_freezes`,
+      [WORLD, interaction.user.id, total, streak, (earnFreeze ? 1 : 0) - (frozen ? 1 : 0)],
     );
     if (!r.rowCount) return interaction.editReply('💰 You just collected it! Check again tomorrow.');
 
-    const note = kept ? `🔥 **${streak}-day streak!**` : last ? '☁️ Your streak cooled down, starting fresh at day 1.' : '🌱 Your first tip! Come back tomorrow to start a streak.';
+    const note = frozen ? `🧊 A streak freeze saved your **${streak}-day streak!**` : kept ? `🔥 **${streak}-day streak!**` : last ? '☁️ Your streak cooled down, starting fresh at day 1.' : '🌱 Your first tip! Come back tomorrow to start a streak.';
     const parts = [`${D.base} tip`];
     if (bonus) parts.push(`+${bonus} streak`);
     if (weekly) parts.push(`+${weekly} weekly bonus 🎁`);
+    if (earnFreeze) parts.push('+1 streak freeze 🧊');
+    else if (r.rows[0].streak_freezes) parts.push(`🧊 ${r.rows[0].streak_freezes} freeze${r.rows[0].streak_freezes === 1 ? '' : 's'}`);
     const vote = await require('../../lib/votenudge').voteLine(interaction.client, interaction.user.id);
     await interaction.editReply({
       content: [

@@ -32,3 +32,12 @@ UPDATE cafes SET till = DEFAULT, total_sales = DEFAULT, xp = DEFAULT, level = DE
 DELETE FROM jobs WHERE NOT done AND kind IN ('order.abandon', 'order.auto', 'guest.leave', 'mishap.expire', 'pet.trip',
   'pet.mischief', 'shift.end', 'drop.fall', 'rush.end', 'town.vote', 'living.surpriseEnd');
 DELETE FROM bot_state WHERE key LIKE 'plate:%';
+
+-- Pop-up cafés: every server has a café the moment Airi joins (run by Airi until an admin opens the real one)
+ALTER TABLE cafes ADD COLUMN IF NOT EXISTS popup BOOLEAN NOT NULL DEFAULT false;
+UPDATE cafes SET popup = true, is_open = true WHERE channel_id IS NULL OR NOT is_open;
+
+-- Streak freezes: one earned every 7-day streak (max 2); a missed day uses one instead of losing the streak
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS streak_freezes SMALLINT NOT NULL DEFAULT 0;
+-- The first time someone plays anywhere (for Airi's personal welcome)
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS first_seen TIMESTAMPTZ;
