@@ -49,7 +49,7 @@ const STAT_TIERS = {};
 for (const [stat, emoji, names, about, tiers] of TIERED) {
   STAT_TIERS[stat] = tiers.map(([n, key], i) => {
     const big = i >= tiers.length - 1 && tiers.length > 2;
-    ACH[key] = { emoji, name: names[i], about: about.replace(/\{n\} (\w+?)s\b/, n === 1 ? '1 $1' : `${n} $1s`).replace('{n}', n).replace('{h}', Math.round(n / 60)), reward: REWARD[Math.min(i, REWARD.length - 1)], crate: big ? 'star' : null, stat, n };
+    ACH[key] = { emoji, name: names[i], about: (n === 1 ? about.replace(/\{n\} ((?:\w+ )?\w+?)s\b/, '1 $1') : about).replace('{n}', n).replace('{h}', Math.round(n / 60)), reward: REWARD[Math.min(i, REWARD.length - 1)], crate: big ? 'star' : null, stat, n };
     return { n, key };
   });
 }
