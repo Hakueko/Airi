@@ -53,4 +53,4 @@ function start(client, everyMs = 10_000) {
   timer = setInterval(run, everyMs);
 }
 
-module.exports = { on, schedule, start };
+module.exports = { on, schedule, start, _handlers: handlers };

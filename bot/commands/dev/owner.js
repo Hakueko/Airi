@@ -11,6 +11,8 @@
 //   airi road finish → finishes this café's current road level · airi road level 20 → jumps the road (quietly, unlocks included)
 //   airi town finish → finishes everything being built in this café's town (testing)
 //   airi give materials @user 50 → 50 of every town material
+//   airi hq approve|pause|revoke|resume [server id] → a Regional HQ (no id: this server) · airi hq build → rebuild this HQ's channels and roles
+//   airi licence revoke|restore|strike|senior|mentor|head @user → a barista licence
 //   airi preview milestone [200] → shows the server-count thank-you here · airi send milestone [200] → posts it in every café's news once
 const { query } = require('../../db');
 const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
@@ -26,7 +28,9 @@ const V12 = /^airi,?\s+(preview\s+v?1\.2|test\s+v?1\.2\s+(on|off))\s*$/i;
 const ROAD = /^airi,?\s+road\s+(finish|level\s+(\d{1,3}))\s*$/i;
 const TOWNFIN = /^airi,?\s+town\s+finish\s*$/i;
 const MATS = /^airi,?\s+give\s+materials\s+<@!?(\d+)>\s+(\d{1,4})\s*$/i;
-const isOwnerLine = (t) => TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
+const HQ = /^airi,?\s+hq\s+(approve|pause|revoke|resume|build)(?:\s+(\d{15,21}))?\s*$/i;
+const LIC = /^airi,?\s+licen[cs]e\s+(revoke|restore|strike|senior|mentor|head|barista)\s+<@!?(\d+)>\s*$/i;
+const isOwnerLine = (t) => HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
@@ -79,9 +83,43 @@ module.exports = {
       const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
       const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t); const ms = t && MILESTONE.exec(t); const ss = t && SETUP_STATS.test(t);
       const v12 = t && V12.exec(t); const rd = t && ROAD.exec(t); const mt = t && MATS.exec(t); const tf = t && TOWNFIN.test(t);
-      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf)) return;
+      const hqm = t && HQ.exec(t); const lic = t && LIC.exec(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf && !hqm && !lic)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
+      const say = (content) => message.reply({ content, allowedMentions: { parse: [] } }).catch(() => {});
+      if (hqm) { // v1.3: Regional HQs
+        const hq = require('../../lib/hq');
+        const gid = hqm[2] ?? message.guild.id; const act = hqm[1].toLowerCase();
+        const g = client.guilds.cache.get(gid);
+        if (act === 'build') {
+          if (!g) return say('-# Airi isn\'t in that server');
+          if (!(await hq.get(gid))) await query("INSERT INTO hqs (guild_id, status, name, decided_at) VALUES ($1, $2, $3, now())", [gid, gid === require('../../config').supportGuildId ? 'main' : 'trial', g.name]);
+          await hq.build(g, { main: gid === require('../../config').supportGuildId });
+          return say('🏛️ **HQ built** · Academy, order board, events and the barista roles are ready');
+        }
+        if (act === 'approve') {
+          if (!(await hq.get(gid))) await query("INSERT INTO hqs (guild_id, status, name, lead_id, applied_at) VALUES ($1, 'applied', $2, $3, now())", [gid, g?.name ?? null, g?.ownerId ?? null]);
+          const r = await hq.approve(client, gid, message.author.id);
+          return say(r.error ? `-# ${r.error}` : `✅ **${g?.name ?? gid} is an HQ (trial)**`);
+        }
+        await hq.setStatus(client, gid, { pause: 'paused', revoke: 'revoked', resume: 'active' }[act]);
+        return say(`🏛️ **${g?.name ?? gid}** · ${{ pause: 'paused', revoke: 'no longer an HQ', resume: 'active again' }[act]}`);
+      }
+      if (lic) { // v1.3: barista licences
+        const L = require('../../lib/licence');
+        const act = lic[1].toLowerCase(); const uid = lic[2];
+        if (!(await L.get(uid))) {
+          if (act === 'restore' || L.TIERS[act]) await L.issue(client, uid, message.guild.id);
+          else return say('-# they have no licence');
+        }
+        if (act === 'revoke') await L.revoke(client, uid, true);
+        else if (act === 'restore') { await L.revoke(client, uid, false); await query('UPDATE licences SET suspended_until = NULL, strikes = 0 WHERE user_id = $1', [uid]); }
+        else if (act === 'strike') await L.strike(client, uid);
+        else await L.setTier(client, uid, act);
+        const l = await L.get(uid);
+        return say(`🪪 <@${uid}> · ${L.label(l)} · ${l.revoked ? 'revoked' : l.suspended_until && new Date(l.suspended_until) > new Date() ? 'suspended' : 'valid'} · ${l.strikes} strikes`);
+      }
       if (v12) { // v1.2: the Send DM again, or switch this server in/out of the test
         const rel = require('../../lib/release');
         if (v12[2]) {

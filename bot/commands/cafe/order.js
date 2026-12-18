@@ -65,6 +65,7 @@ async function startRush(guildId, channel, party) {
 
 const AUTO_MS = 3 * 60_000; // Airi brews it herself if no barista claims it
 const AUTO_NO_ROLE_MS = 45_000; // faster when the café has no baristas at all
+const GLOBAL_AUTO_MS = 90_000; // on the global board with licensed baristas on shift: a bit longer for them to claim it
 const BREW_LIMIT_MS = 90_000; // a barista has this long to finish
 
 const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
@@ -122,6 +123,16 @@ async function editTicket(client, o, status, components = []) {
   return ch;
 }
 
+// A licensed barista just became a Senior Barista: tell them, and the HQ where they trained
+async function announcePromotion(client, uid, tier) {
+  const L = require('../../lib/licence');
+  const l = await L.get(uid);
+  const text = `⭐ **<@${uid}> is now a ${L.TIERS[tier].name}!**\n-# ${l.brews} brews from the global board · ${Math.round(l.shift_min / 60)} hours on shift · no strikes`;
+  const h = await require('../../lib/hq').get(l.hq_guild);
+  const ch = h?.channels?.events ? await client.channels.fetch(h.channels.events).catch(() => null) : null;
+  await ch?.send({ content: text, allowedMentions: { users: [uid] } }).catch(() => {});
+}
+
 // Hands the finished order to the guest and pays everyone. Runs once per order.
 async function serve(client, orderId, quality, baristaId = null) {
   const from = baristaId ? 'brewing' : null;
@@ -133,6 +144,12 @@ async function serve(client, orderId, quality, baristaId = null) {
   );
   const o = r.rows[0];
   if (!o) return null;
+  if (o.global_at) {
+    require('../../lib/board').clear(client, o.id).catch(() => {});
+    if (baristaId && !String(baristaId).startsWith('npc:') && baristaId !== o.user_id) {
+      require('../../lib/licence').brewed(client, baristaId).then((up) => up && announcePromotion(client, baristaId, up)).catch(() => {});
+    }
+  }
   const it = ITEM[o.item];
   const cafeNow = await getCafe(o.guild_id);
   const expires = new Date(Date.now() + levels.freshMs(cafeNow, it.type));
@@ -419,10 +436,18 @@ async function place(client, guild, uid, opts = {}) {
   );
   const o = r.rows[0];
   o.regular = (await servedCount(gid, uid)) >= 5;
-  const wait = cafe.barista_role ? AUTO_MS : AUTO_NO_ROLE_MS;
-  const status = cafe.barista_role
-    ? `⏳ waiting for a barista · if nobody's free, Airi takes it ${stamp(Date.now() + wait)}`
-    : `⏳ Airi brews it ${stamp(Date.now() + wait)}`;
+  // v1.3: no barista role (or "global" mode) → the global order board right away, with a little longer before
+  // Airi steps in when licensed baristas are on shift somewhere; "overflow" → the board after a minute
+  const board = require('../../lib/board');
+  const mode = cafe.order_mode ?? 'overflow';
+  const globalNow = !cafe.barista_role ? mode !== 'local' : mode === 'global';
+  const someone = globalNow ? (await board.onShift()).length > 0 : false;
+  const wait = cafe.barista_role ? AUTO_MS : someone ? GLOBAL_AUTO_MS : AUTO_NO_ROLE_MS;
+  const status = globalNow
+    ? `⏳ on the global order board${someone ? ' · licensed baristas are on shift' : ''} · if nobody's free, Airi takes it ${stamp(Date.now() + wait)}`
+    : cafe.barista_role
+      ? `⏳ waiting for a barista · if nobody's free, Airi takes it ${stamp(Date.now() + wait)}`
+      : `⏳ Airi brews it ${stamp(Date.now() + wait)}`;
   const duty = cafe.barista_role ? await barista.onDuty(gid) : [];
   o.ping = duty.length ? duty.map((u) => `<@${u}>`).join(' ') : cafe.barista_role ? `<@&${cafe.barista_role}>` : '';
   const msg = await ch.send({
@@ -433,6 +458,8 @@ async function place(client, guild, uid, opts = {}) {
   });
   await query('UPDATE orders SET message_id = $1 WHERE id = $2', [msg.id, o.id]);
   await scheduler.schedule('order.auto', new Date(Date.now() + wait), { id: o.id });
+  if (globalNow) await board.publish(client, o.id).catch((e) => console.warn('[board] publish', e.message));
+  else if (mode === 'overflow' && cafe.barista_role) await scheduler.schedule('order.global', new Date(Date.now() + board.OVERFLOW_MS), { id: o.id });
   await badges.announce(ch, uid, await badges.award(gid, uid, 'first_order'));
   if (!rushOn) maybeRush(gid, ch).catch(() => {});
   if (forUser) {
@@ -466,8 +493,14 @@ async function apiClaim(client, guild, member, orderId) {
   const o = (await query('SELECT * FROM orders WHERE id = $1 AND guild_id = $2', [orderId, guild.id])).rows[0];
   if (!o) return { error: 'This order is gone.' };
   const cafe = await getCafe(guild.id);
-  if (!cafe.barista_role && !o.npc) return { error: 'This café has no barista role, so Airi brews every order herself.' };
-  if (cafe.barista_role && !member.roles.cache.has(cafe.barista_role)) return { error: 'Only baristas can brew orders.' };
+  const local = cafe.barista_role && member.roles.cache.has(cafe.barista_role);
+  if (!local && o.global_at) {
+    const st = await require('../../lib/licence').state(client, member.id);
+    if (!st.ok) return { error: require('../../lib/licence').WHY[st.why].replace(/\*\*/g, '') };
+  } else {
+    if (!cafe.barista_role && !o.npc) return { error: 'This café has no barista role, so Airi brews every order herself.' };
+    if (cafe.barista_role && !local) return { error: 'Only baristas can brew orders.' };
+  }
   const r = await query("UPDATE orders SET status = 'brewing', barista_id = $2, claimed_at = now() WHERE id = $1 AND status = 'waiting' RETURNING *", [orderId, member.id]);
   if (!r.rowCount) return { error: 'Someone else is already on it!' };
   await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
@@ -604,6 +637,8 @@ module.exports = {
           ON CONFLICT (order_id) DO UPDATE SET stars = $4, at = now()`, [o.guild_id, interaction.user.id, o.item, n, o.id]);
         require('../../lib/stars').recompute(o.guild_id).catch(() => {});
         if (!had) require('../../lib/road').track(o.guild_id, interaction.user.id, 'review', 1).catch(() => {});
+        // v1.3: 4★ or 5★ for a barista from the global board is a heart for them (favourite baristas get pinged first)
+        if (!had && n >= 4 && o.global_at && o.barista_id && !String(o.barista_id).startsWith('npc:')) require('../../lib/board').heart(interaction.user.id, o.barista_id).catch(() => {});
         return interaction.update({
           content: `⭐ **Thanks!** You gave the ${ITEM[o.item].name} ${'★'.repeat(n)}${'☆'.repeat(5 - n)}\n-# a short note shows in the menu book for everyone`,
           components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`order:note:${o.id}`).setLabel('Add a short note').setEmoji('📝').setStyle(ButtonStyle.Secondary))],
@@ -629,13 +664,23 @@ module.exports = {
         if (!r.rowCount) return say('🫖 Too late, someone is already brewing it!');
         await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, o.user_id, o.price]);
         await require('../../lib/pantry').putBack(o.guild_id, ITEM[o.item]).catch(() => {});
+        require('../../lib/board').clear(interaction.client, orderId).catch(() => {});
         await interaction.update({ content: ticket(r.rows[0], cafe, `cancelled · ${o.price} credits refunded`), embeds: [], components: [] });
         return;
       }
 
       if (action === 'claim') {
-        if (!cafe.barista_role && !o.npc) return say('🤖 This café has no barista role, so Airi brews every order herself.');
-        if (cafe.barista_role && !interaction.member.roles.cache.has(cafe.barista_role)) return say(`🫖 Only <@&${cafe.barista_role}> can brew orders.`);
+        // v1.3: an order on the global board can be claimed by any licensed barista, from any HQ or café
+        const local = interaction.guildId === o.guild_id && cafe.barista_role && interaction.member?.roles.cache.has(cafe.barista_role);
+        let lic = null;
+        if (!local && o.global_at) {
+          const st = await require('../../lib/licence').state(interaction.client, interaction.user.id);
+          if (!st.ok) return say(`🎓 ${require('../../lib/licence').WHY[st.why]}`);
+          lic = st.licence;
+        } else {
+          if (!cafe.barista_role && !o.npc) return say('🤖 This café has no barista role, so Airi brews every order herself.');
+          if (cafe.barista_role && !local) return say(`🫖 Only <@&${cafe.barista_role}> can brew orders.`);
+        }
         // Baristas may brew their own order (no credits or XP for it); people without the role still can't brew
         const r = await query(
           "UPDATE orders SET status = 'brewing', barista_id = $2, claimed_at = now() WHERE id = $1 AND status = 'waiting' RETURNING *",
@@ -646,12 +691,21 @@ module.exports = {
           console.warn(`[order] claim #${orderId} by ${interaction.user.id} refused: status=${now?.status} barista=${now?.barista_id} (copy ${process.env.RENDER_INSTANCE_ID ?? 'local'})`);
           return say('🫖 Someone else is already on it!');
         }
+        if (o.global_at) {
+          await query('UPDATE orders SET barista_guild = $2 WHERE id = $1', [orderId, interaction.guildId]);
+          require('../../lib/board').clear(interaction.client, orderId).catch(() => {});
+        }
         const g = { item: o.item, gid: o.guild_id, steps: stepsFor(ITEM[o.item]), idx: 0, mistakes: 0, started: Date.now() };
         await scheduler.schedule('order.abandon', new Date(Date.now() + BREW_LIMIT_MS + 5000), { id: orderId });
-        await interaction.update({
-          content: ticket(r.rows[0], cafe, `<@${interaction.user.id}> (${(({ emoji: e, name }) => `${e} ${name}`)(barista.rankFor(await barista.brews(o.guild_id, interaction.user.id)))}) is brewing it…`),
-          embeds: [], components: [], allowedMentions: { parse: [] },
-        });
+        const who = lic ? require('../../lib/licence').label(lic)
+          : (({ emoji: e, name }) => `${e} ${name}`)(barista.rankFor(await barista.brews(o.guild_id, interaction.user.id)));
+        const status = `<@${interaction.user.id}> (${who}) is brewing it…`;
+        if (interaction.message?.id === o.message_id) {
+          await interaction.update({ content: ticket(r.rows[0], cafe, status), embeds: [], components: [], allowedMentions: { parse: [] } });
+        } else { // claimed from an HQ's order board: the guest's ticket updates in their café
+          await editTicket(interaction.client, r.rows[0], status);
+          await interaction.deferUpdate().catch(() => {});
+        }
         return interaction.followUp({ ...gameView(orderId, g), flags: MessageFlags.Ephemeral });
       }
 
@@ -736,6 +790,13 @@ module.exports = {
     const has = await query("SELECT 1 FROM jobs WHERE kind = 'barista.week' AND NOT done LIMIT 1").catch(() => null);
     if (has && !has.rowCount) await scheduler.schedule('barista.week', nextMonday());
 
+    // Nobody in the café took it within a minute: up on the global order board (v1.3)
+    scheduler.on('order.global', async (client, { id }) => {
+      const o = (await query('SELECT * FROM orders WHERE id = $1', [id])).rows[0];
+      if (o?.status !== 'waiting') return;
+      const r = await require('../../lib/board').publish(client, id);
+      if (r) await editTicket(client, r.order, '⏳ no barista free here, so it went up on the global order board · Airi takes it soon if nobody does');
+    });
     // Nobody claimed it in time: Airi brews it
     scheduler.on('order.auto', async (client, { id }) => {
       const o = (await query('SELECT status FROM orders WHERE id = $1', [id])).rows[0];
@@ -743,8 +804,15 @@ module.exports = {
     });
     // A barista claimed it but never finished: Airi finishes it
     scheduler.on('order.abandon', async (client, { id }) => {
-      const o = (await query('SELECT status FROM orders WHERE id = $1', [id])).rows[0];
+      const o = (await query('SELECT status, barista_id, global_at FROM orders WHERE id = $1', [id])).rows[0];
       if (o?.status === 'brewing') {
+        // v1.3: leaving a global order half-made is a strike on the licence
+        if (o.global_at && o.barista_id) {
+          const l = await require('../../lib/licence').strike(client, o.barista_id).catch(() => null);
+          const u = l ? await client.users.fetch(o.barista_id).catch(() => null) : null;
+          await u?.send(l.suspended ? '⛔ **Your barista licence is suspended for 7 days** · that was the third order left half-made'
+            : `⚠️ **A strike on your licence** · an order you claimed was left half-made, so Airi finished it\n-# ${l.strikes} of 3 · they fade with good brewing`).catch(() => {});
+        }
         await query("UPDATE orders SET barista_id = NULL WHERE id = $1 AND status = 'brewing'", [id]);
         await serve(client, id, 'airi');
       }

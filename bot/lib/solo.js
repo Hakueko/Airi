@@ -67,7 +67,7 @@ function view(s, note = '') {
 // A step (or a latte art pattern) was pressed
 async function press(client, gid, uid, stepId, pattern = null) {
   const s = sessions.get(`${gid}:${uid}`);
-  if (!s?.cur) return { content: '🧑‍🍳 This shift is over. Start a new one with **/shift**.', components: [] };
+  if (!s?.cur) return { content: '🧑‍🍳 This shift is over. Start a new one with **/counter solo**.', components: [] };
   const c = s.cur;
   if (c.steps[c.idx]?.id !== stepId) { c.mistakes += 1; return view(s, `-# ❌ not that one! next is ${c.steps[c.idx].label}`); }
   if (pattern) c.art = pattern;
