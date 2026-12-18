@@ -24,6 +24,7 @@ async function played(guildId, userId, game, won) {
        best = GREATEST(game_stats.best, CASE WHEN $4 = 1 THEN game_stats.streak + 1 ELSE 0 END)
      RETURNING streak, best, won, played`, [WORLD, userId, game, w]);
   if (w) require('./events').addPoints(guildId, userId, 1).catch(() => {}); // weekly tournament
+  if (w) require('./achieve').bump(userId, 'games_won', 1).catch(() => {});
   return r.rows[0];
 }
 

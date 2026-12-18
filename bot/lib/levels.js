@@ -33,6 +33,7 @@ async function check(client, guildId, userId) {
     await query('UPDATE wallets SET level = $3 WHERE guild_id = $1 AND user_id = $2 AND level IS NULL', [WORLD, userId, level]);
     return null;
   }
+  require('./achieve').reach(userId, 'level', level).catch(() => {});
   if (level <= w.level) return null;
   const won = await query('UPDATE wallets SET level = $3 WHERE guild_id = $1 AND user_id = $2 AND level < $3 RETURNING 1', [WORLD, userId, level]);
   if (!won.rowCount) return null;

@@ -99,6 +99,9 @@ async function finish(interaction, t, g) {
   const r = await query(`INSERT INTO errands (guild_id, user_id, day, done) VALUES ($1, $2, CURRENT_DATE, 1)
     ON CONFLICT (guild_id, user_id, day) DO UPDATE SET done = errands.done + 1 RETURNING done`, [WORLD, uid]);
   if (r.rows[0].done > PER_DAY) return interaction.update({ content: '🧺 **That was one errand too many today**\n-# come back tomorrow', components: [] });
+  require('../../lib/achieve').bump(uid, 'errands', 1).catch(() => {});
+  const found = await require('../../lib/collect').maybeDrop(uid, 0.08).catch(() => null);
+  if (found) g.found = found;
   const score = g.game === 'reel' ? g.caught / 3 : Math.max(0, (5 - g.miss) / 5);
   const late = Date.now() - g.started > LIMIT_MS;
   const k = late ? 0.4 : 0.5 + score * 0.5;
@@ -113,7 +116,7 @@ async function finish(interaction, t, g) {
     ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + 5`, [WORLD, uid, credits]);
   road.track(gid, uid, 'errand', 1).catch(() => {});
   const grade = late ? 'a bit slow, but done' : score >= 1 ? 'perfect run!' : score >= 0.6 ? 'nicely done' : 'done';
-  const back = await home(gid, uid, `${e.emoji} **${e.name}: ${grade}** · ${got.join(' · ')} · +${credits} credits`);
+  const back = await home(gid, uid, `${e.emoji} **${e.name}: ${grade}** · ${got.join(' · ')} · +${credits} credits${g.found ? ` · ✨ found a ${g.found.item.name}!` : ''}`);
   return interaction.update(back);
 }
 

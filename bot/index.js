@@ -77,6 +77,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await cmd.execute(interaction);
         await require('./lib/updatetip').maybeTip(interaction);
         await require('./lib/firstsip').maybeWelcome(interaction); // v1.3: Airi's personal welcome, once per player
+        await require('./lib/achieve').flush(interaction).catch(() => {}); // v1.3: new achievements, privately
       }
       return;
     }
@@ -84,6 +85,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const [prefix, ...args] = interaction.customId.split(':');
       const fn = components.get(prefix);
       if (fn) await fn(interaction, args);
+      if (fn) await require('./lib/achieve').flush(interaction).catch(() => {});
     }
   } catch (err) {
     console.error(`[interaction] ${interaction.commandName ?? interaction.customId}:`, err);

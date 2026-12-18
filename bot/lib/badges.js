@@ -43,18 +43,28 @@ const BADGES = {
 
 // Milestone badges (club_200, club_300, …) aren't listed above: they're made from their number
 const BUILDER = { garden: ['🌱', 'Garden'], bakery: ['🥐', 'Bakery'], terrace: ['☂️', 'Terrace'], roastery: ['🫘', 'Roastery'] };
-const info = (k) => BADGES[k]
+const info = (k) => (BADGES[k] ? { ...BADGES[k], reward: require('./achieve').ACH[k]?.reward ?? 25 } : null)
+  ?? require('./achieve').ACH[k]
   ?? (/^club_(\d+)$/.test(k) ? { emoji: '🎂', name: `${k.slice(5)} Club`, about: `Celebrated Airi reaching ${k.slice(5)} servers` } : null)
   // v1.2: a badge for every chapter of the Café Road, and one for everyone who built each town building
   ?? (/^road_(\d+)$/.test(k) ? { emoji: '📜', name: `Road chapter ${k.slice(5)}`, about: `Helped the café through chapter ${k.slice(5)} of the Café Road` } : null)
   ?? (/^builder_(\w+)$/.test(k) && BUILDER[k.slice(8)] ? { emoji: BUILDER[k.slice(8)][0], name: `${BUILDER[k.slice(8)][1]} Builder`, about: `Helped build the town's ${BUILDER[k.slice(8)][1].toLowerCase()}` } : null);
 
 // Returns the badge if it's new for them, otherwise null
+// v1.3: every badge is an achievement with a reward; this one is announced in the channel, so it counts as seen
 async function award(guildId, userId, badge) {
+  const a = require('./achieve');
+  if (a.ACH[badge]) {
+    const got = await a.award(userId, badge);
+    if (got) await query("UPDATE badges SET seen = true WHERE guild_id = '0' AND user_id = $1 AND badge = $2", [userId, badge]);
+    return got ? info(badge) : null;
+  }
   const r = await query(
     'INSERT INTO badges (guild_id, user_id, badge) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING badge',
     [WORLD, userId, badge],
   );
+  if (r.rowCount) await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, 25)
+    ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + 25`, [WORLD, userId]);
   return r.rowCount ? info(badge) : null;
 }
 
@@ -67,7 +77,7 @@ async function list(guildId, userId) {
 async function announce(channel, userId, badge) {
   if (!badge || !channel) return;
   const ch = channel?.guildId ? (await require('./cafelog').logChannel(channel.client, channel.guildId)) ?? channel : channel;
-  await ch?.send({ content: `-# ${badge.emoji} <@${userId}> earned the **${badge.name}** badge!`, allowedMentions: { parse: [] } }).catch(() => {});
+  await ch?.send({ content: `-# ${badge.emoji} <@${userId}> unlocked **${badge.name}**!${badge.reward ? ` +${badge.reward} credits` : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
 }
 
 module.exports = { BADGES, info, award, list, announce };

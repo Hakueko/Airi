@@ -160,6 +160,7 @@ module.exports = {
     }
     if (['play', 'train', 'feed'].includes(sub)) {
       const p0 = await getPet(gid, uid);
+      if (p0) require('../../lib/achieve').bump(uid, 'pet_care', 1).catch(() => {});
       if (require('../../lib/petlife').onTrip(p0)) return interaction.reply({ content: `🧭 **${p0.name}** is out exploring, back <t:${Math.floor(new Date(p0.trip_until) / 1000)}:R>.`, flags: MessageFlags.Ephemeral });
     }
     if (sub === 'play') {

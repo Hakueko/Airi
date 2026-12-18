@@ -51,6 +51,7 @@ async function brewed(client, uid) {
     WHERE user_id = $1 RETURNING *`, [uid])).rows[0];
   if (l && l.tier === 'barista' && l.brews >= SENIOR.brews && l.shift_min >= SENIOR.shiftMin && l.strikes === 0) {
     await setTier(client, uid, 'senior');
+    await require('./achieve').award(uid, 'senior').catch(() => {});
     return 'senior';
   }
   return null;
@@ -58,6 +59,7 @@ async function brewed(client, uid) {
 async function setTier(client, uid, tier) {
   if (!TIERS[tier]) return null;
   const l = (await query('UPDATE licences SET tier = $2, promoted_at = now() WHERE user_id = $1 RETURNING *', [uid, tier])).rows[0];
+  if (l && tier === 'mentor') await require('./achieve').award(uid, 'mentor').catch(() => {});
   if (l) await syncRoles(client, uid).catch(() => {});
   return l;
 }

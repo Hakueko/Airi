@@ -248,6 +248,7 @@ async function complete(gid, row, parts) {
     [gid, next, JSON.stringify(nextParts), JSON.stringify(stars), lv]);
   const helpers = (await query('SELECT user_id, amount FROM road_help WHERE guild_id = $1 AND level = $2 ORDER BY amount DESC', [gid, lv])).rows;
   const pay = (isBoss(lv) ? 60 : 15) + st * 5;
+  for (const h of helpers) require('./achieve').bump(h.user_id, 'road', 1).catch(() => {});
   for (const [i, h] of helpers.entries()) {
     await query(`INSERT INTO wallets (guild_id, user_id, credits, xp) VALUES ($1, $2, $3, $4)
       ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + $4`, [WORLD, h.user_id, pay + (i === 0 ? 20 : 0), 10]);

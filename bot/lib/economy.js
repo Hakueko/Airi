@@ -47,6 +47,8 @@ async function earn(guildId, userId, source, { credits, xp, minutes = 0, message
     [WORLD, userId, credits, cap, xp, minutes, message ? 1 : 0, guildId],
   );
   require('./world').seen(guildId, userId).catch(() => {});
+  if (message) require('./achieve').bump(userId, 'messages', 1).catch(() => {});
+  if (minutes) require('./achieve').bump(userId, 'voice_min', minutes).catch(() => {});
 }
 
 module.exports = { RULES, earn, touchWallet };

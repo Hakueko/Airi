@@ -152,6 +152,14 @@ async function serve(client, orderId, quality, baristaId = null) {
       require('../../lib/licence').brewed(client, baristaId).then((up) => up && announcePromotion(client, baristaId, up)).catch(() => {});
     }
   }
+  const ach = require('../../lib/achieve');
+  if (baristaId && baristaId !== o.user_id && !String(baristaId).startsWith('npc:')) {
+    ach.bump(baristaId, 'brews', 1).catch(() => {});
+    if (quality === 'perfect') ach.bump(baristaId, 'perfect', 1).catch(() => {});
+    if (o.global_at) ach.bump(baristaId, 'global', 1).catch(() => {});
+    require('../../lib/collect').maybeDrop(baristaId, quality === 'perfect' ? 0.05 : 0.03).catch(() => {});
+  }
+  if (!o.npc) ach.bump(o.user_id, 'orders', 1).catch(() => {});
   const it = ITEM[o.item];
   const cafeNow = await getCafe(o.guild_id);
   const expires = new Date(Date.now() + levels.freshMs(cafeNow, it.type));
@@ -628,6 +636,8 @@ module.exports = {
         const ch = await editTicket(interaction.client, t, `served by <@${t.barista_id}> · ${QUALITY[t.quality]}`, [tipRow(t)]);
         await require('../../lib/cafelog').log(interaction.client, t.guild_id, { content: `-# 💝 <@${t.user_id}> tipped <@${t.barista_id}> **${n}** credits. So sweet!`, allowedMentions: { users: [t.barista_id] } }).catch(() => {});
         await badges.announce(ch, t.user_id, await badges.award(t.guild_id, t.user_id, 'tipper'));
+        require('../../lib/achieve').bump(t.user_id, 'tips_given', 1).catch(() => {});
+        require('../../lib/achieve').bump(t.barista_id, 'tips_got', 1).catch(() => {});
         return interaction.editReply({ content: `💝 You tipped **${n}** credits. Thank you!`, components: [] });
       }
 

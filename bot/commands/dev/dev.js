@@ -80,7 +80,7 @@ if (!process.env.DEV_GUILD_ID) {
         await query(
           `INSERT INTO orders (guild_id, user_id, item, price, status, served_at, quality)
            SELECT $1, $2, 'ChaiTeaLatte', 0, 'served', now(), 'airi' FROM generate_series(1, 25)`, [interaction.guildId, interaction.user.id]);
-        return interaction.reply({ content: '🪑 Added 25 served orders for you. Try **/mug**!', flags: MessageFlags.Ephemeral });
+        return interaction.reply({ content: '🪑 Added 25 served orders for you. Try **/collection mug**!', flags: MessageFlags.Ephemeral });
       }
       if (interaction.options.getSubcommand() === 'credits') {
         const n = interaction.options.getInteger('amount');

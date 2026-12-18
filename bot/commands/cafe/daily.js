@@ -58,6 +58,7 @@ module.exports = {
       [WORLD, interaction.user.id, total, streak, (earnFreeze ? 1 : 0) - (frozen ? 1 : 0)],
     );
     if (!r.rowCount) return interaction.editReply('💰 You just collected it! Check again tomorrow.');
+    require('../../lib/achieve').reach(interaction.user.id, 'streak', streak).catch(() => {});
 
     const note = frozen ? `🧊 A streak freeze saved your **${streak}-day streak!**` : kept ? `🔥 **${streak}-day streak!**` : last ? '☁️ Your streak cooled down, starting fresh at day 1.' : '🌱 Your first tip! Come back tomorrow to start a streak.';
     const parts = [`${D.base} tip`];
