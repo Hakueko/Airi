@@ -110,6 +110,7 @@ module.exports = {
         content: [`🧳 **You visited ${r.cafe.name}** in ${r.g.name}`,
           `-# ${r.cafe.tagline ? `"${r.cafe.tagline}" · ` : ''}level ${r.cafe.level} · ${require('../../lib/stars').show(r.cafe.stars)}${sis.length ? ` · ${sis.length} sister café${sis.length === 1 ? '' : 's'}` : ''}`,
           `-# they poured you a ${r.drink.emoji} **${r.drink.name}**${r.first ? ` · +${GIFT.credits * (r.sis ? 2 : 1)} credits, +${GIFT.xp * (r.sis ? 2 : 1)} XP${r.sis ? ' (sister café!)' : ''}` : ' · you already visited today'}`,
+          await require('../../lib/branch').line(r.g.id).then((l) => (l ? `-# ${l}` : '')).catch(() => ''),
           r.st?.fresh ? `-# 🛂 new passport stamp · ${r.st.count} café${r.st.count === 1 ? '' : 's'} so far${r.st.reward ? ` · +${r.st.reward.credits} bonus credits` : ''}` : ''].filter(Boolean).join('\n'),
         files: pic ? [pic] : [], components: [],
       });

@@ -134,10 +134,15 @@ module.exports = {
       .addStringOption((o) => o.setName('item').setDescription('What to sell').setRequired(true).setAutocomplete(true))
       .addIntegerOption((o) => o.setName('price').setDescription('Credits for one').setRequired(true).setMinValue(1).setMaxValue(50000))
       .addIntegerOption((o) => o.setName('amount').setDescription('How many (default 1)').setMinValue(1).setMaxValue(20)))
-    .addSubcommand((s) => s.setName('mine').setDescription('Your stall: what you\'re selling'))),
+    .addSubcommand((s) => s.setName('mine').setDescription('Your stall: what you\'re selling'))
+    .addSubcommand((s) => s.setName('prices').setDescription('Price history: what something sold for lately')
+      .addStringOption((o) => o.setName('item').setDescription('Which thing').setRequired(true).setAutocomplete(true)))),
 
   async autocomplete(interaction) {
     const typed = interaction.options.getFocused().toLowerCase();
+    if (interaction.options.getSubcommand(false) === 'prices') { // any item, not only yours
+      return interaction.respond(Object.values(C.ITEMS).filter((i) => !i.bound && i.name.toLowerCase().includes(typed)).slice(0, 25).map((i) => ({ name: i.name.slice(0, 100), value: i.id }))).catch(() => {});
+    }
     const have = await C.owned(interaction.user.id);
     const list = [...have.entries()].map(([k, n]) => ({ it: C.ITEMS[k], n })).filter((x) => x.it && x.it.name.toLowerCase().includes(typed))
       .sort((a, b) => b.n - a.n).slice(0, 25);
@@ -149,6 +154,18 @@ module.exports = {
     const uid = interaction.user.id;
     if (sub === 'browse') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await browse(uid, interaction.options.getString('shelf'))); }
     if (sub === 'mine') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await mine(uid)); }
+    if (sub === 'prices') { // v1.3 #36: the last sales, the average and the guide price
+      const item = interaction.options.getString('item');
+      if (!C.ITEMS[item]) return interaction.reply({ content: '📈 Pick something from the list that pops up.', flags: eph });
+      const sales = (await query("SELECT price, qty, sold_at FROM market WHERE item = $1 AND state = 'sold' ORDER BY sold_at DESC LIMIT 10", [item])).rows;
+      const open = (await query("SELECT min(price)::int AS lo, count(*)::int AS n FROM market WHERE item = $1 AND state = 'open'", [item])).rows[0];
+      const avg = sales.length ? Math.round(sales.reduce((a, s) => a + s.price, 0) / sales.length) : null;
+      const spark = sales.length > 1 ? (() => { const ps = sales.map((s) => s.price).reverse(); const lo = Math.min(...ps); const hi = Math.max(...ps); return ps.map((p) => '▁▂▃▄▅▆▇█'[hi === lo ? 3 : Math.round(((p - lo) / (hi - lo)) * 7)]).join(''); })() : '';
+      return interaction.reply({ content: [`📈 **${C.ITEMS[item].name}** · ${C.RARITY[C.ITEMS[item].rarity].emoji} ${C.RARITY[C.ITEMS[item].rarity].name}`,
+        `-# guide price ${guide(item)} credits${avg ? ` · last ${sales.length} sales average **${avg}**` : ' · no sales yet'}${open.n ? ` · ${open.n} for sale now, from ${open.lo}` : ''}`,
+        spark ? `-# ${spark} (oldest → newest)` : '',
+        ...sales.slice(0, 5).map((s) => `-# ${s.price} credits${s.qty > 1 ? ` (×${s.qty})` : ''} · <t:${Math.floor(new Date(s.sold_at).getTime() / 1000)}:R>`)].filter(Boolean).join('\n'), flags: eph });
+    }
     // sell
     const why = await P.canTrade(uid);
     if (why) return interaction.reply({ content: `🌱 ${why}`, flags: eph });

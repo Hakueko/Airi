@@ -250,6 +250,17 @@ async function serve(client, orderId, quality, baristaId = null) {
   }
   const ch = await editTicket(client, o, `${selfBrew ? `brewed by ${by} themselves` : `served by ${by}${lic}`} · ${QUALITY[quality]} · fresh ${stamp(expires)}${o.bonus ? ` · ${o.bonus}` : ''}`, rows);
 
+  // v1.3 (#3): a pop-up café nudges its admins at 25, 100 and 250 drinks: everything they'd unlock by opening it
+  if (cafeNow.popup && !cafeNow.virtual) {
+    const n = (await query("SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served'", [o.guild_id])).rows[0].n;
+    const step = [250, 100, 25].find((x) => n >= x);
+    if (step && (cafeNow.nudged ?? 0) < step) {
+      await query('UPDATE cafes SET nudged = $2 WHERE guild_id = $1', [o.guild_id, step]);
+      await ch?.send({ content: [`☕ **Your members already served ${n} drinks in this pop-up café!**`,
+        '-# an admin can open the real café with **/cafe open**: its own name and look, café news, the town, role rewards, events and the whole Café Road · everything so far is kept'].join('\n'), allowedMentions: { parse: [] } }).catch(() => {});
+    }
+  }
+
   // Badges
   if (baristaId && !selfBrew) {
     await badges.announce(ch, baristaId, await badges.award(o.guild_id, baristaId, 'first_brew'));
@@ -491,7 +502,7 @@ async function place(client, guild, uid, opts = {}) {
   const r = await query(
     `INSERT INTO orders (guild_id, user_id, item, price, note, channel_id, special, rush, for_user, free, critic)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-    [gid, uid, it.id, price, opts.note ?? null, ch.id, !useFree && it.id === dailySpecial(gid), Boolean(rushOn),
+    [gid, uid, it.id, price, (cafe.notes_off ? null : opts.note ?? null), ch.id, !useFree && it.id === dailySpecial(gid), Boolean(rushOn),
       forUser?.id ?? null, useFree, Math.random() < CRITIC_CHANCE || require('../../lib/devflags').critic.delete(`${gid}:${uid}`)],
   );
   const o = r.rows[0];

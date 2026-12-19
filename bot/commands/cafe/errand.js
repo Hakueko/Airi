@@ -38,6 +38,7 @@ const ERRANDS = {
 const PICK_POOL = ['beans', 'milk', 'cream', 'cocoa', 'sugar', 'flour', 'butter', 'eggs', 'berries', 'lemons', 'mint', 'vanilla', 'caramel', 'tea', 'apples', 'honey', 'bananas'];
 
 async function available(gid) {
+  if (gid === WORLD) return Object.entries(ERRANDS).filter(([, e]) => !e.unlock && e.place === 0).map(([k]) => k); // v1.3 #4: anywhere, the first street
   const r = await road.get(gid);
   const placeIdx = Math.floor((road.chapterOf(Math.min(r.level, 300)) - 1) / 3);
   return Object.entries(ERRANDS).filter(([, e]) => (e.unlock ? road.unlocked(gid, e.unlock) : e.place <= placeIdx)).map(([k]) => k);
@@ -58,7 +59,7 @@ async function home(gid, uid, note = '') {
   const basket = Object.entries(mine).filter(([k, n]) => k.startsWith('ing:') && n > 0).map(([k, n]) => `${town.itemName(k).split(' ')[0]} ${n}`);
   const rows = [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('errand:go').setPlaceholder(done >= PER_DAY ? 'No errands left today' : 'Pick an errand…')
     .setDisabled(done >= PER_DAY).addOptions(keys.map((k) => ({ label: ERRANDS[k].name, value: k, emoji: ERRANDS[k].emoji, description: ERRANDS[k].about.slice(0, 100) }))))];
-  if (basket.length) rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('errand:pantry').setLabel('Give my basket to the pantry').setEmoji('🧺').setStyle(ButtonStyle.Success)));
+  if (basket.length && gid !== WORLD) rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('errand:pantry').setLabel('Give my basket to the pantry').setEmoji('🧺').setStyle(ButtonStyle.Success)));
   return {
     content: [note,
       `🧺 **Errands around town** · ${PER_DAY - Math.min(done, PER_DAY)} of ${PER_DAY} left today`,
@@ -122,7 +123,8 @@ async function finish(interaction, t, g) {
   const credits = Math.round(8 + 12 * score);
   await query(`INSERT INTO wallets (guild_id, user_id, credits, xp) VALUES ($1, $2, $3, 5)
     ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3, xp = wallets.xp + 5`, [WORLD, uid, credits]);
-  road.track(gid, uid, 'errand', 1).catch(() => {});
+  if (gid !== WORLD) road.track(gid, uid, 'errand', 1).catch(() => {});
+  else require('../../lib/worldroad').track(null, uid, 'errand', 1).catch(() => {});
   const grade = late ? 'a bit slow, but done' : score >= 1 ? 'perfect run!' : score >= 0.6 ? 'nicely done' : 'done';
   const back = await home(gid, uid, `${e.emoji} **${e.name}: ${grade}** · ${got.join(' · ')} · +${credits} credits${g.found ? ` · ✨ found a ${g.found.item.name}!` : ''}`);
   return interaction.update(back);
@@ -130,9 +132,10 @@ async function finish(interaction, t, g) {
 
 module.exports = {
   release: '1.2',
-  data: new SlashCommandBuilder().setName('errand').setDescription('Run a one-minute errand around town for materials and ingredients').setDMPermission(false),
+  data: require('../../lib/install').anywhere(new SlashCommandBuilder().setName('errand').setDescription('Run a one-minute errand around town for materials and ingredients')),
   ERRANDS,
   async execute(interaction) {
+    if (!require('../../lib/install').here(interaction)) return interaction.reply({ ...(await home(WORLD, interaction.user.id)), flags: MessageFlags.Ephemeral }); // v1.3 #4
     const gid = interaction.guildId;
     if (!(await release.isOn(gid))) return interaction.reply({ content: '🧺 **Errands are coming soon**', flags: MessageFlags.Ephemeral });
     const cafe = await getCafe(gid);
@@ -141,7 +144,7 @@ module.exports = {
   },
   components: {
     errand: async (interaction, [action, a, b, c]) => {
-      const gid = interaction.guildId; const uid = interaction.user.id;
+      const gid = require('../../lib/install').here(interaction) ? interaction.guildId : WORLD; const uid = interaction.user.id;
       if (action === 'go') {
         const key = interaction.values[0];
         if (!(await available(gid)).includes(key)) return interaction.update(await home(gid, uid, '🔒 That errand isn\'t open here yet.'));
@@ -154,6 +157,7 @@ module.exports = {
         setTimeout(() => games.delete(t), LIMIT_MS * 3).unref?.();
         return interaction.update(view(t, g));
       }
+      if (action === 'pantry' && gid === WORLD) return interaction.deferUpdate();
       if (action === 'pantry') {
         const mine = await town.mats(gid, uid);
         const P = require('../../lib/pantry');

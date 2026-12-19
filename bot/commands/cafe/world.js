@@ -1,6 +1,6 @@
 // /world (v1.3): the Airi world. The Plaza (a shared feed of big moments and short posts from players
 // everywhere), the café of the week, and (see lib/worldroad.js, lib/seasons.js) the world road, seasons and leagues.
-const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder } = require('discord.js');
 const { query } = require('../../db');
 const plaza = require('../../lib/plaza');
 const scheduler = require('../../lib/scheduler');
@@ -75,26 +75,39 @@ async function seasonView(interaction, note = '') {
 }
 
 // Café divisions by this week's rank (Diamond top 5%, Gold next 15%, Silver next 30%, Bronze the rest) and the top baristas
-const DIV = (rank, total) => (rank <= Math.max(1, Math.ceil(total * 0.05)) ? '💎 Diamond' : rank <= Math.ceil(total * 0.2) ? '🥇 Gold' : rank <= Math.ceil(total * 0.5) ? '🥈 Silver' : '🥉 Bronze');
-async function leagueView(interaction) {
+// v1.3 (#52, #41): the café leagues in four divisions by size, and the world rankings (weekly or all-time)
+async function leagueView(interaction, board = 'cafes') {
   const living = require('../../lib/living');
-  const top = await living.standings(5);
   const gid = require('../../lib/install').here(interaction) ? interaction.guildId : null;
-  const mine = gid ? await living.rankOf(gid) : null;
-  const total = mine?.total ?? top.length;
-  const baristas = (await query(`SELECT barista_id, count(*)::int AS n, count(*) FILTER (WHERE quality = 'perfect')::int AS p FROM orders
-    WHERE status = 'served' AND barista_id IS NOT NULL AND barista_id NOT LIKE 'npc:%' AND barista_id <> user_id AND served_at > $1
-    GROUP BY barista_id ORDER BY count(*) + count(*) FILTER (WHERE quality = 'perfect') DESC LIMIT 5`, [living.monday()])).rows;
+  const div = gid ? await living.divisionOf(gid) : living.DIVISIONS[3];
   const medal = (i) => ['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`;
+  const since = living.monday();
+  const B = {
+    cafes: ['☕ Cafés', 'cups served this week'],
+    baristas: ['🫖 Baristas', 'brews this week (+1 for each perfect one)', `SELECT barista_id AS u, count(*) + count(*) FILTER (WHERE quality = 'perfect') AS n FROM orders WHERE status = 'served' AND barista_id IS NOT NULL AND barista_id NOT LIKE 'npc:%' AND barista_id NOT IN ('airi', 'deleted') AND barista_id <> user_id AND served_at > $1 GROUP BY 1`],
+    alltime: ['🏅 All-time baristas', 'every brew ever', `SELECT barista_id AS u, count(*) AS n FROM orders WHERE status = 'served' AND barista_id IS NOT NULL AND barista_id NOT LIKE 'npc:%' AND barista_id NOT IN ('airi', 'deleted') AND barista_id <> user_id AND $1::timestamptz IS NOT NULL GROUP BY 1`],
+    critics: ['📝 Critics', 'reviews written this week', "SELECT user_id AS u, count(*) AS n FROM reviews WHERE user_id <> 'critic' AND at > $1 GROUP BY 1"],
+    collectors: ['📖 Collectors', 'different things collected (all-time)', 'SELECT user_id AS u, count(*) AS n FROM collection WHERE $1::timestamptz IS NOT NULL GROUP BY 1'],
+    suppliers: ['🧺 Suppliers', 'errands run this week', 'SELECT user_id AS u, sum(done) AS n FROM errands WHERE day >= $1::date GROUP BY 1'],
+    builders: ['🧱 Builders', 'help given to town buildings (all-time)', 'SELECT user_id AS u, sum(amount) AS n FROM town_help WHERE $1::timestamptz IS NOT NULL GROUP BY 1'],
+  };
+  const b = B[board] ?? B.cafes;
+  let lines;
+  if (board === 'cafes') {
+    const top = await living.divisionStandings(div.key, 8);
+    const mine = gid ? (await living.divisionStandings(div.key, 1000)).find((t) => t.guild_id === gid) : null;
+    lines = [`-# ${div.emoji} **${div.name} league**${gid ? ' (your café\'s division)' : ''} · divisions by size: ${living.DIVISIONS.map((d) => `${d.emoji} ${d.name}`).join(' · ')} · top 3 each week get a trophy`,
+      ...(top.length ? top.map((t, i) => `-# ${medal(i)} ${(t.name ?? 'a café').slice(0, 30)} · ${t.cups} cup${t.cups === 1 ? '' : 's'}`) : ['-# nobody yet this week!']),
+      mine && mine.rank > 8 ? `-# your café: #${mine.rank} · ${mine.cups} cups` : ''];
+  } else {
+    const r = (await query(`${b[2]} ORDER BY n DESC LIMIT 8`, [since])).rows;
+    lines = r.length ? r.map((x, i) => `-# ${medal(i)} <@${x.u}> · ${x.n}`) : ['-# nobody yet!'];
+  }
   return {
-    content: ['🏆 **The leagues** · this week',
-      '-# **cafés** · cups served this week, in divisions',
-      ...top.map((t, i) => `-# ${medal(i)} ${(t.name ?? 'a café').slice(0, 30)} · ${t.cups} cup${t.cups === 1 ? '' : 's'} · ${DIV(t.rank, Math.max(total, top.length))}`),
-      mine ? `-# your café: #${mine.rank} of ${mine.total} · ${DIV(mine.rank, mine.total)}` : '',
-      '-# **baristas** · brews (+1 for each perfect one) this week, everywhere',
-      ...(baristas.length ? baristas.map((b, i) => `-# ${medal(i)} <@${b.barista_id}> · ${b.n} brew${b.n === 1 ? '' : 's'} · ${b.p} perfect`) : ['-# nobody yet this week!']),
-      '-# the barista championship crowns the month\'s best baristas on the 1st'].filter(Boolean).join('\n'),
-    components: [tabs('league')], files: [], allowedMentions: { parse: [] },
+    content: [`🏆 **The leagues & rankings** · ${b[0]}`, `-# ${b[1]}`, ...lines.filter(Boolean)].join('\n'),
+    components: [tabs('league'), new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('world:rank').setPlaceholder('Another ranking…')
+      .addOptions(Object.entries(B).map(([k, v]) => ({ label: v[0].replace(/^\S+ /, ''), value: k, emoji: v[0].split(' ')[0], description: v[1].slice(0, 100), default: k === board }))))],
+    files: [], allowedMentions: { parse: [] },
   };
 }
 
@@ -103,7 +116,7 @@ async function eventView(interaction) {
   const on = e && e.until > Date.now();
   const fest = require('../../lib/festival').current?.();
   const W = require('../../lib/worldroad'); const r = await W.get();
-  const toBoss = 5 - ((r.level - 1) % 5) - 1;
+  const toBoss = 10 - ((r.level - 1) % 10) - 1;
   return {
     content: ['🎉 **In the Airi world right now**',
       on ? `-# 🎉 **${e.name}** · ×${e.mult} season points · until <t:${Math.floor(e.until / 1000)}:R>` : '-# no world event right now · they come with festivals and special days',
@@ -152,6 +165,8 @@ async function pickCafeOfWeek(client) {
     [JSON.stringify({ gid: r.guild_id, name: cafe.name, at: Date.now(), cups: r.cups, guests: r.guests })]);
   await query('UPDATE cafes SET cotw = cotw + 1, till = till + 300 WHERE guild_id = $1', [r.guild_id]);
   await plaza.add('cotw', `${cafe.name}${g ? ` (${g.name})` : ''} is the café of the week! ${r.guests} happy guests, ${r.cups} cups`, { guildId: r.guild_id });
+  await require('../../lib/branch').give(r.guild_id, 'cotw', 'café of the week');
+  for (const ch of await require('../../lib/hq').allChannels(client, 'plaza').catch(() => [])) await ch.send({ content: `🌟 **Café of the week: ${cafe.name}** · visit them with **/visit**`, allowedMentions: { parse: [] } }).catch(() => {}); // #48
   await require('../../lib/cafelog').log(client, r.guild_id, { content: `🌟 **${cafe.name} is the café of the week in the Airi world!**\n-# ${r.guests} happy guests and ${r.cups} cups this week · +300 credits in the till · cafés everywhere can visit with **/visit**` }).catch(() => {});
   return r;
 }
@@ -206,6 +221,7 @@ module.exports = {
         const v = { road: roadView, season: seasonView, league: leagueView, event: eventView, plaza: plazaView }[a] ?? plazaView;
         return interaction.editReply(await v(interaction));
       }
+      if (action === 'rank') return interaction.update(await leagueView(interaction, interaction.values[0]));
       if (action === 'idea') {
         const r = await require('../../lib/club').suggest(interaction.client, interaction.user, interaction.fields.getTextInputValue('n').trim(), interaction.fields.getTextInputValue('a').trim(), a === 'hot');
         return interaction.reply({ content: r.error ? `💡 ${r.error}` : `💡 **Thank you!** Your idea is up for votes${r.posted ? ' in the community server\'s #recipe-ideas' : ''} · the most-voted one joins every menu on the 15th`, flags: eph });

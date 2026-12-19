@@ -64,7 +64,7 @@ const soloRow = (gid, uid) => new ActionRowBuilder().addComponents(new ButtonBui
   .setEmoji('🧑‍🍳').setStyle(ButtonStyle.Primary).setDisabled(solo.left(gid, uid) <= 0));
 
 module.exports = {
-  data: new SlashCommandBuilder()
+  data: require('../../lib/install').anywhere(new SlashCommandBuilder()
     .setName('counter')
     .setDescription('The barista counter: the global order board, shifts and solo shifts ⏱️')
     .addSubcommand((s) => s.setName('board').setDescription('Open orders from cafés everywhere (licensed baristas)'))
@@ -75,11 +75,12 @@ module.exports = {
       .addUserOption((o) => o.setName('friend').setDescription('Who brews with you').setRequired(true))
       .addStringOption((o) => o.setName('recipe').setDescription('Which duo drink (a surprise if empty)').addChoices(
         ...Object.entries(require('../../lib/duo').RECIPES).map(([k, r]) => ({ name: `${r.emoji} ${r.name}`, value: k })))))
-    .setDMPermission(false),
+    ),
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(false) ?? 'shift';
-    if (sub === 'board') return boardPage(interaction);
+    if (sub === 'board') return boardPage(interaction); // v1.3 #21: the global board works anywhere, even in DMs
+    if (!require('../../lib/install').here(interaction) && sub !== 'shift') return interaction.reply({ content: '⏱️ That part of the counter is in servers with Airi · **/counter board** works anywhere', flags: MessageFlags.Ephemeral });
     if (sub === 'stats') return statsPage(interaction);
     if (sub === 'duo') {
       const f = interaction.options.getUser('friend');
@@ -92,8 +93,9 @@ module.exports = {
     if (sub === 'solo') {
       return interaction.reply({ content: '🧑‍🍳 **Solo shift**\n-# five regulars come in one after another, just for you · brew each one cleanly for combos, tips and hearts', components: [soloRow(gid, interaction.user.id)], flags: MessageFlags.Ephemeral });
     }
-    // a licensed barista who isn't one of this café's baristas: the global board shift
+    // a licensed barista who isn't one of this café's baristas: the global board shift (anywhere)
     const lic = await L.get(interaction.user.id);
+    if (!require('../../lib/install').here(interaction)) return lic ? globalShift(interaction) : interaction.reply({ content: `🎓 ${L.WHY.none}`, flags: MessageFlags.Ephemeral });
     const cafeRole = (await getCafe(gid)).barista_role;
     if (lic && !(cafeRole && interaction.member.roles.cache.has(cafeRole))) return globalShift(interaction);
     const uid = interaction.user.id;

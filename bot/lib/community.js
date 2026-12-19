@@ -152,7 +152,7 @@ function setup(client) {
   const JOBS = {
     'community.digest': [async (c) => { await digest(c); await founders(c); }, () => new Date(Date.now() + 15 * 60e3)],
     'community.monday': [hubStart, () => nextAt(10, 1)],
-    'community.sunday': [async (c) => { await graduations(c); await memberOfWeek(c); await hubResults(c); await gazette(c); }, () => nextAt(18, 0)],
+    'community.sunday': [async (c) => { await graduations(c); await memberOfWeek(c); await hubResults(c); await gazette(c); await require('./branch').sisterWeek(c); }, () => nextAt(18, 0)],
     'community.month': [baristaOfMonth, () => nextAt(12, null, 1)],
   };
   for (const [k, [fn, next]] of Object.entries(JOBS)) {

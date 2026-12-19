@@ -108,6 +108,19 @@ async function maybe(client, gid) {
 }
 
 // ---------- Café league (cups served Monday–Sunday, between every café) ----------
+// v1.3 (#52): four divisions by size, so small cafés race small cafés: by people who played there in the last 30 days
+const DIVISIONS = [
+  { key: 'little', name: 'Little', emoji: '🌱', max: 15 }, { key: 'cosy', name: 'Cosy', emoji: '🫖', max: 50 },
+  { key: 'busy', name: 'Busy', emoji: '☕', max: 150 }, { key: 'grand', name: 'Grand', emoji: '🏰', max: Infinity },
+];
+let sizes = { at: 0, map: new Map() };
+async function sizeMap() {
+  if (Date.now() - sizes.at < 3600e3) return sizes.map;
+  const r = (await query("SELECT guild_id, count(*)::int AS n FROM branch_members WHERE last_seen > now() - interval '30 days' GROUP BY guild_id")).rows;
+  sizes = { at: Date.now(), map: new Map(r.map((x) => [x.guild_id, x.n])) };
+  return sizes.map;
+}
+async function divisionOf(gid) { const n = (await sizeMap()).get(gid) ?? 0; return DIVISIONS.find((d) => n <= d.max); }
 function monday(d = new Date()) { const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); m.setUTCDate(m.getUTCDate() - ((m.getUTCDay() + 6) % 7)); return m; }
 async function standings(limit = 10, week = monday()) {
   const end = new Date(week.getTime() + 7 * 86400e3);
@@ -120,13 +133,24 @@ async function rankOf(gid, week = monday()) {
     FROM orders WHERE status = 'served' AND served_at >= $1 AND served_at < $2 GROUP BY guild_id) x WHERE guild_id = $3`, [week, end, gid]);
   return r.rows[0] ?? null;
 }
+// Standings inside one division (v1.3)
+async function divisionStandings(div, limit = 10, week = monday()) {
+  const all = await standings(1000, week); const m = await sizeMap();
+  const d = DIVISIONS.find((x) => x.key === div);
+  let i = 0;
+  return all.filter((t) => { const n = m.get(t.guild_id) ?? 0; return DIVISIONS.find((x) => n <= x.max) === d; }).slice(0, limit).map((t) => ({ ...t, rank: ++i }));
+}
 async function closeLeague(client) {
   const week = new Date(monday().getTime() - 7 * 86400e3);
   const top = await standings(500, week);
   for (const t of top) await query('INSERT INTO league_results (week, guild_id, rank, cups) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [week, t.guild_id, t.rank, t.cups]);
-  for (const t of top.slice(0, 3)) {
-    const ch = await require('./cafelog').logChannel(client, t.guild_id).catch(() => null);
-    await ch?.send({ content: `🏆 **${['🥇 First', '🥈 Second', '🥉 Third'][t.rank - 1] ?? `#${t.rank}`} place in the café league!**\n-# ${t.cups} cups served last week, out of ${top.length} cafés · see **/world league**`, allowedMentions: { parse: [] } }).catch(() => {});
+  for (const d of DIVISIONS) { // the top 3 of each division
+    const div = await divisionStandings(d.key, 3, week);
+    for (const t of div) {
+      await require('./branch').give(t.guild_id, `league${t.rank}`, `${d.name} league, ${['first', 'second', 'third'][t.rank - 1]}`);
+      const ch = await require('./cafelog').logChannel(client, t.guild_id).catch(() => null);
+      await ch?.send({ content: `🏆 **${['🥇 First', '🥈 Second', '🥉 Third'][t.rank - 1]} place in the ${d.emoji} ${d.name} league!**\n-# ${t.cups} cups served last week · a trophy for your branch page · see **/world league**`, allowedMentions: { parse: [] } }).catch(() => {});
+    }
   }
 }
 
@@ -236,4 +260,4 @@ async function gazette(client) {
   }
 }
 
-module.exports = { SURPRISES, surprise, surpriseEnd, surpriseNow, BUNDLES, merchant, buyBundle, mysteryCustomer, maybe, standings, rankOf, closeLeague, monday, STORY, MYSTERIES, weeklyMystery, mysteryClue, solve, gazette };
+module.exports = { DIVISIONS, divisionOf, divisionStandings, SURPRISES, surprise, surpriseEnd, surpriseNow, BUNDLES, merchant, buyBundle, mysteryCustomer, maybe, standings, rankOf, closeLeague, monday, STORY, MYSTERIES, weeklyMystery, mysteryClue, solve, gazette };

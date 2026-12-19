@@ -71,6 +71,8 @@ function living(cafe, note = '') {
     `-# global order board: ${MODES[cafe.order_mode ?? 'overflow']}`,
     `-# licensed baristas: ${cafe.licence_role ? `🟢 get <@&${cafe.licence_role}> here` : '🔴 no role · pick one below to give it to everyone here with an Airi barista licence'}`,
     `-# the Plaza: ${cafe.plaza_on === false ? '🔴 hidden in this server' : '🟢 shown (the Airi world\'s shared feed)'} · visitors: ${cafe.visitors_on === false ? '🔴 not taking visitors' : '🟢 other servers can visit with /visit'}`,
+    `-# Plaza in café news: ${cafe.plaza_news ? '🟢 the big moments from everywhere are posted in the café news' : '🔴 off'} · order notes: ${cafe.notes_off ? '🔴 off (guests can\'t add notes)' : '🟢 on (filtered)'}`,
+    `-# welcome drink for visitors: ${cafe.welcome_drink && require('../../lib/cafe').ITEM[cafe.welcome_drink] ? require('../../lib/cafe').ITEM[cafe.welcome_drink].name : 'Airi picks one'}`,
   ].filter(Boolean);
   return {
     content: lines.join('\n'), embeds: [], allowedMentions: { parse: [] },
@@ -87,7 +89,11 @@ function living(cafe, note = '') {
       new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('settings:plaza').setLabel(cafe.plaza_on === false ? 'Show the Plaza' : 'Hide the Plaza').setEmoji('🏙️').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId('settings:visitors').setLabel(cafe.visitors_on === false ? 'Welcome visitors' : 'No visitors').setEmoji('🧳').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('settings:pnews').setLabel(cafe.plaza_news ? 'Plaza news off' : 'Plaza in news').setEmoji('🌍').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('settings:notes').setLabel(cafe.notes_off ? 'Allow notes' : 'No order notes').setEmoji('📝').setStyle(ButtonStyle.Secondary),
       ),
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('settings:wdrink').setPlaceholder('🥤 The welcome drink for visitors…')
+        .addOptions(require('../../lib/cafe').ITEMS.filter((i) => i.type === 'drink').slice(0, 25).map((i) => ({ label: i.name, value: i.id, emoji: i.emoji, default: i.id === cafe.welcome_drink })))),
     ],
   };
 }
@@ -195,6 +201,15 @@ module.exports = {
           for (const l of (await query('SELECT user_id FROM licences WHERE NOT revoked')).rows) { if (g.members.cache.has(l.user_id)) await L.syncRoles(interaction.client, l.user_id).catch(() => {}); }
         }
         return interaction.editReply(living(await getCafe(g.id), role ? `✅ Licensed baristas here get ${role}.` : '✅ No licence role.'));
+      }
+      if (action === 'pnews' || action === 'notes') { // v1.3 #44, #58
+        const col = action === 'pnews' ? 'plaza_news' : 'notes_off';
+        await query(`UPDATE cafes SET ${col} = NOT ${col} WHERE guild_id = $1`, [g.id]);
+        return interaction.editReply(living(await getCafe(g.id), '✅ Saved.'));
+      }
+      if (action === 'wdrink') { // v1.3 #45
+        await query('UPDATE cafes SET welcome_drink = $2 WHERE guild_id = $1', [g.id, interaction.values[0]]);
+        return interaction.editReply(living(await getCafe(g.id), '✅ Visitors get that as their welcome drink.'));
       }
       if (action === 'plaza' || action === 'visitors') {
         const col = action === 'plaza' ? 'plaza_on' : 'visitors_on';
