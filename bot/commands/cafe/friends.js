@@ -84,7 +84,7 @@ module.exports = {
       const me = interaction.user.globalName ?? interaction.user.username;
       await require('../../lib/notes').add(to.id, `💌 A postcard from ${me}: "${text.slice(0, 120)}" · **/friends mailbox**`);
       const pic = useCard ? await C.itemCard(useCard, { owner: me }).catch(() => null) : null;
-      await to.send({ content: `💌 **A postcard from ${me}!**\n> ${text}`, files: pic ? [pic] : [], allowedMentions: { parse: [] } }).catch(() => {});
+      await to.send({ content: `💌 **A postcard from ${me}!**\n> ${text}`, files: pic ? [pic] : [], components: [require('../../lib/invite').inviteRow(interaction.client, 'Add Airi')], allowedMentions: { parse: [] } }).catch(() => {}); // #86
       return interaction.reply({ content: `💌 **Postcard sent to <@${to.id}>!**${useCard ? `\n-# on your ${C.ITEMS[useCard].name}` : ''}`, flags: eph, allowedMentions: { parse: [] } });
     }
     if (sub === 'mailbox') {

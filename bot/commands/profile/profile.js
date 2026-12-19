@@ -55,6 +55,24 @@ async function reminders(interaction) {
   });
 }
 
+async function titlePage(interaction, note = '') {
+  const T = require('../../lib/titles'); const uid = interaction.user.id;
+  await T.checkBooster(interaction.client, uid).catch(() => {});
+  const [list, fr, w] = await Promise.all([T.earned(uid), T.frames(uid), T.wearing(uid)]);
+  const payload = {
+    content: [`🏷️ **Your title and frame**`, `-# wearing: ${w.title ? `**${require('../../lib/achieve').ACH[w.title]?.name}**` : 'your level rank'} · ${w.frame ? T.FRAMES[w.frame].name.toLowerCase() : 'no frame'}`,
+      `-# every achievement is a title (${list.length} so far) · frames: ${Object.entries(T.FRAMES).filter(([k]) => k !== 'none').map(([k, f]) => `${fr.includes(k) ? '✅' : '▫️'} ${f.name.replace(' frame', '')} (${f.about})`).join(' · ')}`, note ? `-# ${note}` : ''].filter(Boolean).join('\n'),
+    flags: MessageFlags.Ephemeral,
+    components: [
+      ...(list.length ? [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('profile:title').setPlaceholder('Wear a title…')
+        .addOptions([{ label: 'My level rank (no title)', value: '-', emoji: '🪪' }, ...list.slice(-24).map((t) => ({ label: t.name.slice(0, 100), value: t.key, emoji: t.emoji, default: t.key === w.title }))]))] : []),
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('profile:frame').setPlaceholder('Pick a frame…')
+        .addOptions(fr.map((k) => ({ label: T.FRAMES[k].name, value: k, default: k === (w.frame ?? 'none') })))),
+    ],
+  };
+  return note ? interaction.update(payload) : interaction.reply(payload);
+}
+
 // guild: null when Airi isn't in this server (installed on someone's account) or in DMs: the world view
 async function gather(guild, user) {
   const gid = guild?.id ?? WORLD; const uid = user.id;
@@ -85,12 +103,18 @@ async function gather(guild, user) {
     buddy: friend?.displayName ?? null, married: Boolean(partner), rankEmoji: levels.rankOf(lv.level).emoji,
     // v1.3: the Airi world on the card
     ...(await (async () => {
-      const [show, col, lic] = await Promise.all([
+      const [show, col, lic, fav, st, wear] = await Promise.all([
         query("SELECT showcase FROM wallets WHERE guild_id = '0' AND user_id = $1", [uid]),
         query('SELECT count(*)::int AS n FROM collection WHERE user_id = $1', [uid]),
         require('../../lib/licence').get(uid),
+        query("SELECT item, count(*)::int AS n FROM orders WHERE user_id = $1 AND status = 'served' GROUP BY item ORDER BY n DESC LIMIT 1", [uid]),
+        query('SELECT count(*)::int AS n FROM passport WHERE user_id = $1', [uid]).catch(() => ({ rows: [{ n: 0 }] })),
+        require('../../lib/titles').wearing(uid),
       ]);
-      return { showcase: show.rows[0]?.showcase ?? [], collected: col.rows[0].n, licence: lic && !lic.revoked ? require('../../lib/licence').label(lic).replace(/^\S+ /, '') : null };
+      const T = require('../../lib/titles'); const { ITEM } = require('../../lib/cafe');
+      return { showcase: show.rows[0]?.showcase ?? [], collected: col.rows[0].n, licence: lic && !lic.revoked ? require('../../lib/licence').label(lic).replace(/^\S+ /, '') : null,
+        fav: fav.rows[0] ? ITEM[fav.rows[0].item]?.name ?? null : null, stamps: st.rows[0]?.n ?? 0,
+        title: wear.title ? (require('../../lib/achieve').ACH[wear.title]?.name ?? null) : null, frame: wear.frame ? T.FRAMES[wear.frame] : null };
     })()),
   };
 }
@@ -136,6 +160,7 @@ module.exports = {
       .addIntegerOption((o) => o.setName('year').setDescription('Which year (this one if empty)').setMinValue(2025).setMaxValue(2100)))
     .addSubcommand((s) => s.setName('moments').setDescription('Your moment postcards: licence, rare finds, bosses, sets'))
     .addSubcommand((s) => s.setName('reminders').setDescription('Pick the reminders Airi may DM you (all off by default)'))
+    .addSubcommand((s) => s.setName('title').setDescription('Wear one of your achievements as a title, and pick a frame for your card'))
     .addSubcommand((s) => s.setName('privacy').setDescription('What Airi keeps about you, and deleting your data')),
 
   async execute(interaction) {
@@ -148,6 +173,7 @@ module.exports = {
     if (sub === 'wrapped') return wrapped(interaction);
     if (sub === 'moments') return moments(interaction);
     if (sub === 'reminders') return reminders(interaction);
+    if (sub === 'title') return titlePage(interaction);
     if (sub === 'privacy') return require('../../lib/privacy').view(interaction);
     if (sub === 'bio') {
       const now = (await query('SELECT bio FROM users WHERE user_id = $1', [interaction.user.id])).rows[0]?.bio ?? '';
@@ -174,6 +200,12 @@ module.exports = {
     privacy: (interaction, args) => require('../../lib/privacy').onButton(interaction, args),
     profile: async (interaction, [action, arg]) => {
       if (action === 'moment') return moments(interaction, interaction.values[0]);
+      if (action === 'title' || action === 'frame') {
+        const T = require('../../lib/titles'); const v = interaction.values[0];
+        if (action === 'title') { const ok = v === '-' || (await T.earned(interaction.user.id)).some((t) => t.key === v); if (ok) await T.set(interaction.user.id, { title: v === '-' ? null : v }); }
+        else if ((await T.frames(interaction.user.id)).includes(v)) await T.set(interaction.user.id, { frame: v === 'none' ? null : v });
+        return titlePage(interaction, 'saved · see it on /profile view');
+      }
       if (action === 'share') {
         const M = require('../../lib/moments'); const m = await M.get(arg);
         if (!m || m.user_id !== interaction.user.id) return interaction.reply({ content: '💌 That postcard is gone.', flags: MessageFlags.Ephemeral });

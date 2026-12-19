@@ -33,6 +33,8 @@ module.exports = {
     .addUserOption((o) => o.setName('user').setDescription('Who gets it').setRequired(true))
     .addStringOption((o) => o.setName('item').setDescription('Something from your collection').setAutocomplete(true))
     .addIntegerOption((o) => o.setName('credits').setDescription('Or some credits').setMinValue(1).setMaxValue(300))
+    .addStringOption((o) => o.setName('crate').setDescription('Or buy them a gift crate (you pay, they open it)').addChoices(
+      { name: '📦 Small Crate · 60 credits', value: 'small' }, { name: '🎁 Big Crate · 150 credits', value: 'big' }, { name: '🧺 Grand Crate · 400 credits', value: 'grand' }))
     .addStringOption((o) => o.setName('note').setDescription('A little note').setMaxLength(120))),
 
   async autocomplete(interaction) {
@@ -45,9 +47,10 @@ module.exports = {
   async execute(interaction) {
     const from = interaction.user; const to = interaction.options.getUser('user');
     const item = interaction.options.getString('item'); const credits = interaction.options.getInteger('credits') ?? 0;
+    const crate = interaction.options.getString('crate'); const cratePrice = crate ? C.CRATES[crate].price : 0; // v1.3 #37
     const raw = interaction.options.getString('note')?.trim() ?? '';
     if (to.bot || to.id === from.id) return interaction.reply({ content: '🎁 Pick someone else to spoil!', flags: eph });
-    if (!item && !credits) return interaction.reply({ content: '🎁 Choose something from your collection, or some credits.', flags: eph });
+    if (!item && !credits && !crate) return interaction.reply({ content: '🎁 Choose something from your collection, some credits or a gift crate.', flags: eph });
     if (item && !C.ITEMS[item]) return interaction.reply({ content: '🎁 Pick something from the list that pops up.', flags: eph });
     if (raw && require('../../lib/wordfilter').isBad(raw)) return interaction.reply({ content: '🎁 Let\'s keep notes kind. Try different words?', flags: eph });
     if (await P.muted(from.id)) return interaction.reply({ content: '🎁 You can\'t send gifts right now.', flags: eph });
@@ -64,6 +67,11 @@ module.exports = {
         if (!r.rowCount) return 'You don\'t have that anymore.';
         await q('DELETE FROM collection WHERE user_id = $1 AND item = $2 AND qty = 0', [from.id, item]);
       }
+      if (crate) {
+        const r = await q("UPDATE wallets SET credits = credits - $2 WHERE guild_id = '0' AND user_id = $1 AND credits >= $2 RETURNING 1", [from.id, cratePrice]);
+        if (!r.rowCount) return `A ${C.CRATES[crate].name} costs ${cratePrice} credits.`;
+        await q(`INSERT INTO crates (user_id, crate, qty) VALUES ($1, $2, 1) ON CONFLICT (user_id, crate) DO UPDATE SET qty = crates.qty + 1`, [to.id, crate]);
+      }
       if (credits) {
         const r = await q("UPDATE wallets SET credits = credits - $2 WHERE guild_id = '0' AND user_id = $1 AND credits >= $2 RETURNING 1", [from.id, credits]);
         if (!r.rowCount) return `You need ${credits} credits for that.`;
@@ -78,7 +86,7 @@ module.exports = {
     const got = item ? await C.give(to.id, item, 1, 'gift') : null;
     await require('../../lib/audit').log('gift', { actor: from.id, target: to.id, guildId: interaction.guildId, data: { item, credits } });
     require('../../lib/achieve').bump(from.id, 'gifts', 1).catch(() => {});
-    const what = [item ? `**${C.ITEMS[item].name}**` : '', credits ? `**${credits} credits**` : ''].filter(Boolean).join(' and ');
+    const what = [item ? `**${C.ITEMS[item].name}**` : '', credits ? `**${credits} credits**` : '', crate ? `a ${C.CRATES[crate].emoji} **${C.CRATES[crate].name}**` : ''].filter(Boolean).join(' and ');
     const name = (u) => u.globalName ?? u.username;
     const here = interaction.guild && await interaction.guild.members.fetch(to.id).catch(() => null);
     if (here) {
@@ -91,7 +99,7 @@ module.exports = {
     // somewhere else: a note for next time, and a DM if they're open
     const msg = `🎁 ${name(from)} sent you ${what.replace(/\*\*/g, '')}${raw ? ` · "${raw}"` : ''}`;
     await require('../../lib/notes').add(to.id, msg);
-    await to.send({ content: `💌 **A gift arrived from the Airi world!**\n-# ${msg.slice(2)}`, allowedMentions: { parse: [] } }).catch(() => {});
+    await to.send({ content: `💌 **A gift arrived from the Airi world!**\n-# ${msg.slice(2)}${crate ? ' · open it in /collection' : ''}`, components: [require('../../lib/invite').inviteRow(interaction.client, 'Add Airi')], allowedMentions: { parse: [] } }).catch(() => {}); // #86
     return interaction.reply({ content: `💌 **Sent!** · ${what} is on its way to ${name(to)}\n-# they'll find it the next time they visit Airi`, flags: eph });
   },
 };

@@ -38,11 +38,15 @@ const bar = (f, n = 10) => '▰'.repeat(Math.round(Math.max(0, Math.min(1, f)) *
 async function roadView(interaction) {
   const W = require('../../lib/worldroad');
   const r = await W.get(); const me = await W.myHelp(interaction.user.id); const tops = await W.topServers(3);
-  const boss = W.isBoss(r.level) ? W.BOSSES[(r.level / 5 - 1) % W.BOSSES.length] : null;
+  const boss = W.isBoss(r.level) ? W.bossName(r.level) : null;
   const done = r.parts.reduce((s, p) => s + Math.min(1, p.have / p.need), 0) / r.parts.length;
+  const share = interaction.guildId ? await W.shareOf(interaction.guildId).catch(() => null) : null;
+  const next = W.unlockFor(r.level);
   return {
-    content: [`🗺️ **The World Road** · ${r.seasonName} · level ${r.level}${boss ? ` · 🐉 **${boss}**` : ''}`,
+    content: [`🗺️ **The World Road** · chapter ${W.chapterOf(r.level)} (${r.seasonName}) · level ${r.level} of ${r.chapterEnd}${boss ? ` · 🐉 **${boss}**` : ''}`,
       `-# ${bar(done)} ${Math.round(done * 100)}% · ${W.line(r.parts)}`,
+      `-# this level unlocks for everyone: ${next.text} · finish the chapter this season and everyone who helped gets 🏆 **The Golden Cup** · the road never resets`,
+      share && share.mine ? `-# ☕ this café's share this season: ${share.pct}% (${share.mine})` : '',
       `-# everyone in every server moves it: brewing, orders, errands, reviews, latte art · each level pays everyone who helped ${W.PAY.level} credits (top 3: +${W.PAY.top})${boss ? ' · this boss gives everyone who helps a 🌟 Star Crate' : ''}`,
       `-# you: ${me.level} on this level · ${me.season} this season over ${me.levels} level${me.levels === 1 ? '' : 's'}`,
       tops.length ? `-# 🏅 busiest servers: ${tops.map((t, i) => `${['🥇', '🥈', '🥉'][i]} ${interaction.client.guilds.cache.get(t.guild_id)?.name ?? 'a café'} (${t.n})`).join(' · ')}` : ''].filter(Boolean).join('\n'),

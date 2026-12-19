@@ -205,6 +205,11 @@ async function graduate(client, interaction, r) {
   const l = await L.issue(client, r.user_id, r.hq_guild);
   await save(r.user_id, { step: 'done', passed_at: new Date(), data: {} });
   await require('../../lib/achieve').award(r.user_id, 'graduate').catch(() => {});
+  if (r.mentor) { // their mentor's reward (#10)
+    await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ('0', $1, 60) ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + 60`, [r.mentor]);
+    await require('../../lib/achieve').award(r.mentor, 'guided').catch(() => {});
+    await require('../../lib/notes').add(r.mentor, `🧑‍🏫 Your trainee graduated from the Academy! +60 credits for mentoring`);
+  }
   const gu = await client.users.fetch(r.user_id).catch(() => null);
   require('../../lib/plaza').add('graduate', `${gu?.globalName ?? gu?.username ?? 'A new barista'} graduated from the Barista Academy · ${L.label(l)}`, { userId: r.user_id, guildId: r.hq_guild }).catch(() => {});
   await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ('0', $1, 150)
@@ -234,11 +239,21 @@ module.exports = {
     .setDescription('The Barista Academy: train with Airi for your barista licence 🎓')
     .addSubcommand((s) => s.setName('start').setDescription('Start (or continue) your training (in an Airi HQ)'))
     .addSubcommand((s) => s.setName('licence').setDescription('Your barista licence').addUserOption((o) => o.setName('user').setDescription('Someone else\'s licence')))
+    .addSubcommand((s) => s.setName('mentor').setDescription('Mentors: take a trainee under your wing (they get hints, you get a reward when they graduate)')
+      .addUserOption((o) => o.setName('trainee').setDescription('Who you\'ll mentor').setRequired(true)))
     .addSubcommand((s) => s.setName('skills').setDescription('Your barista rank and skills').addUserOption((o) => o.setName('user').setDescription('Someone else (optional)')))),
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(false) ?? 'start';
     if (sub === 'skills') return require('../profile/barista').execute(interaction); // v1.3: was /barista
+    if (sub === 'mentor') { // #10: Mentors and Head Baristas guide trainees
+      const t = interaction.options.getUser('trainee');
+      if (!L.perksOf(await L.tierOf(interaction.user.id)).mentor) return interaction.reply({ content: '🧑‍🏫 Mentoring is for 🧑‍🏫 Mentors and 👑 Head Baristas (given by the main HQ staff).', flags: MessageFlags.Ephemeral });
+      const r = await query("UPDATE academy_runs SET mentor = $2 WHERE user_id = $1 AND step <> 'done' AND (mentor IS NULL OR mentor = $2) RETURNING step", [t.id, interaction.user.id]);
+      if (!r.rowCount) return interaction.reply({ content: `🧑‍🏫 <@${t.id}> isn't in training right now (or already has a mentor).`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      await require('../../lib/notes').add(t.id, `🧑‍🏫 ${interaction.user.globalName ?? interaction.user.username} is your Academy mentor now! Ask them anything · good luck ☕`);
+      return interaction.reply({ content: `🧑‍🏫 **You're <@${t.id}>'s mentor!**\n-# they're on the ${r.rows[0].step} step · when they graduate you get 60 credits`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    }
     const uid = interaction.user.id;
     const eph = MessageFlags.Ephemeral;
     if (sub === 'licence') {

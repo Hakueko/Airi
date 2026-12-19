@@ -43,6 +43,13 @@ const ONE_OFF = {
   season_pass: { emoji: '🎐', name: 'Season complete', about: 'Finished a season pass', reward: 200, crate: 'season' },
   world_boss: { emoji: '🐉', name: 'Boss brew', about: 'Helped beat a world boss', reward: 100 },
   airi_bond: { emoji: '🤍', name: 'Airi\'s friend', about: 'Reached bond level 10 with Airi', reward: 150 },
+  guided: { emoji: '🧑‍🏫', name: 'Good teacher', about: 'Mentored a trainee to graduation', reward: 60 },
+  botm: { emoji: '💝', name: 'Barista of the month', about: 'Got the most hearts from guests in a month', reward: 250, crate: 'season' },
+  member_week: { emoji: '🌼', name: 'Member of the week', about: 'Chosen as your café\'s member of the week', reward: 50 },
+  inviter: { emoji: '💌', name: 'Founder', about: 'Brought Airi to a server that became an active café', reward: 150, crate: 'star' },
+  ambassador: { emoji: '🕊️', name: 'Ambassador', about: 'Brought Airi to three active cafés', reward: 300, crate: 'season' },
+  booster: { emoji: '💎', name: 'Booster', about: 'Boosted the Airi community server', reward: 0 },
+  hq_official: { emoji: '🏛️', name: 'Official HQ', about: 'Staff of an Official Airi HQ', reward: 100 },
   champion_barista: { emoji: '🏆', name: 'Barista champion', about: 'Won the monthly barista championship', reward: 200, crate: 'season' },
 };
 const REWARD = [10, 25, 50, 100, 150, 200, 200];

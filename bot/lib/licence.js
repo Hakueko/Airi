@@ -4,11 +4,28 @@
 const { query } = require('../db');
 
 const TIERS = {
+  trainee: { name: 'Trainee', emoji: '🎓', rank: 0 },
   barista: { name: 'Barista', emoji: '☕', rank: 1 },
   senior: { name: 'Senior Barista', emoji: '⭐', rank: 2 },
   mentor: { name: 'Mentor', emoji: '🧑‍🏫', rank: 3 },
   head: { name: 'Head Barista', emoji: '👑', rank: 4 },
 };
+// What each tier unlocks (#10): drinks at once on the global board, extra latte art patterns, mentoring, moderation
+const PERKS = {
+  trainee: { orders: 0, about: 'in training: practice brews in the Academy' },
+  barista: { orders: 1, about: 'brews orders from the global board, one at a time' },
+  senior: { orders: 2, patterns: ['crown', 'swan', 'rosetta'], about: 'two orders at once, and the crown, swan and rosetta pours everywhere' },
+  mentor: { orders: 2, patterns: ['crown', 'swan', 'rosetta', 'star'], mentor: true, about: 'everything a Senior has, and mentoring trainees (/academy mentor)' },
+  head: { orders: 3, patterns: ['crown', 'swan', 'rosetta', 'star', 'moon'], mentor: true, mod: true, about: 'three orders at once, mentoring, and keeping the world kind (/hq mute)' },
+};
+// The tier someone is at, Trainee included (in the Academy, no licence yet)
+async function tierOf(uid) {
+  const l = await get(uid);
+  if (l && !l.revoked) return l.tier ?? 'barista';
+  const r = (await query("SELECT 1 FROM academy_runs WHERE user_id = $1 AND step <> 'done'", [uid])).rowCount;
+  return r ? 'trainee' : null;
+}
+const perksOf = (tier) => PERKS[tier] ?? PERKS.barista;
 const SENIOR = { brews: 100, shiftMin: 600 }; // 100 global brews and 10 hours on shift, no strikes
 const STRIKES_TO_SUSPEND = 3;
 const SUSPEND_DAYS = 7;
@@ -106,4 +123,4 @@ async function syncRoles(client, uid) {
 
 const label = (l) => `${TIERS[l.tier]?.emoji ?? '☕'} ${TIERS[l.tier]?.name ?? 'Barista'} #${pad(l.number)}`;
 
-module.exports = { TIERS, SENIOR, STRIKES_TO_SUSPEND, WHY, pad, get, state, issue, brewed, setTier, strike, revoke, syncRoles, label };
+module.exports = { PERKS, tierOf, perksOf, TIERS, SENIOR, STRIKES_TO_SUSPEND, WHY, pad, get, state, issue, brewed, setTier, strike, revoke, syncRoles, label };

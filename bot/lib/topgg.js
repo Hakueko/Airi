@@ -75,6 +75,18 @@ async function claim(client, guildId, userId) {
     await levels.check(client, guildId, userId);
     await query('UPDATE wallets SET credits = credits + $3, xp = xp + $4 WHERE guild_id = $1 AND user_id = $2', [WORLD, userId, out.credits, out.xp]);
     out.level = await levels.check(client, guildId, userId);
+    // v1.3 (#84): a 💌 Vote Crate for every vote, and a 🌟 Star Crate on every 7-vote streak (votes within 36 hours)
+    const C = require('./collect');
+    await C.grantCrate(userId, 'vote', got.rowCount);
+    const times = (await query('SELECT voted_at FROM votes WHERE user_id = $1 ORDER BY voted_at DESC LIMIT 60', [userId])).rows.map((r) => new Date(r.voted_at).getTime());
+    let streak = times.length ? 1 : 0;
+    for (let i = 1; i < times.length && times[i - 1] - times[i] <= 36 * 3600e3; i += 1) streak += 1;
+    out.streak = streak; out.crates = got.rowCount;
+    const stars = (await query("SELECT n FROM player_stats WHERE user_id = $1 AND stat = 'vote_star_at'", [userId])).rows[0]?.n ?? 0;
+    if (streak >= 7 && streak % 7 === 0 && Number(stars) !== times[0]) {
+      await C.grantCrate(userId, 'star', 1); out.star = true;
+      await query(`INSERT INTO player_stats (user_id, stat, n) VALUES ($1, 'vote_star_at', $2) ON CONFLICT (user_id, stat) DO UPDATE SET n = $2`, [userId, times[0]]);
+    }
   }
   const stats = (await query(`SELECT count(*)::int AS total, max(voted_at) AS last FROM votes WHERE user_id = $1`, [userId])).rows[0];
   out.total = stats.total;

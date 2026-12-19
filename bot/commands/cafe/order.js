@@ -87,8 +87,11 @@ const patternsFor = (gid, uid = null) => {
   const card = (k) => Boolean(mine?.has(`art_${k}`));
   const base = !gid || !require('../../lib/release').isOnSync(gid) ? PATTERNS
     : { ...PATTERNS, ...Object.fromEntries(Object.entries(EXTRA_PATTERNS).filter(([k]) => road.unlocked(gid, `pattern:${k}`) || card(k))) };
-  return { ...base, ...Object.fromEntries(Object.entries(WORLD_PATTERNS).filter(([k]) => card(k))) };
+  const tierPat = uid ? tierPatterns.get(uid) ?? [] : []; // #10: Senior Baristas and up pour a few more everywhere
+  return { ...base, ...Object.fromEntries(Object.entries(WORLD_PATTERNS).filter(([k]) => card(k))), ...Object.fromEntries(tierPat.filter((k) => ALL_PATTERNS[k]).map((k) => [k, ALL_PATTERNS[k]])) };
 };
+const tierPatterns = new Map(); // uid -> patterns from their licence tier (kept fresh when they claim)
+async function warmTier(uid) { const L = require('../../lib/licence'); tierPatterns.set(uid, L.perksOf(await L.tierOf(uid).catch(() => null)).patterns ?? []); }
 function ticket(o, cafe, status) {
   const it = ITEM[o.item];
   const npc = o.npc ? require('../../lib/npcs').NPC[o.npc] : null;
@@ -206,6 +209,22 @@ async function serve(client, orderId, quality, baristaId = null) {
     // and after 30 brews in a day, the rest of the day pays half (keeps the economy fair for everyone)
     const today = (await query(`SELECT count(*)::int AS n FROM orders WHERE barista_id = $1 AND status = 'served' AND served_at > now() - interval '1 day'`, [baristaId])).rows[0].n;
     if (today > LIMITS.brewsPerDay) wage = Math.max(1, Math.floor(wage / 2));
+    // v1.3 (#24): the global board pays a rush bonus when it's crowded, and a little extra in the quiet night hours
+    if (o.global_at) {
+      const waiting = (await query("SELECT count(*)::int AS n FROM orders WHERE global_at IS NOT NULL AND status = 'waiting'")).rows[0].n;
+      const h = new Date().getUTCHours();
+      if (waiting >= 5) { wage += 3; o.bonus = '🔥 board rush +3'; } else if (h >= 2 && h < 8) { wage += 2; o.bonus = '🌙 quiet hours +2'; }
+    }
+    // v1.3 (#90): small groups that keep serving each other (most of a barista's week for the same 1–2 guests) earn half
+    if (today >= 15) {
+      const ring = (await query(`SELECT count(*) FILTER (WHERE COALESCE(for_user, user_id) IN (SELECT COALESCE(for_user, user_id) FROM orders WHERE barista_id = $1 AND status = 'served'
+          AND served_at > now() - interval '7 days' AND npc IS NULL GROUP BY 1 ORDER BY count(*) DESC LIMIT 2))::float / GREATEST(count(*), 1) AS share
+        FROM orders WHERE barista_id = $1 AND status = 'served' AND served_at > now() - interval '7 days' AND npc IS NULL`, [baristaId])).rows[0]?.share ?? 0;
+      if (ring > 0.7) {
+        wage = Math.max(1, Math.floor(wage / 2));
+        if (Math.random() < 0.05) require('../../lib/audit').log('ring', { actor: baristaId, guildId: o.guild_id, data: { share: Math.round(ring * 100) } }).catch(() => {});
+      }
+    }
     if (shift) await query('UPDATE shifts SET served = served + 1, earned = earned + $2 WHERE id = $1', [shift.id, wage]);
     await query(
       `INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)
@@ -221,7 +240,15 @@ async function serve(client, orderId, quality, baristaId = null) {
 
   const by = baristaId ? `<@${baristaId}>` : 'Airi';
   o.regular = (await servedCount(o.guild_id, o.user_id)) >= 5;
-  const ch = await editTicket(client, o, `${selfBrew ? `brewed by ${by} themselves` : `served by ${by}`} · ${QUALITY[quality]} · fresh ${stamp(expires)}`, [tipRow(o)]);
+  // v1.3 (#22): a global order shows who brewed it (their licence) and invites the guest to become a barista too
+  let lic = '';
+  if (o.global_at && baristaId && !selfBrew) { const L = require('../../lib/licence'); const l = await L.get(baristaId).catch(() => null); if (l) lic = ` (${L.label(l)})`; }
+  const rows = [tipRow(o)];
+  if (o.global_at && baristaId && !selfBrew) {
+    rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('order:becomebarista').setLabel('Become a barista').setEmoji('🎓').setStyle(ButtonStyle.Secondary),
+      require('../../lib/invite').inviteButton(client, 'Add Airi'))); // #86
+  }
+  const ch = await editTicket(client, o, `${selfBrew ? `brewed by ${by} themselves` : `served by ${by}${lic}`} · ${QUALITY[quality]} · fresh ${stamp(expires)}${o.bonus ? ` · ${o.bonus}` : ''}`, rows);
 
   // Badges
   if (baristaId && !selfBrew) {
@@ -409,6 +436,7 @@ async function place(client, guild, uid, opts = {}) {
   }
   // Typed a name instead of picking? Find it by name too
   const mine = [...require('../../lib/housedrinks').listFor(gid), ...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/town').itemsFor(gid)];
+  await require('../../lib/worldroad').unlocks(); mine.push(...require('../../lib/worldroad').recipesNow()); // v1.3: World Road recipes
   if (chosen === 'airi_blend' || /airi'?s blend/i.test(chosen)) { // v1.3: only for Airi's close friends
     if ((await require('../../lib/bond').get(uid)).level < 8) return fail('🤍 **Airi\'s Blend** is the drink she only makes for close friends. Reach bond level 8 with her (see **/airi bond**).');
     mine.push(ITEM.airi_blend);
@@ -533,6 +561,9 @@ async function apiClaim(client, guild, member, orderId) {
   if (!local && o.global_at) {
     const st = await require('../../lib/licence').state(client, member.id);
     if (!st.ok) return { error: require('../../lib/licence').WHY[st.why].replace(/\*\*/g, '') };
+    const can = require('../../lib/licence').perksOf(st.licence.tier).orders; await warmTier(member.id);
+    const busy = (await query("SELECT count(*)::int AS n FROM orders WHERE barista_id = $1 AND status = 'brewing' AND global_at IS NOT NULL", [member.id])).rows[0].n;
+    if (busy >= can) return { error: 'Finish the order you\'re brewing first.' };
   } else {
     if (!cafe.barista_role && !o.npc) return { error: 'This café has no barista role, so Airi brews every order herself.' };
     if (cafe.barista_role && !local) return { error: 'Only baristas can brew orders.' };
@@ -597,7 +628,7 @@ module.exports = {
   async autocomplete(interaction) {
     const typed = interaction.options.getFocused().toLowerCase();
     const gid = interaction.guildId;
-    const all = [...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/housedrinks').listFor(gid), ...require('../../lib/town').itemsFor(gid), ...ITEMS];
+    const all = [...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/housedrinks').listFor(gid), ...require('../../lib/town').itemsFor(gid), ...require('../../lib/worldroad').recipesNow(), ...ITEMS];
     if ('airi\'s blend'.includes(typed) && typed.length >= 3) all.push(ITEM.airi_blend); // (still checked on order)
     const hits = all.filter((i) => !typed || i.name.toLowerCase().includes(typed)).slice(0, 25);
     await interaction.respond(hits.map((i) => ({
@@ -619,6 +650,9 @@ module.exports = {
 
   components: {
     order: async (interaction, [act, id, stp]) => {
+      if (act === 'becomebarista') { // v1.3 #22
+        return interaction.reply({ content: ['🎓 **Become a licensed barista!**', '-# train with Airi in the Barista Academy (**/academy start**): five lessons, practice brews, a quiz and a final exam', '-# with a licence you brew orders from cafés all over the Airi world, earn tips and hearts, and climb from ☕ Barista to ⭐ Senior, 🧑‍🏫 Mentor and 👑 Head Barista'].join('\n'), flags: MessageFlags.Ephemeral });
+      }
       let action = act; let step = stp;
       const orderId = Number(id);
       const o = (await query('SELECT * FROM orders WHERE id = $1', [orderId])).rows[0];
@@ -723,7 +757,10 @@ module.exports = {
         if (!local && o.global_at) {
           const st = await require('../../lib/licence').state(interaction.client, interaction.user.id);
           if (!st.ok) return say(`🎓 ${require('../../lib/licence').WHY[st.why]}`);
-          lic = st.licence;
+          lic = st.licence; await warmTier(interaction.user.id);
+          const can = require('../../lib/licence').perksOf(lic.tier).orders; // #10: Seniors brew two at once, Head Baristas three
+          const busy = (await query("SELECT count(*)::int AS n FROM orders WHERE barista_id = $1 AND status = 'brewing' AND global_at IS NOT NULL", [interaction.user.id])).rows[0].n;
+          if (busy >= can) return say(`🫖 Finish the order you're brewing first${can < 2 ? ' (⭐ Senior Baristas can brew two at once)' : ''}.`);
         } else {
           if (!cafe.barista_role && !o.npc) return say('🤖 This café has no barista role, so Airi brews every order herself.');
           if (cafe.barista_role && !local) return say(`🫖 Only <@&${cafe.barista_role}> can brew orders.`);

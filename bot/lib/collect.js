@@ -121,6 +121,7 @@ const KEEP = [
   ['wren', 'Wren\'s Songbird Cup', 'espresso', [230, 160, 150], 'note', 'epic', false, 'from Wren the street musician'],
   ['oak', 'Professor Oak\'s Owl Mug', 'mug', [150, 120, 90], 'owl', 'epic', false, 'from the travelling professor'],
   ['yuki', 'Yuki\'s Snow Cup', 'teacup', [220, 235, 245], 'snowflake', 'epic', false, 'from Yuki the snow painter'],
+  ['goldencup', 'The Golden Cup', 'teacup', [240, 200, 90], 'crown', 'legendary', true, 'for helping the whole world finish a World Road chapter'],
   ['tomas', 'Tomás\' Sunny Tumbler', 'tumbler', [250, 200, 90], 'sun', 'epic', false, 'from Tomás the beach lifeguard'],
 ];
 for (const [k, name, shape, c, deco, r, bound, why] of KEEP) add(`keep_${k}`, { family: 'keep', name, shape, c, deco, rarity: r, bound, why, keep: true });
@@ -244,7 +245,10 @@ async function useCrate(uid, crate) {
   return (await query('UPDATE crates SET qty = qty - 1 WHERE user_id = $1 AND crate = $2 AND qty > 0 RETURNING qty', [uid, crate])).rowCount > 0;
 }
 // A little chance of a drop while playing (brewing, errands, games…); never more than 5 a day
+let pinsDay = { at: 0, on: false };
 async function maybeDrop(uid, chance = 0.04, source = 'drop') {
+  if (Date.now() - pinsDay.at > 300e3) pinsDay = { at: Date.now(), on: Number((await query("SELECT n FROM player_stats WHERE user_id = 'world' AND stat = 'pins_until'").catch(() => ({ rows: [] }))).rows[0]?.n ?? 0) * 1000 > Date.now() };
+  if (pinsDay.on) chance *= 2; // a World Road unlock: twice the finds for a day
   if (Math.random() >= chance) return null;
   const today = (await query("SELECT count(*)::int AS n FROM collection_log WHERE user_id = $1 AND source = 'drop' AND at > now() - interval '1 day'", [uid])).rows[0].n;
   if (today >= 5) return null;

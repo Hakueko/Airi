@@ -13,7 +13,8 @@ module.exports = {
     const r = await topgg.claim(interaction.client, interaction.guildId, interaction.user.id);
     const soon = r.next && r.next > new Date();
     const lines = r.votes
-      ? [`🎁 Thank you for voting! **+${r.credits} credits** and **+${r.xp} XP** here.${r.level ? ` You reached **level ${r.level.level}**!` : ''}`]
+      ? [`🎁 Thank you for voting! **+${r.credits} credits**, **+${r.xp} XP** and ${r.crates === 1 ? 'a 💌 **Vote Crate**' : `${r.crates} 💌 **Vote Crates**`} (open in /collection).${r.level ? ` You reached **level ${r.level.level}**!` : ''}`,
+        `-# 🔥 ${r.streak}-vote streak${r.star ? ' · 🌟 **a Star Crate for 7 in a row!**' : ` · every 7 in a row (within 36 hours of each other) adds a 🌟 Star Crate`}`]
       : [soon ? `💌 Thanks for your vote! No reward waiting right now.` : `💌 Vote for Airi on top.gg and get **${topgg.REWARD.credits} credits** and **${topgg.REWARD.xp} XP** (double on weekends).`];
     if (r.badge) lines.push(`${r.badge.emoji} New badge: **${r.badge.name}**!`);
     lines.push(`-# ${soon ? `You can vote again <t:${Math.floor(r.next / 1000)}:R>.` : 'You can vote every 12 hours.'} Rewards wait ${topgg.KEEP_DAYS} days and go to the server where you use /vote.${r.total ? ` Votes so far: ${r.total}.` : ''}`);
