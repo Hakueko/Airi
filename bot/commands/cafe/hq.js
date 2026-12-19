@@ -48,7 +48,7 @@ async function staffAction(interaction) {
   if (!l && act !== 'look') return interaction.reply({ content: `🪪 <@${who.id}> has no licence.`, flags: eph, allowedMentions: { parse: [] } });
   if (scope === 'regional') {
     if (['head', 'revoke', 'restore'].includes(act)) return interaction.reply({ content: '🏛️ Only the main HQ staff can do that · ask them in the main HQ.', flags: eph });
-    const here = await interaction.guild.members.fetch(who.id).catch(() => null);
+    const here = await interaction.guild?.members.fetch(who.id).catch(() => null);
     if (!here) return interaction.reply({ content: '🏛️ You can look after the baristas who are in your HQ.', flags: eph });
   }
   if (who.id === interaction.user.id && act !== 'look') return interaction.reply({ content: '🏛️ Someone else on the staff should do that one.', flags: eph });

@@ -14,7 +14,7 @@ module.exports = {
     const w = await getWallet(interaction.guildId, interaction.user.id);
     const stamps = w.stamps ?? 0;
     const free = w.free_drinks ?? 0;
-    const pic = await loyaltyCard({ name: interaction.member.displayName, stamps, max: MAX, free, filled: w.cards_filled ?? 0 });
+    const pic = await loyaltyCard({ name: interaction.member?.displayName ?? interaction.user.globalName ?? interaction.user.username, stamps, max: MAX, free, filled: w.cards_filled ?? 0 });
     const line = free
       ? `-# 🎟️ Use a free drink with **/order** and **free: True** · cards filled: ${w.cards_filled ?? 0}`
       : `-# Every order you pay for adds a stamp (treats for friends too) · cards filled: ${w.cards_filled ?? 0}`;

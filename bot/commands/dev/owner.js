@@ -36,7 +36,8 @@ const LIC = /^airi,?\s+licen[cs]e\s+(revoke|restore|strike|senior|mentor|head|ba
 const MOD = /^airi,?\s+(mute|unmute|ban|unban)\s+<@!?(\d+)>(?:\s+(\d{1,3}))?\s*$/i;
 const WEV = /^airi,?\s+world\s+event\s+(stop|(.{3,60}?)\s+(\d{1,3})(?:\s*h)?(?:\s+x(\d))?)\s*$/i;
 const SEASON_END = /^airi,?\s+season\s+end\s*$/i;
-const isOwnerLine = (t) => WEV.test(t) || SEASON_END.test(t) || MOD.test(t) || HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
+const V13 = /^airi,?\s+preview\s+v?1\.3\s*$/i;
+const isOwnerLine = (t) => V13.test(t) || WEV.test(t) || SEASON_END.test(t) || MOD.test(t) || HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
@@ -89,11 +90,12 @@ module.exports = {
       const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
       const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t); const ms = t && MILESTONE.exec(t); const ss = t && SETUP_STATS.test(t);
       const v12 = t && V12.exec(t); const rd = t && ROAD.exec(t); const mt = t && MATS.exec(t); const tf = t && TOWNFIN.test(t);
-      const hqm = t && HQ.exec(t); const lic = t && LIC.exec(t); const md = t && MOD.exec(t); const wev = t && WEV.exec(t); const se = t && SEASON_END.test(t);
-      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf && !hqm && !lic && !md && !wev && !se)) return;
+      const hqm = t && HQ.exec(t); const lic = t && LIC.exec(t); const md = t && MOD.exec(t); const wev = t && WEV.exec(t); const se = t && SEASON_END.test(t); const v13 = t && V13.test(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf && !hqm && !lic && !md && !wev && !se && !v13)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
       const say = (content) => message.reply({ content, allowedMentions: { parse: [] } }).catch(() => {});
+      if (v13) { const ok = await require('../../lib/updatelog13').dmOwner(client, { force: true }); return message.react(ok ? '📬' : '✅').catch(() => {}); }
       if (wev) { // v1.3: world events
         if (wev[1].toLowerCase() === 'stop') { await query("DELETE FROM bot_state WHERE key = 'world_event'"); return say('🎉 World event stopped.'); }
         const ev = { name: wev[2].trim(), mult: Number(wev[4] ?? 2), until: Date.now() + Number(wev[3]) * 3600e3 };

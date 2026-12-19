@@ -28,7 +28,7 @@ module.exports = {
       ? `${emoji.coffee} **Enjoying** ${ITEM[w.perk_item]?.name ?? 'a treat'} · **+${w.perk_xp}% XP** until ${stamp(w.perk_until, 't')}` : '';
     const badgeLine = earned.length ? `**Badges** · ${earned.map((b) => `${b.emoji} ${b.name}`).join(' · ')}` : '';
     const footer = `${w.messages} messages · ${Math.round(w.voice_min / 60)}h in voice here`;
-    const member = await interaction.guild.members.fetch(user.id).catch(() => null);
+    const member = await interaction.guild?.members.fetch(user.id).catch(() => null);
 
     const pic = await walletCard({
       name: member?.displayName ?? user.username, cafe: cafe.name, credits: w.credits, streak: w.daily_streak, dailyReady: ready,

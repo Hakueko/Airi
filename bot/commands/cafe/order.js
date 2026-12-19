@@ -65,7 +65,7 @@ async function startRush(guildId, channel, party) {
 
 const AUTO_MS = 3 * 60_000; // Airi brews it herself if no barista claims it
 const AUTO_NO_ROLE_MS = 45_000; // faster when the café has no baristas at all
-const LIMITS = { sameGuestPerDay: 10, tipsPerPair: 3 }; // v1.3 fair play
+const LIMITS = { sameGuestPerDay: 10, tipsPerPair: 3, brewsPerDay: 30 }; // v1.3 fair play
 const GLOBAL_AUTO_MS = 90_000; // on the global board with licensed baristas on shift: a bit longer for them to claim it
 const BREW_LIMIT_MS = 90_000; // a barista has this long to finish
 
@@ -203,6 +203,9 @@ async function serve(client, orderId, quality, baristaId = null) {
     const same = (await query(`SELECT count(*)::int AS n FROM orders WHERE barista_id = $1 AND COALESCE(for_user, user_id) = $2
       AND status = 'served' AND served_at > now() - interval '1 day'`, [baristaId, o.for_user ?? o.user_id])).rows[0].n;
     if (same > LIMITS.sameGuestPerDay) wage = Math.max(1, Math.floor(wage / 2));
+    // and after 30 brews in a day, the rest of the day pays half (keeps the economy fair for everyone)
+    const today = (await query(`SELECT count(*)::int AS n FROM orders WHERE barista_id = $1 AND status = 'served' AND served_at > now() - interval '1 day'`, [baristaId])).rows[0].n;
+    if (today > LIMITS.brewsPerDay) wage = Math.max(1, Math.floor(wage / 2));
     if (shift) await query('UPDATE shifts SET served = served + 1, earned = earned + $2 WHERE id = $1', [shift.id, wage]);
     await query(
       `INSERT INTO wallets (guild_id, user_id, credits, sold) VALUES ($1, $2, $3, 1)
