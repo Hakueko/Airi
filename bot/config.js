@@ -1,7 +1,7 @@
 // Everything Airi looks like lives here, so the style stays the same everywhere.
 module.exports = {
-  version: 'v1.1',
-  news: 'The Living Café: a menu book, a real pantry, regulars with stories, solo shifts, a recipe lab, pet expeditions and more. See /help → What\'s new.',
+  version: 'v1.3.1',
+  news: 'Airi World: one world for every server, the Barista Academy, a global order board, collections, home cafés, seasons and the café radio. See /help → What\'s new.',
   // v1.2 (shown where v1.2 is on: the test servers until it's released)
   news12: 'The Café Road: 300 levels climbed together, a town to build, errands and roles for everyone, and baristas behind the counter in the Activity. See /help → What\'s new.',
   supportUrl: 'https://discord.gg/pp95VXdS8T',
