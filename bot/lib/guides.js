@@ -123,7 +123,7 @@ const GUIDES = {
       `-# ${m('counter', 'shift')} puts you on the global board for two hours · orders from cafés without a free barista show up there · 4★/5★ ratings are hearts · 3 strikes pause a licence for a week`,
       `**Collecting & trading** · ${m('collection', 'crates')} · ${m('market', 'sell')} (5% fee) · ${m('trade')} (Airi holds both sides) · ${m('gift')} · new players can trade after a week and level 5`,
       `**Homes, friends, visits** · ${m('home', 'decorate')} · ${m('home', 'visit')} · ${m('friends', 'add')} · ${m('visit', 'cafe')} for a stamp and a welcome drink · admins link sister cafés with ${m('visit', 'sister')}`,
-      `**The world together** · ${m('world', 'road')} (everyone\\'s play moves it) · ${m('world', 'season')} (a free pass, up to 300 points a day) · ${m('world', 'league')} · ${m('world', 'event')}`,
+      `**The world together** · ${m('world', 'road')} (everyone\\'s play moves it) · ${m('world', 'season')} (a free pass, up to 300 points a day) · ${m('world', 'league')} · ${m('world', 'event')} · 🗾 ${m('world', 'map')}`,
       '-# staff can switch the Plaza and visitors off, and choose how orders use the global board, in /settings',
     ],
   },
