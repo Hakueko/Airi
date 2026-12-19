@@ -84,6 +84,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         require('./commands/dev/release13').founder(interaction.user.id).catch(() => {}); // v1.3: Founding Player in launch week
         await require('./lib/achieve').flush(interaction).catch(() => {}); // v1.3: new achievements, privately
         await require('./lib/quests').nudge(interaction.user.id).catch(() => {}); // v1.3 #7: today's quest from a regular, paid when done
+        if (interaction.inCachedGuild?.()) require('./lib/rolerewards').sync(interaction.guild, interaction.user.id).catch(() => {}); // v1.3 #57
         await require('./lib/notes').flush(interaction).catch(() => {}); // v1.3: sales, gifts, friend requests…
       }
       return;

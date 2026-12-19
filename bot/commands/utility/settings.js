@@ -60,6 +60,25 @@ const MODES = {
   local: '🏠 orders stay in this café (your baristas, then Airi)',
 };
 const NEXT_MODE = { overflow: 'global', global: 'local', local: 'overflow' };
+// v1.3 #57: role rewards (road places, road titles, licence tiers, league podium). Level roles stay in /levels.
+async function rewardsPage(gid, pick = null, note = '') {
+  const RR = require('../../lib/rolerewards'); const all = RR.choices(); const set = await RR.list(gid);
+  const has = (c) => set.find((r) => r.kind === c.kind && r.key === c.key);
+  const chosen = pick && all.find((c) => `${c.kind}.${c.key}` === pick);
+  return {
+    content: [note, '🎖️ **Role rewards** · free, given by Airi as people play',
+      `-# ${set.length ? set.map((r) => { const c = all.find((x) => x.kind === r.kind && x.key === r.key); return `${c?.emoji ?? '🎖️'} ${c?.label ?? r.key} → <@&${r.role_id}>`; }).join(' · ') : 'none yet'}`,
+      '-# level roles are in **/levels** · the licence role for every tier is in the page before',
+      chosen ? `-# now pick the role for **${chosen.label}** (${chosen.about}) · empty = remove it` : '-# pick a reward below, then its role'].filter(Boolean).join('\n'),
+    embeds: [], allowedMentions: { parse: [] },
+    components: [
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('settings:rwpick').setPlaceholder('🎖️ What to reward…')
+        .addOptions(all.slice(0, 25).map((c) => ({ label: c.label, value: `${c.kind}.${c.key}`, emoji: c.emoji, description: `${has(c) ? '✅ set · ' : ''}${c.about}`.slice(0, 100), default: chosen === c })))),
+      ...(chosen ? [new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId(`settings:rwrole:${chosen.kind}.${chosen.key}`).setPlaceholder(`Role for ${chosen.label}…`).setMinValues(0).setMaxValues(1))] : []),
+      new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('settings:living').setLabel('Back').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)),
+    ],
+  };
+}
 // v1.1: the pantry mode, the regulars and the private barista news channel
 function living(cafe, note = '') {
   const lines = [
@@ -85,6 +104,7 @@ function living(cafe, note = '') {
         new ButtonBuilder().setCustomId('settings:pmode').setLabel(cafe.pantry_mode === 'managed' ? 'Let Airi restock' : 'Let baristas manage').setEmoji(cafe.pantry_mode === 'managed' ? '🤖' : '🧑‍🍳').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId('settings:regs').setLabel(cafe.regulars_on === false ? 'Regulars on' : 'Regulars off').setEmoji('🪑').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId('settings:omode').setLabel('Global board').setEmoji('🌍').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('settings:rewards').setLabel('Role rewards').setEmoji('🎖️').setStyle(ButtonStyle.Secondary), // v1.3 #57
       ),
       new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('settings:plaza').setLabel(cafe.plaza_on === false ? 'Show the Plaza' : 'Hide the Plaza').setEmoji('🏙️').setStyle(ButtonStyle.Secondary),
@@ -191,6 +211,15 @@ module.exports = {
       if (action === 'pmode') {
         await query("UPDATE cafes SET pantry_mode = CASE WHEN pantry_mode = 'auto' THEN 'managed' ELSE 'auto' END WHERE guild_id = $1", [g.id]);
         return interaction.editReply(living(await getCafe(g.id), '✅ Saved.'));
+      }
+      if (action === 'rewards') return interaction.editReply(await rewardsPage(g.id));
+      if (action === 'living') return interaction.editReply(living(await getCafe(g.id)));
+      if (action === 'rwpick') return interaction.editReply(await rewardsPage(g.id, interaction.values[0]));
+      if (action === 'rwrole') {
+        const [kind, key] = String(id ?? '').split('.'); const role = interaction.roles?.first?.() ?? null;
+        if (role && (role.managed || role.position >= g.members.me.roles.highest.position)) return interaction.editReply(await rewardsPage(g.id, id, `⚠️ I can't give ${role} (it's above my own role). Move my role higher first.`));
+        await require('../../lib/rolerewards').set(g.id, kind, key, role?.id ?? null);
+        return interaction.editReply(await rewardsPage(g.id, null, role ? `✅ Saved · members get ${role} as they earn it.` : '✅ Removed.'));
       }
       if (action === 'licrole') {
         const role = interaction.roles?.first?.() ?? null;

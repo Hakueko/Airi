@@ -34,3 +34,4 @@ CREATE TABLE IF NOT EXISTS cafe_trophies (guild_id TEXT NOT NULL, key TEXT NOT N
 CREATE INDEX IF NOT EXISTS cafe_trophies_g ON cafe_trophies (guild_id);
 ALTER TABLE cafes ADD COLUMN IF NOT EXISTS nudged INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS personal_quests (user_id TEXT NOT NULL, day TEXT NOT NULL, npc TEXT NOT NULL, stat TEXT NOT NULL, start BIGINT NOT NULL DEFAULT 0, need INTEGER NOT NULL, done BOOLEAN NOT NULL DEFAULT false, PRIMARY KEY (user_id, day));
+CREATE TABLE IF NOT EXISTS role_rewards (guild_id TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, role_id TEXT NOT NULL, PRIMARY KEY (guild_id, kind, key));

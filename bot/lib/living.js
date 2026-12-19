@@ -144,14 +144,17 @@ async function closeLeague(client) {
   const week = new Date(monday().getTime() - 7 * 86400e3);
   const top = await standings(500, week);
   for (const t of top) await query('INSERT INTO league_results (week, guild_id, rank, cups) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [week, t.guild_id, t.rank, t.cups]);
+  const podium = new Set(); // v1.3 #57: for the league podium role
   for (const d of DIVISIONS) { // the top 3 of each division
     const div = await divisionStandings(d.key, 3, week);
     for (const t of div) {
+      podium.add(t.guild_id);
       await require('./branch').give(t.guild_id, `league${t.rank}`, `${d.name} league, ${['first', 'second', 'third'][t.rank - 1]}`);
       const ch = await require('./cafelog').logChannel(client, t.guild_id).catch(() => null);
       await ch?.send({ content: `🏆 **${['🥇 First', '🥈 Second', '🥉 Third'][t.rank - 1]} place in the ${d.emoji} ${d.name} league!**\n-# ${t.cups} cups served last week · a trophy for your branch page · see **/world league**`, allowedMentions: { parse: [] } }).catch(() => {});
     }
   }
+  await require('./rolerewards').league(client, podium).catch((e) => console.warn('[rolerewards]', e.message));
 }
 
 // ---------- Airi's story (by café level) ----------
