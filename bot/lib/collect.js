@@ -114,9 +114,9 @@ for (const [gk, gl] of Object.entries(GLAZES)) SETS[`glaze_${gk}`] = { name: `${
 // "bound" ones stay with you (no market, trades or gifts).
 const KEEP = [
   ['first', 'Your First Mug', 'mug', [246, 236, 214], 'heart', 'uncommon', true, 'Airi gave it to you on your very first day'],
-  ['marlow', 'Marlow\'s Compass Cup', 'teacup', [120, 160, 200], 'key', 'epic', false, 'from Marlow the sailor, won over by your café'],
-  ['juniper', 'Juniper\'s Herbal Bowl', 'bowl', [140, 180, 120], 'leaf', 'epic', false, 'from Juniper the herbalist'],
-  ['celeste', 'Celeste\'s Starry Cup', 'teacup', [70, 80, 140], 'star', 'epic', false, 'from Celeste the astronomer'],
+  ['marlow', 'Marlow\'s Compass Cup', 'teacup', [120, 160, 200], 'key', 'epic', false, 'from Marlow the old sailor'],
+  ['saffron', 'Saffron\'s Spice Bowl', 'bowl', [226, 160, 70], 'leaf', 'epic', false, 'from Saffron the spice merchant'],
+  ['celeste', 'Celeste\'s Starry Cup', 'teacup', [70, 80, 140], 'star', 'epic', false, 'from Celeste the lighthouse keeper'],
   ['bruno', 'Bruno\'s Bakery Mug', 'mug', [220, 170, 110], 'bean', 'epic', false, 'from Bruno the old baker'],
   ['wren', 'Wren\'s Songbird Cup', 'espresso', [230, 160, 150], 'note', 'epic', false, 'from Wren the street musician'],
   ['oak', 'Professor Oak\'s Owl Mug', 'mug', [150, 120, 90], 'owl', 'epic', false, 'from the travelling professor'],

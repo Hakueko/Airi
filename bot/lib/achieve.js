@@ -17,6 +17,8 @@ const TIERED = [
   ['crates', '📦', ['Unboxer', 'Crate fan'], 'Opened {n} crates', [[10, 'crates_10'], [50, 'crates_50']]],
   ['streak', '🔥', ['One week', 'One month', 'Hundred days', 'A whole year'], 'A {n}-day daily streak', [[7, 'streak_7'], [30, 'streak_30'], [100, 'streak_100'], [365, 'streak_365']]],
   ['errands', '🧺', ['Helpful', 'Errand runner', 'Town favourite'], 'Did {n} errands', [[10, 'errands_10'], [50, 'errands_50'], [200, 'errands_200']]],
+  ['botd', '🏅', ['Barista of the day', 'Crowd favourite', 'Star of the counter'], 'Barista of the day {n} times', [[1, 'botd_1'], [10, 'botd_10'], [50, 'botd_50']]],
+  ['duo', '🤝', ['Better together', 'Perfect pair', 'Inseparable'], 'Brewed {n} duo recipes', [[1, 'duo_1'], [10, 'duo_10'], [50, 'duo_50']]],
   ['games_won', '🎲', ['Game on', 'Champion player', 'Unbeatable'], 'Won {n} games', [[10, 'games_10'], [100, 'games_100'], [500, 'games_500']]],
   ['messages', '💬', ['Chatty', 'Chatterbox', 'Voice of the café'], 'Sent {n} messages where Airi lives', [[100, 'chat_100'], [1000, 'chat_1000'], [10000, 'chat_10000']]],
   ['voice_min', '🎧', ['Good listener', 'Night owl'], '{h} hours in voice', [[600, 'voice_10h'], [6000, 'voice_100h']]],

@@ -104,6 +104,9 @@ module.exports = {
     .addSubcommand((s) => s.setName('open').setDescription('Open and set up the café (admins)'))
     .addSubcommand((s) => s.setName('wrapped').setDescription('This café\'s Airi Wrapped: its year, as a picture to share')
       .addIntegerOption((o) => o.setName('year').setDescription('Which year (this one if empty)').setMinValue(2025).setMaxValue(2100)))
+    .addSubcommand((s) => s.setName('emojis').setDescription('Add Airi\'s pixel emoji to this server (staff)')
+      .addStringOption((o) => o.setName('pack').setDescription('Which pack').setRequired(true).addChoices(
+        { name: '☕ Airi & lattes (6)', value: 'airi' }, { name: '🐾 Café pets (20)', value: 'pets' })))
     .addSubcommand((s) => s.setName('dashboard').setDescription('The staff dashboard: players, visitors, the Airi world (staff)'))
     .addSubcommandGroup((g) => g.setName('events').setDescription('Server events (staff)')
       .addSubcommand((s) => s.setName('counting').setDescription('Pick the counting channel (leave empty to turn counting off)')
@@ -112,6 +115,14 @@ module.exports = {
         .addBooleanOption((o) => o.setName('on').setDescription('On or off').setRequired(true)))
       .addSubcommand((s) => s.setName('tournament').setDescription('The weekly game tournament (every game win counts)')
         .addBooleanOption((o) => o.setName('on').setDescription('On or off').setRequired(true)))
+      .addSubcommand((s) => s.setName('party').setDescription('A café party in the Activity: a buffet of treats and draw & guess for everyone')
+        .addIntegerOption((o) => o.setName('start_in').setDescription('Minutes from now (now if empty)').setMinValue(0).setMaxValue(10080))
+        .addIntegerOption((o) => o.setName('minutes').setDescription('How long (default 60)').setMinValue(15).setMaxValue(180)))
+      .addSubcommand((s) => s.setName('doublexp').setDescription('Double XP for chatting and voice here, for a while')
+        .addIntegerOption((o) => o.setName('minutes').setDescription('How long (default 60, max 180)').setMinValue(15).setMaxValue(180)))
+      .addSubcommand((s) => s.setName('raffle').setDescription('A raffle paid from the café\'s till: one lucky winner')
+        .addIntegerOption((o) => o.setName('prize').setDescription('Credits from the till').setRequired(true).setMinValue(10).setMaxValue(5000))
+        .addIntegerOption((o) => o.setName('minutes').setDescription('How long people can join (default 60)').setMinValue(5).setMaxValue(1440)))
       .addSubcommand((s) => s.setName('status').setDescription('What\'s on in this server'))),
 
   async execute(interaction) {
@@ -119,6 +130,14 @@ module.exports = {
     const group = interaction.options.getSubcommandGroup?.(false);
     const staff = interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
     // v1.3: /start, /events and the dashboard live here now
+    if (sub === 'emojis') {
+      if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuildExpressions)) return interaction.reply({ content: '😊 Adding emoji is for staff who can manage expressions.', flags: MessageFlags.Ephemeral });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const r = await require('../../lib/emojipack').add(interaction.guild, interaction.options.getString('pack'));
+      if (r.error) return interaction.editReply(`😊 ${r.error}`);
+      return interaction.editReply([`😊 **${r.added.length} emoji added!** ${r.added.join(' ')}`,
+        `-# ${r.skipped ? `${r.skipped} were already here · ` : ''}${r.full ? 'the server\'s emoji slots are full, so some didn\'t fit · ' : ''}pixel art by Airi, free to use here`].join('\n'));
+    }
     if (group === 'events' || sub === 'open' || sub === 'dashboard') {
       if (!staff) return interaction.reply({ content: '☕ That\'s for the server staff (Manage Server).', flags: MessageFlags.Ephemeral });
       if (group === 'events') return require('./events').execute(interaction);

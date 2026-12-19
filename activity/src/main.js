@@ -6,6 +6,7 @@ const UNLOCKED = SDK.Common?.OrientationLockStateTypeObject?.UNLOCKED ?? 1;
 import { SCENE } from './scene.js';
 import * as V12 from './v12.js';
 import * as V13 from './v13.js';
+import * as Hang from './hangout.js';
 
 const $ = (id) => document.getElementById(id);
 const DEMO = !new URLSearchParams(location.search).has('frame_id');
@@ -444,7 +445,15 @@ const DEMO_WORLD = {
   road: { level: 7, season: 'Season 1 · First Brew', line: '🫖 412/600 drinks served · 🧺 88/120 errands', pct: 71, boss: false },
   season: { name: 'Season 1 · First Brew', tier: 6, of: 30, into: 40, per: 100, unclaimed: 2 },
 };
+const DEMO_HANG = { study: [{ user: 'a', name: 'Mochi', ends: Date.now() + 14 * 60e3, minutes: 25 }], party: { until: Date.now() + 40 * 60e3 }, me: 'demo',
+  game: { drawer: 'a', drawerName: 'Mochi', me: false, word: '_ _ _ _', len: 4, strokes: [[30, 50, 40, 38, 50, 50, 60, 38, 70, 50, 50, 72, 30, 50]], ends: Date.now() + 50e3, over: false, guesses: [{ name: 'Kai', text: 'heart?' }], n: 1 } };
 function demo(path, body) {
+  if (path.startsWith('hangout/')) {
+    if (path === 'hangout/study') DEMO_HANG.study.push({ user: 'demo', me: true, name: 'You', ends: Date.now() + body.minutes * 60e3, minutes: body.minutes });
+    if (path === 'hangout/guess') { DEMO_HANG.game.guesses.push({ name: 'You', text: body.text === 'bear' ? '✅ got it!' : body.text }); if (body.text === 'bear') return { ok: true, right: true, reward: 6, state: DEMO_HANG }; }
+    if (path === 'hangout/buffet') return { ok: true, text: '🧁 You took a cupcake from the buffet! +3 credits', state: DEMO_HANG };
+    return { ok: true, state: DEMO_HANG, ...DEMO_HANG };
+  }
   if (path === 'world/state') return DEMO_WORLD;
   if (path === 'world/claim') return { ok: true, steps: DEMO_STEPS, patterns: { heart: '🤍', leaf: '🌿', swan: '🦢', tulip: '🌷', bear: '🐻' }, limit: 90e3, order: body.id, world: DEMO_WORLD };
   if (path === 'world/art') return { ok: true, reward: body.score >= 0.6 ? 10 : 0, text: body.score >= 0.6 ? 'Lovely latte art! 🎨' : 'Almost! Try again 🤍' };
@@ -512,6 +521,7 @@ screen.orientation?.addEventListener?.('change', () => setTimeout(() => fit(mySe
 
 V12.init({ api, toast, avatar, refresh: () => refresh(), redraw: () => draw(), get guild() { return guild; }, demo: DEMO });
 V13.init({ api, toast, panel, closePanel, get guild() { return guild; }, demo: DEMO }); // v1.3: the Airi world
+Hang.init({ api, toast, panel, closePanel, get guild() { return guild; }, demo: DEMO }); // v1.3: study, radio, party
 
 (async () => {
   fit(SW / 2);

@@ -44,7 +44,7 @@ async function earn(guildId, userId, source, { credits, xp, minutes = 0, message
        voice_min = voice_min + $6,
        messages = messages + $7
      WHERE guild_id = $1 AND user_id = $2`,
-    [WORLD, userId, credits, cap, xp, minutes, message ? 1 : 0, guildId],
+    [WORLD, userId, credits, cap, Math.round(xp * require('./staffevents').xpX(guildId)), minutes, message ? 1 : 0, guildId],
   );
   require('./world').seen(guildId, userId).catch(() => {});
   if (message) require('./achieve').bump(userId, 'messages', 1).catch(() => {});

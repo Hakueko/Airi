@@ -216,6 +216,7 @@ module.exports = {
 
   setup(client) {
     require('../../lib/worldroad').setClient(client);
+    require('../../lib/cafenews').setup(client); // v1.3 #103, #107
     scheduler.on('world.month', async (c) => {
       await championship(c).catch((e) => console.warn('[championship]', e.message));
       await require('../../lib/seasons').close(c).catch((e) => console.warn('[season]', e.message));

@@ -324,6 +324,31 @@ async function api(req, res, url) {
     }
     return send(res, 404, { error: 'not found' });
   }
+  // ----- v1.3: hanging out in the Activity (study tables, café parties, draw & guess) -----
+  if (url.pathname.startsWith('/api/hangout/')) {
+    const H = require('./lib/hangout'); const gid = ok.guild.id; const uid = user.id;
+    const names = async (ids) => Object.fromEntries(await Promise.all([...new Set(ids)].map(async (id) => [id, (await ok.guild.members.fetch(id).catch(() => null))?.displayName ?? 'someone'])));
+    const hstate = async () => {
+      const st = await H.studyState(gid, uid); const p = H.party(gid); const g = H.gameView(gid, uid);
+      const nm = await names([...st.tables.map((t) => t.user), ...(g ? [g.drawer, g.winner].filter(Boolean) : [])]);
+      return { study: st.tables.map((t) => ({ ...t, name: nm[t.user] })), party: p ? { until: p.until } : null,
+        game: g ? { ...g, drawerName: nm[g.drawer], winnerName: g.winner ? nm[g.winner] : null } : null, me: uid };
+    };
+    const ret = async (r) => (r.error ? send(res, 409, r) : send(res, 200, { ...r, state: await hstate() }));
+    if (url.pathname === '/api/hangout/state') return send(res, 200, await hstate());
+    if (req.method !== 'POST') return send(res, 404, { error: 'not found' });
+    if (url.pathname === '/api/hangout/study') return ret(await H.studyStart(gid, uid, body.minutes));
+    if (url.pathname === '/api/hangout/studydone') return ret(await H.studyDone(gid, uid));
+    if (url.pathname === '/api/hangout/buffet') return ret(await H.buffet(gid, uid));
+    if (url.pathname === '/api/hangout/round') {
+      const g = H.game(gid);
+      if (g && !g.winner && Date.now() < g.started + H.ROUND_MS) return send(res, 409, { error: 'A round is still going!' });
+      H.newRound(gid, uid); return ret({ ok: true });
+    }
+    if (url.pathname === '/api/hangout/draw') return ret(H.draw(gid, uid, body.strokes));
+    if (url.pathname === '/api/hangout/guess') return ret(await H.guess(gid, uid, ok.m.displayName, body.text));
+    return send(res, 404, { error: 'not found' });
+  }
   // ----- v1.3: the Airi world in the Activity (global order board, home café, latte art, world road and season) -----
   if (url.pathname.startsWith('/api/world/')) {
     const W = require('./lib/worldroad'); const S = require('./lib/seasons'); const L = require('./lib/licence'); const { ITEM } = require('./lib/cafe');

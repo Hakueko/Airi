@@ -71,12 +71,23 @@ module.exports = {
     .addSubcommand((s) => s.setName('shift').setDescription('Clock in or out (here, or on the global board with a licence)'))
     .addSubcommand((s) => s.setName('solo').setDescription('A solo shift: five regulars in a row, just for you'))
     .addSubcommand((s) => s.setName('stats').setDescription('Your barista licence, brews and hours'))
+    .addSubcommand((s) => s.setName('duo').setDescription('Brew a duo recipe with a friend: you take turns, one step each')
+      .addUserOption((o) => o.setName('friend').setDescription('Who brews with you').setRequired(true))
+      .addStringOption((o) => o.setName('recipe').setDescription('Which duo drink (a surprise if empty)').addChoices(
+        ...Object.entries(require('../../lib/duo').RECIPES).map(([k, r]) => ({ name: `${r.emoji} ${r.name}`, value: k })))))
     .setDMPermission(false),
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(false) ?? 'shift';
     if (sub === 'board') return boardPage(interaction);
     if (sub === 'stats') return statsPage(interaction);
+    if (sub === 'duo') {
+      const f = interaction.options.getUser('friend');
+      if (f.bot) return interaction.reply({ content: '🤖 Bots can\'t hold a whisk. Pick a friend!', flags: MessageFlags.Ephemeral });
+      const r = await require('../../lib/duo').invite(interaction.user.id, f.id, interaction.options.getString('recipe'), interaction.guildId, interaction.channelId);
+      if (r.text) return interaction.reply({ content: r.text, flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: r.content, components: r.components, allowedMentions: { users: [f.id] } });
+    }
     const gid = interaction.guildId;
     if (sub === 'solo') {
       return interaction.reply({ content: '🧑‍🍳 **Solo shift**\n-# five regulars come in one after another, just for you · brew each one cleanly for combos, tips and hearts', components: [soloRow(gid, interaction.user.id)], flags: MessageFlags.Ephemeral });
@@ -115,6 +126,7 @@ module.exports = {
   },
 
   components: {
+    duo: (interaction, args) => require('../../lib/duo').press(interaction, args),
     solo: async (interaction, [action, arg]) => {
       const gid = interaction.guildId; const uid = interaction.user.id;
       if (action === 'start') {

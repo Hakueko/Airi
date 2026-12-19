@@ -379,6 +379,7 @@ async function serveRegular(client, o, quality, baristaId, cafeNow) {
   const by = baristaId ? `<@${baristaId}>` : 'Airi';
   const ch = await editTicket(client, o, `served by ${by} · ${QUALITY[quality]}`, []);
   const h = await npcs.afterServe(client, ch, o, quality, baristaId);
+  require('../../lib/mystery').served(client, o, baristaId).catch((e) => console.warn('[mystery]', e.message)); // v1.3 #113
   require('../../lib/weekly').onServe(o.guild_id, ch).catch((e) => console.error('[weekly]', e.message));
   return { o, wage: wage + tip, extra: tip ? `💝 ${tip} tip from ${npcs.NPC[o.npc].name}${h ? ` · ❤️ ${h.hearts}/${npcs.MAX_HEARTS}` : ''}` : '' };
 }
@@ -804,6 +805,8 @@ module.exports = {
 
   async setup() {
     require('../../lib/board').setup();
+    require('../../lib/mystery').setup(client); // v1.3 #113: the mystery regular of the week
+    require('../../lib/reminders').setup(); // v1.3 #116
     scheduler.on('rush.end', async (client, { guildId, channelId }) => {
       const n = (await query(
         "SELECT count(*)::int AS n FROM orders WHERE guild_id = $1 AND rush AND status = 'served' AND served_at > now() - interval '30 minutes'",

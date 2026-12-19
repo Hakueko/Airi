@@ -333,7 +333,7 @@ async function afterServe(client, ch, o, quality, baristaId) {
   const npc = NPC[o.npc];
   await query('UPDATE npc_state SET happy = happy + 1 WHERE guild_id = $1 AND npc = $2', [o.guild_id, o.npc]);
   let h = null;
-  if (baristaId) {
+  if (baristaId && !npc.mystery) {
     const n = 1 + (npc.favs.includes(o.item) ? 1 : 0) + (quality === 'perfect' ? 1 : 0);
     h = await addHearts(o.guild_id, baristaId, o.npc, n, { served: true });
     require('./goals').bump(o.guild_id, baristaId, 'regular').catch(() => {});
