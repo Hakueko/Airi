@@ -163,7 +163,13 @@ module.exports = {
   },
 
   components: {
-    cafe: async (interaction, [action]) => {
+    cafe: async (interaction, [action, arg]) => {
+      if (action === 'members' || action === 'dash') { // v1.3 #59 (staff only)
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ content: '☕ That\'s for the server staff (Manage Server).', flags: MessageFlags.Ephemeral });
+        await interaction.deferUpdate();
+        const D = require('../../lib/dashboard');
+        return interaction.editReply(action === 'dash' ? await D.dashboard(interaction.client, interaction.guild) : await D.members(interaction.guild, Number(arg) || 0));
+      }
       if (action === 'unlocks') {
         const cafe = await getCafe(interaction.guildId);
         const got = Object.entries(levels.UNLOCKS).filter(([lv]) => Number(lv) <= cafe.level);
