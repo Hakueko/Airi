@@ -18,6 +18,8 @@
 //   airi devlog <text> → posts "Behind the counter" in the community server's devlog channel (and a line on the Plaza)
 //   airi guest cup <name> by <artist> (+ a picture) → a guest artist's cup becomes a collectible (Season Crates)
 //   airi season end → ends this season now (recap on the Plaza, the next one starts)
+//   airi home setup|status|pause|resume|starter|game [trivia|scramble|number|click]|event [trivia|words|numbers]|set <slot> #channel
+//     → Airi's home server only (lib/airihome.js, handled in commands/chat/airihome.js)
 //   airi preview milestone [200] → shows the server-count thank-you here · airi send milestone [200] → posts it in every café's news once
 const { query } = require('../../db');
 const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
@@ -41,7 +43,7 @@ const SEASON_END = /^airi,?\s+season\s+end\s*$/i;
 const V13 = /^airi,?\s+preview\s+v?1\.3\s*$/i;
 const DEVLOG = /^airi,?\s+devlog\s+([\s\S]{5,1800})$/i; // v1.3 #71
 const GUEST = /^airi,?\s+guest\s+cup\s+(.{3,40}?)\s+by\s+(.{2,40}?)\s*$/i; // v1.3 #119/#68: with a picture attached
-const isOwnerLine = (t) => DEVLOG.test(t) || GUEST.test(t) || V13.test(t) || WEV.test(t) || SEASON_END.test(t) || MOD.test(t) || HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
+const isOwnerLine = (t) => /^airi,?\s+home\s+/i.test(t) || DEVLOG.test(t) || GUEST.test(t) || V13.test(t) || WEV.test(t) || SEASON_END.test(t) || MOD.test(t) || HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));

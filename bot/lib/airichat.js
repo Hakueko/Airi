@@ -126,7 +126,7 @@ function noticed(message, mode = 'chatty') {
 async function spend(guildId) {
   const r = await query(
     `INSERT INTO chat_usage (guild_id, day, replies) VALUES ($1, CURRENT_DATE, 1)
-     ON CONFLICT (guild_id, day) DO UPDATE SET replies = chat_usage.replies + 1 WHERE chat_usage.replies < $2 RETURNING replies`, [guildId, LIMITS.perDay]);
+     ON CONFLICT (guild_id, day) DO UPDATE SET replies = chat_usage.replies + 1 WHERE chat_usage.replies < $2 RETURNING replies`, [guildId, require('./airihome').isHome(guildId) ? 500 : LIMITS.perDay]); // her home: more
   return r.rowCount > 0;
 }
 
@@ -342,6 +342,7 @@ async function onMessage(message) {
     `The café: ${cafe.name || message.guild.name}${cafe.tagline ? ` ("${cafe.tagline}")` : ''}, café level ${cafe.level ?? 1}, in the server "${message.guild.name}".`,
     fest ? `It's the ${fest.name} festival: ${fest.items.map((i) => i.name).join(', ')} are on the menu.` : '',
     `Right now it's ${new Date().toUTCString().slice(0, 22)} UTC.`,
+    require('./airihome').isHome(gid) ? require('./airihome').homeContext() : '',
     `What you know about your regulars here:\n${about.join('\n')}`,
   ].filter(Boolean).join('\n');
   const recent = await history(message);
@@ -413,4 +414,4 @@ async function comment(guildId, event) {
   }
 }
 
-module.exports = { only, addressed, tidy, brief, MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
+module.exports = { ask, spend, only, addressed, tidy, brief, MODEL, LIMITS, MODES, PERSONA, TRIGGERS, why, onMessage, usageToday, forget, clean, comment, noticed };
