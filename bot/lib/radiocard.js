@@ -28,7 +28,8 @@ async function radioCard({ station, name, level, paused, channel, layer }) {
     p.rect(38, 15, 50, 16, 'rgb(40, 30, 26)'); p.rect(39, 16, 48, 14, paused ? 'rgb(70, 62, 52)' : 'rgb(96, 70, 40)');
     p.stroke = null;
     p.text(41, 22, paused ? 'paused' : 'on air', 4, glow, 44);
-    p.text(41, 28, name, 4, glow, 46);
+    const short = name.length > 20 ? `${name.slice(0, 19).trimEnd()}…` : name; // long track titles end with … instead of spilling out
+    p.text(41, 28, short, 4, glow, 46);
     p.rect(40, 17, 2, 2, paused ? 'rgb(150, 70, 70)' : 'rgb(255, 110, 110)'); // the little "on" light
     // volume meter: 5 steps
     p.text(39, 37, 'vol', 4, 'rgb(250, 230, 200)', 12);

@@ -143,58 +143,54 @@ function remember(gid, s) {
 // ---------- the control panel ----------
 const bar = (n) => '▰'.repeat(n) + '▱'.repeat(5 - n);
 const mins = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
+// Minimal and cozy: one line for what's playing, one small grey line for the settings that are on,
+// the picture, and three rows: stations, the play buttons, and the cozy extras.
+const cleanName = (n) => String(n ?? '').replace(/[^\x20-\x7E\u00C0-\u024F]/g, '').replace(/^[\s:·|・_-]+/, '').trim();
 async function panel(guild, s, note = '') {
   const all = stations();
   const st = all[s.station] ?? AMBIENT.cozy;
   const ch = guild.channels.cache.get(s.channelId);
-  const pic = await require('../../lib/radiocard').radioCard({ station: s.station, name: st.name, level: s.level, paused: s.paused, channel: ch?.name, layer: s.layerKey }).catch(() => null);
   const music = s.station === 'music';
-  const t = s.track;
-  const playing = music && t
-    ? `🎵 **${t.title}**\n-# by ${t.artist}${t.license ? ` · ${t.license}` : ''}${t.link ? ` · [source](<${t.link}>)` : ''}`
-    : `${st.emoji} ${st.about}`;
-  const layer = s.layerKey ? `${AMBIENT[s.layerKey].emoji} ${AMBIENT[s.layerKey].name}` : 'nothing';
-  const sleep = s.sleep ? `⏳ off in ${mins(s.sleep.at - Date.now())}` : 'off';
-  const e = new EmbedBuilder()
-    .setColor(s.paused ? config.colors.dark : config.colors.main)
-    .setAuthor({ name: s.paused ? 'Café radio · paused' : 'Café radio · on air' })
-    .setTitle(`${st.emoji} ${st.name}`)
-    .setDescription(playing)
-    .addFields(
-      { name: '🔊 Volume', value: `${bar(s.level)} ${LEVELS[s.level]}`, inline: true },
-      { name: '🌿 Under it', value: layer, inline: true },
-      { name: '🌙 Sleep timer', value: sleep, inline: true },
-      ...(music ? [{ name: '🎶 Play order', value: `${MODES[s.mode].emoji} ${MODES[s.mode].name}`, inline: true }] : []),
-      { name: '🎙️ Channel', value: ch ? `${ch}` : 'the voice channel', inline: true },
-      { name: '🙋 Panel', value: s.staffOnly ? 'staff only' : 'anyone in the channel', inline: true },
-    )
-    .setFooter({ text: note || 'Everything changes live, nothing restarts 🤍' });
-  if (pic) e.setImage('attachment://airi_radio.png');
-
-  const rows = [
-    new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('radio:station').setPlaceholder('📻 Pick a station')
-      .addOptions(Object.entries(all).map(([k, v]) => ({ label: v.name, value: k, emoji: v.emoji, description: v.about.slice(0, 100), default: k === s.station })))),
-    new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('radio:layer').setPlaceholder('🌿 Add a soft sound under it')
-      .addOptions(
-        { label: 'Nothing under it', value: 'none', emoji: '🤍', description: 'just the station', default: !s.layerKey },
-        ...LAYERS.filter((k) => k !== s.station).map((k) => ({ label: `${AMBIENT[k].name} underneath`, value: k, emoji: AMBIENT[k].emoji, description: AMBIENT[k].about.slice(0, 100), default: s.layerKey === k })),
-      )),
-    new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('radio:sleep').setPlaceholder('🌙 Sleep timer')
-      .addOptions(SLEEP.map((m) => ({ label: m ? `Stop in ${mins(m * 60000)}` : 'No sleep timer', value: String(m), emoji: m ? '⏳' : '☀️', default: m ? s.sleep?.minutes === m : !s.sleep })))),
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('radio:down').setEmoji('🔉').setStyle(ButtonStyle.Secondary).setDisabled(s.level <= 1),
-      ...(music ? [new ButtonBuilder().setCustomId('radio:back').setEmoji('⏮️').setStyle(ButtonStyle.Secondary)] : []),
-      new ButtonBuilder().setCustomId('radio:pause').setEmoji(s.paused ? '▶️' : '⏸️').setLabel(s.paused ? 'Play' : 'Pause').setStyle(ButtonStyle.Primary),
-      ...(music ? [new ButtonBuilder().setCustomId('radio:skip').setEmoji('⏭️').setStyle(ButtonStyle.Secondary)] : []),
-      new ButtonBuilder().setCustomId('radio:up').setEmoji('🔊').setStyle(ButtonStyle.Secondary).setDisabled(s.level >= 5),
-    ),
-    new ActionRowBuilder().addComponents(
-      ...(music ? [new ButtonBuilder().setCustomId('radio:mode').setEmoji(MODES[s.mode].emoji).setLabel(MODES[s.mode].name).setStyle(ButtonStyle.Secondary)] : []),
-      new ButtonBuilder().setCustomId('radio:refresh').setEmoji('🔄').setLabel('Refresh').setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId('radio:stop').setEmoji('⏹️').setLabel('Stop').setStyle(ButtonStyle.Danger),
-    ),
-  ];
-  return { content: '', embeds: [e], files: pic ? [pic] : [], attachments: [], allowedMentions: { parse: [] }, components: rows };
+  const t = music ? s.track : null;
+  const pic = await require('../../lib/radiocard').radioCard({ station: s.station, name: t ? t.title : st.name, level: s.level, paused: s.paused, channel: cleanName(ch?.name), layer: s.layerKey }).catch(() => null);
+  const head = t ? `🎧 **${t.title}** · ${t.artist}` : `${st.emoji} **${st.name}**`;
+  const bits = [
+    s.paused ? '⏸️ paused' : null,
+    `${s.level <= 2 ? '🔈' : s.level === 3 ? '🔉' : '🔊'} ${bar(s.level)}`,
+    s.layerKey ? `${AMBIENT[s.layerKey].emoji} ${AMBIENT[s.layerKey].name.toLowerCase()} underneath` : null,
+    s.sleep ? `🌙 off in ${mins(s.sleep.at - Date.now())}` : null,
+    music && s.mode !== 'shuffle' ? `${MODES[s.mode].emoji} ${MODES[s.mode].name.toLowerCase()}` : null,
+    s.staffOnly ? '🔒 staff only' : null,
+    note || null,
+  ].filter(Boolean);
+  const cur = (yes) => (yes ? 'on now' : undefined);
+  const extras = [
+    ...(music ? [
+      { label: 'Play the last track again', value: 'back', emoji: '⏮️' },
+      ...Object.entries(MODES).map(([k, m]) => ({ label: m.name, value: `mode:${k}`, emoji: m.emoji, description: cur(s.mode === k) })),
+    ] : []),
+    ...LAYERS.filter((k) => k !== s.station).map((k) => ({ label: `${AMBIENT[k].name} underneath`, value: `layer:${k}`, emoji: AMBIENT[k].emoji, description: cur(s.layerKey === k) })),
+    ...(s.layerKey ? [{ label: 'Nothing underneath', value: 'layer:none', emoji: '🤍' }] : []),
+    ...SLEEP.filter(Boolean).map((m) => ({ label: `Sleep timer: ${mins(m * 60000)}`, value: `sleep:${m}`, emoji: '🌙', description: cur(s.sleep?.minutes === m) })),
+    ...(s.sleep ? [{ label: 'No sleep timer', value: 'sleep:0', emoji: '☀️' }] : []),
+  ].map((o) => (o.description ? o : { label: o.label, value: o.value, emoji: o.emoji }));
+  const b = (id, emoji, style = ButtonStyle.Secondary, off = false) => new ButtonBuilder().setCustomId(`radio:${id}`).setEmoji(emoji).setStyle(style).setDisabled(off);
+  return {
+    content: [head, `-# ${bits.join(' · ')}`].join('\n'),
+    embeds: [], files: pic ? [pic] : [], attachments: [], allowedMentions: { parse: [] },
+    components: [
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('radio:station').setPlaceholder('📻 Stations')
+        .addOptions(Object.entries(all).map(([k, v]) => ({ label: v.name, value: k, emoji: v.emoji, default: k === s.station })))),
+      new ActionRowBuilder().addComponents(
+        b('down', '🔉', ButtonStyle.Secondary, s.level <= 1),
+        b('pause', s.paused ? '▶️' : '⏸️', ButtonStyle.Primary),
+        ...(music ? [b('skip', '⏭️')] : []),
+        b('up', '🔊', ButtonStyle.Secondary, s.level >= 5),
+        b('stop', '⏹️', ButtonStyle.Danger),
+      ),
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('radio:extra').setPlaceholder('✨ Cozy extras').addOptions(extras)),
+    ],
+  };
 }
 const offPanel = (text) => ({
   content: '', files: [], attachments: [], components: [],
@@ -333,7 +329,8 @@ module.exports = {
   },
 
   components: {
-    radio: async (interaction, [action]) => {
+    radio: async (interaction, [act]) => {
+      let action = act;
       const g = interaction.guild; const s = g && now.get(g.id);
       if (!s) return interaction.update(offPanel('the radio is resting')).catch(() => {});
       if (!(await canControl(interaction, s))) {
@@ -341,7 +338,10 @@ module.exports = {
       }
       await interaction.deferUpdate();
       let note = '';
-      const val = interaction.values?.[0];
+      let val = interaction.values?.[0];
+      if (action === 'extra' && val) { // one menu for the extras: "layer:rain", "sleep:30", "mode:repeat", "back"
+        const [k, v] = val.split(':'); action = k === 'mode' ? 'setmode' : k; val = v;
+      }
       if (action === 'stop') {
         const o = stop(g.id);
         return interaction.editReply(offPanel(`stopped by ${interaction.user.displayName}, see you next time`)).then(() => o);
@@ -354,6 +354,8 @@ module.exports = {
         s.resource?.volume?.setVolume(GAIN[s.level]);
       } else if ((action === 'skip' || action === 'back') && s.station === 'music') {
         s.paused = false; s.player.play(resource(s, action === 'back' ? { back: true } : { advance: true }));
+      } else if (action === 'setmode' && s.station === 'music' && MODES[val]) {
+        s.mode = val; s.queue = [];
       } else if (action === 'mode' && s.station === 'music') {
         const order = Object.keys(MODES); s.mode = order[(order.indexOf(s.mode) + 1) % order.length]; s.queue = [];
         note = { shuffle: 'Tracks play in a random order', order: 'Tracks play one after another', repeat: 'This track plays again and again' }[s.mode];
@@ -365,15 +367,13 @@ module.exports = {
         }
       } else if (action === 'layer') {
         startLayer(s, val === 'none' ? null : val);
-        note = s.layerKey ? `${AMBIENT[s.layerKey].name} now plays softly underneath` : 'Just the station now';
       } else if (action === 'sleep') {
         const m = Number(val) || 0;
         if (m) {
           const token = `${Date.now()}`; const at = Date.now() + m * 60000;
           s.sleep = { at, minutes: m, token };
           await scheduler.schedule('radio.sleep', at, { guildId: g.id, token }).catch((e) => console.warn('[radio] sleep:', e.message));
-          note = `Good night · the radio stops in ${mins(m * 60000)}`;
-        } else { s.sleep = null; note = 'Sleep timer off'; }
+        } else s.sleep = null;
       }
       remember(g.id, s);
       s.panel = { channelId: interaction.channelId, messageId: interaction.message.id };
