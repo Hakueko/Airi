@@ -151,4 +151,4 @@ async function applyRoles(guild, plain) {
 // Same channel name, ignoring case, spaces vs dashes and the invisible emoji mark
 const same = (a, b) => norm(a) === norm(b);
 
-module.exports = { findRole, plainOf, ROLE_STYLE, same, STYLE, apply, existing, existingCat, isStyled, styledKey, catTitle };
+module.exports = { findRole, plainOf, ROLE_STYLE, same, STYLE, apply, existing, existingCat, isStyled, styledKey, catTitle, decorate };
