@@ -6,10 +6,10 @@ const road = require('../../lib/road');
 const release = require('../../lib/release');
 
 const buttons = (active = 'map') => [new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId('road:map').setLabel('The road').setEmoji('🗺️').setStyle(active === 'map' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+  new ButtonBuilder().setCustomId('road:map').setLabel('This café').setEmoji('🗺️').setStyle(active === 'map' ? ButtonStyle.Primary : ButtonStyle.Secondary),
   new ButtonBuilder().setCustomId('road:me').setLabel('My road').setEmoji('🧭').setStyle(active === 'me' ? ButtonStyle.Primary : ButtonStyle.Secondary),
   new ButtonBuilder().setCustomId('road:ahead').setLabel('What\'s ahead').setEmoji('🎁').setStyle(active === 'ahead' ? ButtonStyle.Primary : ButtonStyle.Secondary),
-  new ButtonBuilder().setCustomId('world:tab:road').setLabel('World Road').setEmoji('🌍').setStyle(ButtonStyle.Secondary), // v1.3
+  new ButtonBuilder().setCustomId('road:world').setLabel('The world').setEmoji('🌍').setStyle(active === 'world' ? ButtonStyle.Primary : ButtonStyle.Secondary), // v1.3 #33
 )];
 
 async function mapView(gid) {
@@ -48,14 +48,24 @@ async function meView(gid, uid) {
   const mats = await require('../../lib/town').mats(gid, uid);
   const town = require('../../lib/town');
   const best = [...roles].sort((a, b) => b.xp - a.xp)[0];
+  // v1.3 (#32): your own road also has your licence, your achievements and today's quest from a regular
+  const L = require('../../lib/licence'); const tier = await L.tierOf(uid).catch(() => null); const lic = await L.get(uid).catch(() => null);
+  const ach = (await query('SELECT count(*)::int AS n FROM badges WHERE user_id = $1', [uid])).rows[0].n;
+  const qc = await require('../../lib/quests').check(uid).catch(() => null); const q = qc?.q;
+  const licLine = !tier ? '🎓 **Licence** · not yet · train in an Airi HQ (**/academy start**)'
+    : tier === 'trainee' ? '🎓 **Licence** · in training at the Academy'
+      : `🪪 **${L.label(lic)}**${tier === 'barista' ? ` · ⭐ Senior at ${L.SENIOR.brews} brews (${lic.brews}) and ${L.SENIOR.shiftMin / 60} h on shift (${Math.round(lic.shift_min / 60)})` : ''} · ${L.perksOf(tier).about}`;
   return {
     content: [
       `🧭 **Your road** · ${best?.title ? `${best.emoji} ${best.title}` : 'just starting out'}`,
+      q ? `${q.npcObj?.emoji ?? '☕'} **Today's quest from ${q.npcObj?.name ?? 'a regular'}:** ${q.text} · ${q.done ? '✅ done!' : `${q.have}/${q.need}`}${qc.paid ? ` · **+${require('../../lib/quests').PAY} credits**, a heart from them` : q.done ? '' : ` · pays ${require('../../lib/quests').PAY} credits`}` : '',
+      licLine,
+      `🏆 **${ach} achievements** · every one is a title for your card (**/profile title**)`,
       `-# you helped on ${mine.levels} level${mine.levels === 1 ? '' : 's'} of this café's road (${mine.n} things done) · the café is on level ${Math.min(r.level, road.LEVELS)}`,
       ...roles.map((x) => `${x.emoji} **${x.name}** · ${x.title ?? '—'} · ${x.xp}${x.next ? `/${x.next} to ${road.ROLES[x.key].titles[road.TITLE_AT.indexOf(x.next)]}` : ' · top title!'}`),
       '-# 🫖 brewing, baking, the lab · 🧺 errands and supplies · 📝 reviews · 💬 regulars and the guest book · 🔨 building the town',
       `-# your materials: ${town.MAT_KEYS.filter((k) => mats[k]).map((k) => `${town.MATERIALS[k].emoji} ${mats[k]}`).join(' · ') || 'none yet, try /errand'}`,
-    ].join('\n'),
+    ].filter(Boolean).join('\n'),
     files: [], attachments: [], components: buttons('me'), allowedMentions: { parse: [] },
   };
 }
@@ -95,6 +105,7 @@ module.exports = {
       const send = async (p) => (reply ? interaction.reply({ ...p, flags: MessageFlags.Ephemeral }) : interaction.update(p));
       if (action === 'me') return send(await meView(gid, interaction.user.id));
       if (action === 'ahead') return send(await aheadView(gid));
+      if (action === 'world') return send({ ...(await require('./world').roadView(interaction)), components: buttons('world') }); // v1.3 #33
       if (!reply) await interaction.deferUpdate();
       const v = await mapView(gid);
       return reply ? interaction.reply({ ...v, flags: MessageFlags.Ephemeral }) : interaction.editReply({ ...v, attachments: [] });

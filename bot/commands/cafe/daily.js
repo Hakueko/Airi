@@ -72,11 +72,14 @@ module.exports = {
     if (earnFreeze) parts.push('+1 streak freeze 🧊');
     else if (r.rows[0].streak_freezes) parts.push(`🧊 ${r.rows[0].streak_freezes} freeze${r.rows[0].streak_freezes === 1 ? '' : 's'}`);
     const vote = await require('../../lib/votenudge').voteLine(interaction.client, interaction.user.id);
+    const qq = await require('../../lib/quests').today(interaction.user.id).catch(() => null); // v1.3 #7
+    const quest = qq && !qq.done ? `-# ${qq.npcObj?.emoji ?? '☕'} today's quest from ${qq.npcObj?.name ?? 'a regular'}: ${qq.text} (${qq.have}/${qq.need}) · pays ${require('../../lib/quests').PAY}` : '';
     await interaction.editReply({
       content: [
         require('../../lib/i18n').t(interaction.locale)('daily.got', { total, cafe: cafe.name }),
         `-# ${note.replace(/\*\*/g, '')} · this week ${week(streak)}`,
         `-# ${parts.join(' · ')} · wallet ${r.rows[0].credits} · next tip ${stamp(now + DAY)}`,
+        quest,
         vote,
       ].filter(Boolean).join('\n'),
       components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('dailyg:show').setLabel(require('../../lib/i18n').t(interaction.locale)('daily.goals')).setEmoji('🎯').setStyle(ButtonStyle.Secondary))],

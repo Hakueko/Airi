@@ -83,6 +83,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await require('./lib/firstsip').maybeWelcome(interaction); // v1.3: Airi's personal welcome, once per player
         require('./commands/dev/release13').founder(interaction.user.id).catch(() => {}); // v1.3: Founding Player in launch week
         await require('./lib/achieve').flush(interaction).catch(() => {}); // v1.3: new achievements, privately
+        await require('./lib/quests').nudge(interaction.user.id).catch(() => {}); // v1.3 #7: today's quest from a regular, paid when done
         await require('./lib/notes').flush(interaction).catch(() => {}); // v1.3: sales, gifts, friend requests…
       }
       return;

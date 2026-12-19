@@ -8,7 +8,7 @@ const TIERS = 30;
 const PER_TIER = 100;
 const DAILY_CAP = 300;
 const NAMES = ['First Brew', 'Blossom Steam', 'Iced Summer', 'Amber Leaves', 'Snow Lanterns', 'Sakura Mornings', 'Lemonade Days', 'Harvest Moon'];
-const POINTS = { brew: 3, perfect: 4, order: 2, errand: 5, regular: 3, review: 2, talk: 1, art: 1, bake: 3, lab: 2, build: 2, pet: 1, guestbook: 2, solo: 4, material: 0.2, daily: 10, game: 1, study: 3 };
+const POINTS = { brew: 3, perfect: 4, order: 2, errand: 5, regular: 3, review: 2, talk: 1, art: 1, bake: 3, lab: 2, build: 2, pet: 1, guestbook: 2, solo: 4, material: 0.2, daily: 10, game: 1, study: 3, quest: 15 };
 
 // What each tier gives
 function reward(tier, season) {
