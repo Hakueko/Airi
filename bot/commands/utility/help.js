@@ -10,7 +10,7 @@ const PAGES = [
   { id: 'interaction', name: 'Friends', emoji: '💕', icon: 'heart', color: 'pink', from: ['interaction'], intro: 'Hugs, pats and cheers with picture cards, plus besties and café weddings.' },
   { id: 'profile', name: 'Profile', emoji: '⭐', icon: 'star', color: 'green', from: ['profile'], intro: 'Your café card, levels, barista skills, daily goals and the leaderboard.' },
   { id: 'chat', name: 'Talk to Airi', emoji: '💬', icon: 'chat', color: 'warm', from: ['chat'], intro: 'Mention Airi or say her name and she answers. She can even place orders for you: "airi, get Mochi a latte, it\'s on me".' },
-  { id: 'utility', name: 'Tools', emoji: '🧰', icon: 'note', color: 'dim', from: ['utility'], intro: 'Handy extras: reminders, polls, birthdays, study timers and more.' },
+  { id: 'utility', name: 'Tools', emoji: '🧰', icon: 'note', color: 'dim', from: ['utility'], intro: 'Handy extras: the café radio, reminders, polls, birthdays, study timers and more.' },
 ];
 // The admins' page: every command that needs a permission, with the first steps on top
 const SETUP = { id: 'setup', name: 'Setup', emoji: '🛠️', icon: 'gear', color: 'gold', intro: 'For server admins (these commands are hidden for everyone else). Open your café and set Airi up your way.' };
