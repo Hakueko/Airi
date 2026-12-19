@@ -133,7 +133,7 @@ module.exports = {
     });
   },
 
-  components: { airib: onBond, firstsip: require('../../lib/firstsip').components.firstsip },
+  components: { airib: onBond, firstsip: require('../../lib/firstsip').components.firstsip, club: require('../../lib/club').components.club },
 
   setup(client) {
     client.on('messageCreate', (message) => { chat.onMessage(message).catch((e) => console.error('[airi chat]', e.message)); });

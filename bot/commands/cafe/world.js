@@ -25,7 +25,7 @@ async function plazaView(interaction, note = '') {
       note ? `-# ${note}` : ''].filter(Boolean).join('\n'),
     components: [new ActionRowBuilder().addComponents(
       btn('world:post', 'Say something', '💬', ButtonStyle.Primary), btn('world:refresh', 'Refresh', '🔄'),
-      ...(posts.find((p) => p.kind === 'post') ? [btn(`world:like:${posts.find((p) => p.kind === 'post').id}`, 'Like the newest post', '💗')] : []))],
+      ...(posts.find((p) => p.kind === 'post') ? [btn(`world:like:${posts.find((p) => p.kind === 'post').id}`, 'Like the newest post', '💗'), btn(`world:report:${posts.find((p) => p.kind === 'post').id}`, 'Report it', '🚩')] : []))],
     allowedMentions: { parse: [] },
   };
 }
@@ -165,7 +165,9 @@ module.exports = {
     .addSubcommand((s) => s.setName('season').setDescription('This season and your free season pass'))
     .addSubcommand((s) => s.setName('league').setDescription('The leagues: cafés and baristas this week'))
     .addSubcommand((s) => s.setName('event').setDescription('What\'s on in the Airi world right now'))
-    .addSubcommand((s) => s.setName('festival').setDescription('The seasonal festival in this café: drinks, goal and badge'))),
+    .addSubcommand((s) => s.setName('festival').setDescription('The seasonal festival in this café: drinks, goal and badge'))
+    .addSubcommand((s) => s.setName('recipe').setDescription('Suggest a new drink: the most-voted idea joins every menu, with your name')
+      .addStringOption((o) => o.setName('kind').setDescription('Hot or cold?').setRequired(true).addChoices({ name: '☕ hot', value: 'hot' }, { name: '🧊 cold', value: 'cold' })))),
 
   plazaView, pickCafeOfWeek, championship, roadView, seasonView, leagueView, eventView,
 
@@ -174,6 +176,11 @@ module.exports = {
     if (sub === 'festival') {
       if (!require('../../lib/install').here(interaction)) return interaction.reply({ content: '🎪 Festivals happen in server cafés ☕', flags: eph });
       return require('./festival').execute(interaction); // v1.3: was /festival
+    }
+    if (sub === 'recipe') { // v1.3 #70
+      return interaction.showModal(new ModalBuilder().setCustomId(`world:idea:${interaction.options.getString('kind')}`).setTitle('Your recipe idea').addComponents(
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('n').setLabel('The drink\'s name').setStyle(TextInputStyle.Short).setMaxLength(30).setRequired(true)),
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('a').setLabel('What\'s in it? (one or two lines)').setStyle(TextInputStyle.Paragraph).setMaxLength(160).setRequired(true))));
     }
     if (sub === 'road') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await roadView(interaction)); }
     if (sub === 'season') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await seasonView(interaction)); }
@@ -199,6 +206,20 @@ module.exports = {
         const v = { road: roadView, season: seasonView, league: leagueView, event: eventView, plaza: plazaView }[a] ?? plazaView;
         return interaction.editReply(await v(interaction));
       }
+      if (action === 'idea') {
+        const r = await require('../../lib/club').suggest(interaction.client, interaction.user, interaction.fields.getTextInputValue('n').trim(), interaction.fields.getTextInputValue('a').trim(), a === 'hot');
+        return interaction.reply({ content: r.error ? `💡 ${r.error}` : `💡 **Thank you!** Your idea is up for votes${r.posted ? ' in the community server\'s #recipe-ideas' : ''} · the most-voted one joins every menu on the 15th`, flags: eph });
+      }
+      if (action === 'report') { // v1.3 #89: a report hides a post after 3 people report it, and tells the owner
+        const r = (await query(`UPDATE plaza SET reports = array_append(reports, $2) WHERE id = $1 AND NOT ($2 = ANY(reports)) RETURNING cardinality(reports) AS n, text, user_id`, [Number(a), interaction.user.id])).rows[0];
+        if (r) {
+          await require('../../lib/audit').log('report', { actor: interaction.user.id, target: r.user_id, data: { plaza: Number(a), text: r.text } });
+          if (r.n >= 3) await query('UPDATE plaza SET hidden = true WHERE id = $1', [Number(a)]);
+          const owners = await require('../dev/showroom').ownerIds(interaction.client).catch(() => []);
+          for (const o of owners.slice(0, 2)) (await interaction.client.users.fetch(o).catch(() => null))?.send(`🚩 A Plaza post was reported (${r.n}×${r.n >= 3 ? ', now hidden' : ''}): "${r.text}" by <@${r.user_id}> · \`airi mute @user\` if needed`).catch(() => {});
+        }
+        return interaction.reply({ content: '🚩 Thank you, the post was reported. Airi\'s team will look at it.', flags: eph });
+      }
       if (action === 'like') { const ok = await plaza.like(Number(a), interaction.user.id); return interaction.update(await plazaView(interaction, ok ? '💗 liked' : 'you liked it already')); }
       if (action === 'post') {
         const why = await plaza.canPost(interaction.user.id);
@@ -221,6 +242,8 @@ module.exports = {
   setup(client) {
     require('../../lib/worldroad').setClient(client);
     require('../../lib/cafenews').setup(client); // v1.3 #103, #107
+    require('../../lib/community').setup(client);
+    require('../../lib/club').setup(client); // v1.3 #69 story club, #70 recipe ideas // v1.3: Plaza digest, hub events, gazette, member/barista of the week/month, founders
     client.once('ready', () => require('../../lib/collect').loadGuests().catch(() => {})); // v1.3 #119 guest cups
     scheduler.on('world.month', async (c) => {
       await championship(c).catch((e) => console.warn('[championship]', e.message));

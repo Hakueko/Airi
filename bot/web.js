@@ -386,6 +386,8 @@ async function api(req, res, url) {
     if (url.pathname === '/api/world/art' && req.method === 'POST') {
       // the latte art game: a small thank-you once a day for a good pour (the score is the player's own drawing)
       const score = Math.max(0, Math.min(1, Number(body.score) || 0));
+      { const d = new Date(); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); // the weekly Latte Art Contest (#66): best pour of the week
+        await query(`INSERT INTO player_stats (user_id, stat, n) VALUES ($1, 'art_best_' || $2, $3) ON CONFLICT (user_id, stat) DO UPDATE SET n = GREATEST(player_stats.n, $3)`, [user.id, d.toISOString().slice(0, 10), Math.round(score * 100)]).catch(() => {}); }
       let reward = 0;
       if (score >= 0.6) {
         const first = (await query("INSERT INTO player_stats (user_id, stat, n) VALUES ($1, 'art_game_' || CURRENT_DATE::text, 1) ON CONFLICT DO NOTHING RETURNING 1", [user.id])).rowCount;

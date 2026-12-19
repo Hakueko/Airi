@@ -15,6 +15,7 @@
 //   airi licence revoke|restore|strike|senior|mentor|head @user → a barista licence
 //   airi mute @user [days] · airi unmute @user · airi ban @user · airi unban @user → in the whole Airi world (v1.3)
 //   airi world event Double Brew Weekend 48 [x2] → a world event (×2 season points for 48 hours) · airi world event stop
+//   airi devlog <text> → posts "Behind the counter" in the community server's devlog channel (and a line on the Plaza)
 //   airi guest cup <name> by <artist> (+ a picture) → a guest artist's cup becomes a collectible (Season Crates)
 //   airi season end → ends this season now (recap on the Plaza, the next one starts)
 //   airi preview milestone [200] → shows the server-count thank-you here · airi send milestone [200] → posts it in every café's news once
@@ -38,8 +39,9 @@ const MOD = /^airi,?\s+(mute|unmute|ban|unban)\s+<@!?(\d+)>(?:\s+(\d{1,3}))?\s*$
 const WEV = /^airi,?\s+world\s+event\s+(stop|(.{3,60}?)\s+(\d{1,3})(?:\s*h)?(?:\s+x(\d))?)\s*$/i;
 const SEASON_END = /^airi,?\s+season\s+end\s*$/i;
 const V13 = /^airi,?\s+preview\s+v?1\.3\s*$/i;
+const DEVLOG = /^airi,?\s+devlog\s+([\s\S]{5,1800})$/i; // v1.3 #71
 const GUEST = /^airi,?\s+guest\s+cup\s+(.{3,40}?)\s+by\s+(.{2,40}?)\s*$/i; // v1.3 #119/#68: with a picture attached
-const isOwnerLine = (t) => GUEST.test(t) || V13.test(t) || WEV.test(t) || SEASON_END.test(t) || MOD.test(t) || HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
+const isOwnerLine = (t) => DEVLOG.test(t) || GUEST.test(t) || V13.test(t) || WEV.test(t) || SEASON_END.test(t) || MOD.test(t) || HQ.test(t) || LIC.test(t) || TOWNFIN.test(t) || V12.test(t) || ROAD.test(t) || MATS.test(t) || LINE.test(t) || CAFE.test(t) || USAGE.test(t) || UPDATE.test(t) || VISIT.test(t) || MILESTONE.test(t) || SETUP_STATS.test(t);
 // Claude Haiku 5.5 prices, dollars per million tokens
 const PRICE = { in: 0.10, out: 0.50 };
 const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
@@ -92,11 +94,12 @@ module.exports = {
       const t = message.content?.trim(); const m = t && LINE.exec(t); const c = t && CAFE.exec(t); const u = t && USAGE.exec(t);
       const up = t && UPDATE.exec(t); const vi = t && VISIT.exec(t); const ms = t && MILESTONE.exec(t); const ss = t && SETUP_STATS.test(t);
       const v12 = t && V12.exec(t); const rd = t && ROAD.exec(t); const mt = t && MATS.exec(t); const tf = t && TOWNFIN.test(t);
-      const hqm = t && HQ.exec(t); const lic = t && LIC.exec(t); const md = t && MOD.exec(t); const wev = t && WEV.exec(t); const se = t && SEASON_END.test(t); const v13 = t && V13.test(t); const gc = t && GUEST.exec(t);
-      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf && !hqm && !lic && !md && !wev && !se && !v13 && !gc)) return;
+      const hqm = t && HQ.exec(t); const lic = t && LIC.exec(t); const md = t && MOD.exec(t); const wev = t && WEV.exec(t); const se = t && SEASON_END.test(t); const v13 = t && V13.test(t); const gc = t && GUEST.exec(t); const dl = t && DEVLOG.exec(t);
+      if (!message.guild || message.author.bot || (!m && !c && !u && !up && !vi && !ms && !ss && !v12 && !rd && !mt && !tf && !hqm && !lic && !md && !wev && !se && !v13 && !gc && !dl)) return;
       const owners = await require('./showroom').ownerIds(client).catch(() => []);
       if (!owners.includes(message.author.id)) return;
       const say = (content) => message.reply({ content, allowedMentions: { parse: [] } }).catch(() => {});
+      if (dl) { await require('../../lib/community').devlog(client, dl[1].trim(), message.member?.displayName ?? message.author.username); return message.react('📓').catch(() => {}); }
       if (gc) { // v1.3: a guest artist's cup becomes a real collectible (in Season Crates from now on)
         const a = message.attachments.find((x) => /image\/png|image\/gif|image\/jpe?g/.test(x.contentType ?? ''));
         if (!a) return say('🎨 Attach the cup picture (a PNG, ideally 24×24 or 48×48 pixel art) to the same message.');

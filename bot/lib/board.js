@@ -41,6 +41,9 @@ async function favouriteOf(guestId) {
 async function heart(guestId, baristaId) {
   await query(`INSERT INTO barista_hearts (guest_id, barista_id, hearts) VALUES ($1, $2, 1)
     ON CONFLICT (guest_id, barista_id) DO UPDATE SET hearts = barista_hearts.hearts + 1, last_at = now()`, [guestId, baristaId]);
+  // this month's hearts, for the barista of the month (#65)
+  await query(`INSERT INTO player_stats (user_id, stat, n) VALUES ($1, 'hearts_' || to_char(now(), 'YYYY-MM'), 1)
+    ON CONFLICT (user_id, stat) DO UPDATE SET n = player_stats.n + 1`, [baristaId]).catch(() => {});
 }
 
 function card(o, cafe, it, guestName) {

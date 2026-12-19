@@ -51,6 +51,28 @@ const ROLE_DEFS = {
   senior: { name: '⭐ Senior Barista', color: 0xE89A5B },
   barista: { name: '☕ Barista', color: 0xB07A52 },
 };
+// v1.3 (#74, #73, #19): community roles in the main HQ (given by its staff, not by Airi), and HQ leads for the council
+const MAIN_ROLES = {
+  lead: { name: '🏛️ HQ Lead', color: 0x6FA8DC }, moderator: { name: '🛡️ Moderator', color: 0x93C47D }, host: { name: '🎉 Event Host', color: 0xF6B26B },
+  artist: { name: '🎨 Artist', color: 0xC27BA0 }, helper: { name: '🤝 Helper', color: 0x76A5AF },
+};
+const FAQ = [
+  '☕ **Airi FAQ**',
+  '**How do I start?** Use /order in any server with Airi. Your wallet, collection and pets follow you everywhere.',
+  '**How do I become a barista?** /academy start in an Airi HQ: lessons, practice brews, a quiz and an exam. Then /counter shift.',
+  '**What\'s the World Road?** One road for the whole Airi world. Every brew, order and errand anywhere moves it. See /world road.',
+  '**Can my server become an HQ?** After 30 days with Airi and an open café, staff can /hq apply.',
+  '**How do I delete my data?** /profile privacy.',
+  '**Something wrong?** Ask in this server, a 🤝 Helper will help.',
+].join('\n');
+const RULES_TEXT = [
+  '📜 **The Barista Code** (for everyone in this HQ)',
+  '1. Be kind to guests and baristas. Cozy first.',
+  '2. Brew honestly: no farming with friends or alts.',
+  '3. Notes and postcards are for kind words only.',
+  '4. Listen to the HQ staff and the Head Baristas.',
+  '-# breaking the code can mean strikes on a licence (3 = suspended for a week)',
+].join('\n');
 async function build(guild, { main = false } = {}) {
   const h = (await get(guild.id)) ?? {};
   const roles = { ...(h.roles ?? {}) };
@@ -79,7 +101,26 @@ async function build(guild, { main = false } = {}) {
   ]);
   await make('board', '🧾・order-board', 'Orders from cafés everywhere: licensed baristas claim and brew them here', readOnly);
   await make('events', '🎉・hq-events', 'Graduations, championships and HQ events', readOnly);
+  // v1.3: the Plaza feed and the rules in every HQ (#18); the community channels in the main HQ (#17, #63, #73, #19)
+  await make('plaza', '🌍・plaza', 'The Plaza: rare finds, bosses, graduations and milestones from everywhere in the Airi world', readOnly);
+  if (!have(channels.rules)) { await make('rules', '📜・barista-code', 'The Barista Code', readOnly); const ch = channels.rules && guild.channels.cache.get(channels.rules); await ch?.send({ content: RULES_TEXT }).catch(() => {}); }
   if (main) {
+    for (const [k, d] of Object.entries(MAIN_ROLES)) {
+      if (roles[k] && guild.roles.cache.has(roles[k])) continue;
+      const found = guild.roles.cache.find((r) => r.name === d.name);
+      roles[k] = (found ?? await guild.roles.create({ name: d.name, color: d.color, reason: 'Airi HQ' }).catch(() => null))?.id ?? null;
+    }
+    await make('market', '🧺・market', 'New things on the world market (use /market to buy)', readOnly);
+    await make('fame', '🏆・hall-of-fame', 'Champions, baristas of the month, cafés of the week', readOnly);
+    await make('devlog', '📓・behind-the-counter', 'The weekly devlog and the public roadmap', readOnly);
+    await make('ideas', '💡・recipe-ideas', 'Recipe ideas from players (vote with the buttons; the best join the menu)', readOnly);
+    await make('story', '📖・story-club', 'Vote on what happens next to the regulars', readOnly);
+    if (!have(channels.faq)) { await make('faq', '❓・faq', 'Questions and answers', readOnly); const ch = channels.faq && guild.channels.cache.get(channels.faq); await ch?.send({ content: FAQ }).catch(() => {}); }
+    await make('council', '🏛️・hq-council', 'The council of HQ leads (private)', [
+      { id: guild.roles.everyone.id, deny: [P.ViewChannel] },
+      ...(roles.lead ? [{ id: roles.lead, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory] }] : []),
+      { id: me, allow: [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles] },
+    ]);
     await make('applications', '🗂️・hq-applications', 'Applications from servers that want to become an Airi HQ (staff only)', [
       { id: guild.roles.everyone.id, deny: [P.ViewChannel] },
       { id: me, allow: [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles] },
@@ -196,4 +237,17 @@ async function health(client) {
   }
 }
 
-module.exports = { TRIAL_DAYS, MAX_REGIONAL, RULES, LIVE, list, get, isLive, liveHere, ensureMain, memberOfAny, build, checks, apply, approve, decline, setStatus, health, applicationsChannel, memberCache };
+// A channel of the main HQ by key (plaza, market, fame, devlog, ideas, story, events, academy…)
+async function mainChannel(client, key) {
+  const m = (await query("SELECT channels FROM hqs WHERE status = 'main' LIMIT 1")).rows[0];
+  const id = m?.channels?.[key];
+  return id ? client.channels.fetch(id).catch(() => null) : null;
+}
+// The same channel in every live HQ (the Plaza feed goes to all of them)
+async function allChannels(client, key) {
+  const rows = (await list({ live: true })).filter((h) => h.channels?.[key]);
+  return (await Promise.all(rows.map((h) => client.channels.fetch(h.channels[key]).catch(() => null)))).filter(Boolean);
+}
+
+module.exports = {
+  mainChannel, allChannels, MAIN_ROLES, FAQ, RULES_TEXT, TRIAL_DAYS, MAX_REGIONAL, RULES, LIVE, list, get, isLive, liveHere, ensureMain, memberOfAny, build, checks, apply, approve, decline, setStatus, health, applicationsChannel, memberCache };

@@ -112,6 +112,10 @@ module.exports = {
         { name: 'Clear strikes', value: 'clear' }, { name: 'Make Mentor', value: 'mentor' }, { name: 'Back to Barista', value: 'barista' },
         { name: 'Make Head Barista (main HQ)', value: 'head' }, { name: 'Take the licence away (main HQ)', value: 'revoke' },
         { name: 'Give the licence back (main HQ)', value: 'restore' })))
+    .addSubcommand((s) => s.setName('mute').setDescription('Head Baristas: mute someone\'s Plaza posts, notes and gifts for a while')
+      .addUserOption((o) => o.setName('user').setDescription('Who').setRequired(true))
+      .addIntegerOption((o) => o.setName('days').setDescription('How many days (0 = unmute)').setRequired(true).setMinValue(0).setMaxValue(30))
+      .addStringOption((o) => o.setName('why').setDescription('Why (for the owner\'s log)').setMaxLength(120)))
     .addSubcommand((s) => s.setName('role').setDescription('Regional HQ admins: the role that may use /hq staff here')
       .addRoleOption((o) => o.setName('role').setDescription('Your HQ staff role').setRequired(true)))),
 
@@ -120,6 +124,14 @@ module.exports = {
     const eph = MessageFlags.Ephemeral;
     if (sub === 'info') return interaction.reply({ ...(await infoPage(interaction)), flags: eph });
     if (sub === 'staff') return staffAction(interaction);
+    if (sub === 'mute') { // v1.3 #89: Head Baristas keep the world kind too
+      const L = require('../../lib/licence');
+      if (!L.perksOf(await L.tierOf(interaction.user.id)).mod) return interaction.reply({ content: '🛡️ Muting is for 👑 Head Baristas and the Airi team.', flags: eph });
+      const u = interaction.options.getUser('user'); const days = interaction.options.getInteger('days');
+      await require('../../lib/players').setFlag(u.id, { muted_until: days ? new Date(Date.now() + days * 86400e3) : null, reason: interaction.options.getString('why') ?? 'by a Head Barista' }, interaction.user.id);
+      await require('../../lib/audit').log('mute', { actor: interaction.user.id, target: u.id, data: { days, why: interaction.options.getString('why') } });
+      return interaction.reply({ content: days ? `🛡️ <@${u.id}> is muted for ${days} day${days === 1 ? '' : 's'} (Plaza, notes, postcards and gifts) · logged for the Airi team` : `🛡️ <@${u.id}> is unmuted.`, flags: eph, allowedMentions: { parse: [] } });
+    }
     if (sub === 'role') {
       const h = interaction.guildId ? await hq.get(interaction.guildId) : null;
       if (!hq.isLive(h)) return interaction.reply({ content: '🏛️ This server isn\'t an Airi HQ.', flags: eph });

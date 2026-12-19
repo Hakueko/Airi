@@ -436,7 +436,7 @@ async function place(client, guild, uid, opts = {}) {
   }
   // Typed a name instead of picking? Find it by name too
   const mine = [...require('../../lib/housedrinks').listFor(gid), ...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/town').itemsFor(gid)];
-  await require('../../lib/worldroad').unlocks(); mine.push(...require('../../lib/worldroad').recipesNow()); // v1.3: World Road recipes
+  await require('../../lib/worldroad').unlocks(); mine.push(...require('../../lib/worldroad').recipesNow(), ...require('../../lib/club').menuIdeas()); // v1.3: World Road recipes, community recipes
   if (chosen === 'airi_blend' || /airi'?s blend/i.test(chosen)) { // v1.3: only for Airi's close friends
     if ((await require('../../lib/bond').get(uid)).level < 8) return fail('🤍 **Airi\'s Blend** is the drink she only makes for close friends. Reach bond level 8 with her (see **/airi bond**).');
     mine.push(ITEM.airi_blend);
@@ -628,7 +628,7 @@ module.exports = {
   async autocomplete(interaction) {
     const typed = interaction.options.getFocused().toLowerCase();
     const gid = interaction.guildId;
-    const all = [...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/housedrinks').listFor(gid), ...require('../../lib/town').itemsFor(gid), ...require('../../lib/worldroad').recipesNow(), ...ITEMS];
+    const all = [...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/housedrinks').listFor(gid), ...require('../../lib/town').itemsFor(gid), ...require('../../lib/worldroad').recipesNow(), ...require('../../lib/club').menuIdeas(), ...ITEMS];
     if ('airi\'s blend'.includes(typed) && typed.length >= 3) all.push(ITEM.airi_blend); // (still checked on order)
     const hits = all.filter((i) => !typed || i.name.toLowerCase().includes(typed)).slice(0, 25);
     await interaction.respond(hits.map((i) => ({

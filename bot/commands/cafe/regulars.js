@@ -41,6 +41,7 @@ async function profile(gid, uid, key, note = '') {
     `-# loves ${n.favs.map((id) => ITEM[id]?.name).filter(Boolean).join(' and ')} · favourite latte art: ${ART[n.pattern]} ${n.pattern} · comes ${when(n)}`,
     `${npcs.heartsBar(h.hearts)} ${h.hearts}/${MAX_HEARTS}${h.served ? ` · you served them ${h.served}×` : ''}`,
     '**Their story**', ...story,
+    ...require('../../lib/club').chaptersOf(key).map((t) => `> ${t}\n-# ✍️ written by the story club`),
   ].filter(Boolean);
   const tray = (await query('SELECT id, item FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now() ORDER BY expires_at LIMIT 10', [gid, uid])).rows;
   const rows = [new ActionRowBuilder().addComponents(

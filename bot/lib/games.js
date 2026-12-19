@@ -26,6 +26,10 @@ async function played(guildId, userId, game, won) {
   if (w) require('./events').addPoints(guildId, userId, 1).catch(() => {}); // weekly tournament
   if (w) require('./achieve').bump(userId, 'games_won', 1).catch(() => {});
   if (w) require('./seasons').add(userId, 'game', 1).catch(() => {});
+  if (w && game === 'trivia') { // the weekly Café Trivia hub event (#66)
+    const d = new Date(); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    query(`INSERT INTO player_stats (user_id, stat, n) VALUES ($1, 'trivia_' || $2, 1) ON CONFLICT (user_id, stat) DO UPDATE SET n = player_stats.n + 1`, [userId, d.toISOString().slice(0, 10)]).catch(() => {});
+  }
   return r.rows[0];
 }
 
