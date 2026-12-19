@@ -29,7 +29,7 @@ function profileCard(o) {
     b.icon(L + 80, 73, 'flame', 'rgb(240, 150, 90)'); b.text(L + 90, 77, o.stamps ? `${o.stamps} stamps` : o.position ? `#${o.position} here` : 'the Airi world', 8, C.chalk, 60);
     // v1.3: licence and collection, and the three showcase pieces drawn on the board
     b.icon(L, 84, 'cup', 'rgb(214, 160, 110)'); b.text(L + 10, 88, o.licence ?? 'no licence yet', 8, o.licence ? C.warm : C.dim, 66);
-    b.icon(L + 80, 84, 'dice', 'rgb(150, 190, 230)'); b.text(L + 90, 88, `${o.collected ?? 0}/150 found`, 8, C.chalk, 60);
+    b.icon(L + 80, 84, 'dice', 'rgb(150, 190, 230)'); b.text(L + 90, 88, `${o.collected ?? 0}/${require('./collect').COUNT} found`, 8, C.chalk, 60);
     const bio = wrap(clean(o.bio || 'No bio yet · /profile bio', 90), 26).slice(0, 2);
     bio.forEach((l, i) => b.text(L, 98 + i * 8, l, 7, o.bio ? C.chalk : C.dim, 84));
     if (o.showcase?.length && b.grid) {

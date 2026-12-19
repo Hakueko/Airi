@@ -95,7 +95,7 @@ const GUIDES = {
       '-# credits come from chatting, voice time, your daily tip, games, brewing and goals · XP raises your level (servers can give roles)',
       `**Daily goals** · ${m('daily')} → Today\'s goals · three small goals a day · a streak freeze every 7 days · ${m('daily')} remind:True for a DM when it\'s ready`,
       `**Stamps & loyalty** · ${m('profile', 'loyalty')} · ${m('profile', 'passport')} · ten orders fill a card for a free drink · every café you visit gets a passport stamp`,
-      `**Collecting** · ${m('collection', 'book')} · ${m('market', 'browse')} · ${m('trade')} · ${m('gift')} · 150 things to find, 20 sets, crates`,
+      `**Collecting** · ${m('collection', 'book')} · ${m('market', 'browse')} · ${m('trade')} · ${m('gift')} · 166 things to find, 23 sets, crates`,
       `**Friends & home** · ${m('friends', 'list')} · ${m('home', 'view')} · ${m('friends', 'postcard')} · right-click someone → Apps for their profile, a gift or a trade`,
       `**Friends** · ${m('hug')} ${m('pat')} ${m('cheers')} · ${m('bestie')} · ${m('marry')} · ${m('family', 'view')}`,
       `**Airi** · just say her name · she chats, remembers the regulars and can really place an order for you ("airi, get Mochi a latte, it's on me")`,

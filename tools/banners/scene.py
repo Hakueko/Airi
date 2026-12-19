@@ -21,8 +21,8 @@ def tone(c, f):
 class Scene:
     """kind: 'banner' (menu board + shelf), 'board' (big chalkboard for the bot), 'tall' (taller /cafe card)."""
 
-    def __init__(self, sky='night', seed=7, kind='banner', xmas=None):
-        self.sky, self.kind = sky, kind
+    def __init__(self, sky='night', seed=7, kind='banner', xmas=None, place=None):
+        self.sky, self.kind, self.place = sky, kind, place
         self.season = {'night': 'winter', 'day': 'winter-day'}.get(sky, sky)
         self.xmas = self.season.startswith('winter') if xmas is None else xmas
         self.night = self.season == 'winter'
@@ -109,8 +109,10 @@ class Scene:
                 'summer': (100, 172, 84), 'autumn': (170, 130, 76)}[se]
         od.polygon([(0, 54), (30, 46), (64, 52), (100, 44), (w, 50), (w, h), (0, h)], fill=hill)
         snowy = self.season.startswith('winter')
+        town = not self.place or self.place == 'kiosk'
+        if not town: self.place_view(od, w, h, se, hill)
         # trees on the hill
-        for tx in (12, 58, 120):
+        for tx in ((12, 58, 120) if town else ()):
             if snowy:
                 for k in range(4):
                     yy = 34 + k * 5; ww = 2 + k * 2
@@ -123,7 +125,7 @@ class Scene:
                     od.ellipse([tx + dx - r, 34 + dy - r, tx + dx + r, 34 + dy + r], fill=leaf)
                     od.ellipse([tx + dx - r + 2, 34 + dy - r + 1, tx + dx + 1, 34 + dy - 1], fill=tone(leaf, 1.15))
         # houses across the street, with lit windows
-        for hx in (8, 36, 78, 104):
+        for hx in ((8, 36, 78, 104) if town else ()):
             hh = rnd.randint(16, 24); top = 66 - hh
             wall = (54, 44, 62) if self.night else (156, 104, 84) if se != 'winter-day' else (170, 120, 96)
             od.rectangle([hx, top, hx + 20, 66], fill=wall)
@@ -139,11 +141,14 @@ class Scene:
             if self.night and rnd.random() < 0.5:
                 for k in range(4): od.point((hx + 16 + k % 2, top - 11 - k * 2), fill=(150, 150, 170))
         ground = (226, 232, 246) if snowy else {'spring': (122, 180, 96), 'summer': (90, 160, 74), 'autumn': (146, 112, 66)}[se]
-        od.rectangle([0, 66, w, h], fill=ground)
-        od.rectangle([0, 70, w, 72], fill=tone(ground, 0.88))
+        if town or self.place in ('maple', 'castle', 'station', 'night'):
+            od.rectangle([0, 66, w, h], fill=ground)
+            od.rectangle([0, 70, w, 72], fill=tone(ground, 0.88))
+        if not town: self.place_front(od, w, h, se, ground)
         # street lamp
-        od.rectangle([94, 44, 95, 70], fill=(40, 40, 50)); od.rectangle([91, 42, 98, 45], fill=(40, 40, 50))
-        od.rectangle([92, 45, 97, 47], fill=(255, 220, 140) if self.night else (200, 200, 190))
+        if town or self.place in ('station', 'castle'):
+            od.rectangle([94, 44, 95, 70], fill=(40, 40, 50)); od.rectangle([91, 42, 98, 45], fill=(40, 40, 50))
+            od.rectangle([92, 45, 97, 47], fill=(255, 220, 140) if self.night else (200, 200, 190))
         # falling things
         if snowy:
             for _ in range(160 if self.night else 70):
@@ -181,6 +186,94 @@ class Scene:
         sc = (110, 140, 220) if self.night else (255, 236, 196) if se != 'autumn' else (255, 196, 140)
         self.shafts.append(([(x0, y0), (x1, y0), (x1 + 50, y1 + 20 + self.off * 0), (x0 + 40, y1 + 20)], sc, 0.2 if self.night else 0.22))
         if self.xmas: self.window_xmas(x0, y0, x1, y1)
+
+    # ---- v1.3 (#97): the view changes with the café's place on the Café Road ----
+    def place_view(self, od, w, h, se, hill):
+        rnd = self.rnd; night = self.night; snowy = se.startswith('winter')
+        dark = lambda c: tone(c, 0.55) if night else c
+        lit = (255, 210, 120)
+        P = self.place
+        if P == 'river':  # a river, the old mill with its wheel, a lantern bridge
+            od.rectangle([0, 58, w, h], fill=dark((90, 150, 200) if not snowy else (150, 180, 210)))
+            for k in range(14): od.line([(rnd.randint(0, w), rnd.randint(60, h)), (rnd.randint(0, w), rnd.randint(60, h))], fill=dark((150, 196, 230)))
+            od.rectangle([14, 34, 44, 60], fill=dark((150, 110, 80))); od.polygon([(10, 34), (29, 20), (48, 34)], fill=dark((120, 70, 50)) if not snowy else (236, 240, 250))
+            od.ellipse([38, 36, 60, 58], outline=dark((90, 60, 40)), width=2); od.line([(49, 36), (49, 58)], fill=dark((90, 60, 40))); od.line([(38, 47), (60, 47)], fill=dark((90, 60, 40)))
+            od.rectangle([22, 42, 27, 48], fill=lit if night else (130, 160, 200))
+            od.arc([70, 46, 138, 80], 180, 360, fill=dark((130, 90, 60)), width=4)
+            for lx in (82, 104, 126): od.rectangle([lx, 44, lx + 3, 49], fill=lit if night else (230, 120, 80))
+        elif P == 'sakura':  # a pagoda tea house among blossom trees, a koi pond
+            for (tx, r) in ((16, 14), (122, 16)):
+                od.rectangle([tx - 1, 36, tx + 1, 60], fill=dark((100, 70, 50)))
+                od.ellipse([tx - r, 24 - r // 2, tx + r, 24 + r], fill=dark((244, 180, 204) if not snowy else (236, 240, 250)))
+            for k in range(3):
+                y = 26 + k * 10; ww = 20 - k * 4
+                od.polygon([(70 - ww - 6, y + 8), (70 + ww + 6, y + 8), (70, y)], fill=dark((150, 50, 50)) if not snowy else (236, 240, 250))
+                od.rectangle([70 - ww + 2, y + 8, 70 + ww - 2, y + 12], fill=dark((220, 200, 170)))
+            od.rectangle([66, 58, 74, 62], fill=lit if night else (180, 120, 80))
+            od.ellipse([88, 60, 132, 72], fill=dark((80, 150, 180)))
+            for fx in (100, 116): od.ellipse([fx, 64, fx + 5, 67], fill=(240, 130, 60))
+        elif P == 'sea':  # the sea, a lighthouse on the rocks, a little pier
+            od.rectangle([0, 52, w, h], fill=dark((60, 130, 200)))
+            for k in range(20): od.line([(rnd.randint(0, w), rnd.randint(54, h)), (rnd.randint(0, w), rnd.randint(54, h))], fill=dark((140, 196, 236)))
+            od.polygon([(96, 60), (140, 54), (140, h), (90, h)], fill=dark((110, 100, 96)))
+            od.rectangle([112, 18, 122, 56], fill=(240, 240, 240) if not night else (170, 170, 180)); od.rectangle([112, 28, 122, 32], fill=(210, 60, 60)); od.rectangle([112, 40, 122, 44], fill=(210, 60, 60))
+            od.rectangle([110, 12, 124, 18], fill=(60, 60, 70)); od.rectangle([113, 13, 121, 17], fill=lit if night else (250, 240, 180))
+            if night: od.polygon([(117, 15), (40, 6), (40, 24)], fill=(90, 100, 150))
+            od.rectangle([0, 60, 60, 63], fill=dark((150, 110, 80)))
+            for px in (6, 24, 42, 58): od.rectangle([px, 63, px + 2, 74], fill=dark((110, 80, 60)))
+        elif P == 'maple':  # a wood of maple trees and a little cabin
+            leaf = (236, 240, 250) if snowy else {'spring': (120, 180, 90), 'summer': (70, 140, 64), 'autumn': (220, 100, 40)}[se]
+            for tx in range(4, w, 16):
+                ty = 30 + (tx * 7) % 12
+                od.rectangle([tx - 1, ty, tx + 1, 66], fill=dark((90, 60, 40)))
+                od.ellipse([tx - 10, ty - 12, tx + 10, ty + 8], fill=dark(leaf)); od.ellipse([tx - 6, ty - 10, tx + 4, ty], fill=dark(tone(leaf, 1.15)))
+            od.rectangle([56, 46, 86, 66], fill=dark((140, 90, 60))); od.polygon([(52, 46), (71, 32), (90, 46)], fill=dark((90, 50, 40)) if not snowy else (236, 240, 250))
+            for k in range(4): od.line([(56, 50 + k * 4), (86, 50 + k * 4)], fill=dark((110, 70, 48)))
+            od.rectangle([61, 52, 67, 58], fill=lit if night or se == 'autumn' else (130, 160, 200))
+        elif P == 'snow':  # mountains, a lodge and a little train on a bridge
+            for (mx, mh, c) in ((20, 46, (160, 170, 200)), (70, 58, (140, 150, 190)), (120, 50, (170, 180, 210))):
+                od.polygon([(mx - 50, 66), (mx, 66 - mh), (mx + 50, 66)], fill=dark(c)); od.polygon([(mx - 12, 66 - mh + 12), (mx, 66 - mh), (mx + 12, 66 - mh + 12)], fill=(250, 252, 255))
+            od.rectangle([0, 60, w, h], fill=(236, 240, 250) if snowy or se == 'spring' else dark(hill))
+            od.rectangle([20, 44, 50, 60], fill=dark((150, 100, 70))); od.polygon([(16, 44), (35, 32), (54, 44)], fill=(240, 244, 252))
+            od.rectangle([26, 50, 31, 55], fill=lit if night else (130, 160, 200)); od.rectangle([38, 50, 43, 55], fill=lit if night else (130, 160, 200))
+            od.rectangle([70, 54, 140, 56], fill=dark((110, 80, 60)))
+            for k, c in enumerate(((180, 50, 50), (60, 100, 160), (60, 100, 160))): od.rectangle([84 + k * 16, 44, 98 + k * 16, 54], fill=dark(c))
+            od.rectangle([86, 46, 90, 50], fill=lit if night else (220, 230, 250))
+        elif P == 'night':  # the night market: stalls with striped roofs and strings of lanterns
+            for k, sx in enumerate((6, 50, 94)):
+                c = ((200, 70, 70), (70, 120, 190), (200, 150, 60))[k]
+                od.rectangle([sx, 48, sx + 38, 66], fill=dark((120, 80, 60)))
+                for j in range(6): od.rectangle([sx - 2 + j * 7, 40, sx + 4 + j * 7, 48], fill=dark(c) if j % 2 else (240, 236, 226) if not night else (150, 140, 130))
+                od.rectangle([sx + 6, 52, sx + 32, 58], fill=lit)
+            for x in range(0, w, 9):
+                y = 18 + int(6 * math.sin(x / 22)); od.ellipse([x, y, x + 5, y + 6], fill=(240, 110, 70) if night else (220, 90, 60))
+                if night: self.glows_out.append((x + 2, y + 3))
+        elif P == 'station':  # the grand station with its round window and clock, a waiting train
+            od.rectangle([10, 20, 130, 66], fill=dark((170, 140, 120)))
+            od.polygon([(4, 20), (70, 4), (136, 20)], fill=dark((110, 80, 70)) if not snowy else (236, 240, 250))
+            od.ellipse([58, 8, 82, 32], fill=dark((240, 230, 200))); od.line([(70, 20), (70, 12)], fill=(40, 40, 40)); od.line([(70, 20), (76, 20)], fill=(40, 40, 40))
+            for ax in (18, 42, 98, 122): od.arc([ax - 10, 34, ax + 10, 66], 180, 360, fill=dark((120, 90, 80)), width=3); od.rectangle([ax - 8, 46, ax + 8, 66], fill=lit if night else (140, 170, 200))
+            od.rectangle([30, 58, 112, 66], fill=dark((60, 110, 80))); od.rectangle([30, 56, 112, 58], fill=dark((200, 170, 60)))
+        elif P == 'castle':  # an old castle on the hill with flags, the clock tower
+            od.polygon([(0, 60), (40, 40), (100, 44), (w, 56), (w, 66), (0, 66)], fill=dark(hill))
+            od.rectangle([40, 24, 100, 52], fill=dark((150, 150, 160)))
+            for tx in (36, 64, 96):
+                od.rectangle([tx, 12, tx + 12, 52], fill=dark((160, 160, 170))); od.polygon([(tx - 2, 12), (tx + 6, 0), (tx + 14, 12)], fill=dark((80, 70, 120)))
+                od.line([(tx + 6, 0), (tx + 6, -6)], fill=(60, 60, 60)); od.rectangle([tx + 6, -6, tx + 12, -3], fill=(210, 60, 60))
+                od.rectangle([tx + 4, 24, tx + 8, 30], fill=lit if night else (60, 60, 80))
+            for k in range(8): od.rectangle([40 + k * 8, 22, 44 + k * 8, 26], fill=dark((150, 150, 160)))
+            od.rectangle([62, 40, 78, 52], fill=dark((90, 60, 40)))
+        elif P == 'sky':  # above the clouds: floating islands and a little sky café
+            for k in range(7):
+                cx, cy = rnd.randint(0, w), rnd.randint(40, h)
+                for dx in (-12, 0, 12): od.ellipse([cx + dx - 14, cy - 6, cx + dx + 14, cy + 6], fill=(250, 250, 255) if not night else (120, 130, 170))
+            od.ellipse([40, 30, 100, 44], fill=dark((140, 190, 110))); od.polygon([(46, 38), (94, 38), (70, 62)], fill=dark((130, 100, 80)))
+            od.rectangle([58, 22, 82, 36], fill=dark((240, 220, 200))); od.polygon([(54, 22), (70, 12), (86, 22)], fill=dark((200, 90, 90)))
+            od.rectangle([66, 26, 72, 32], fill=lit if night else (130, 160, 200))
+            od.ellipse([110, 50, 130, 58], fill=dark((140, 190, 110))); od.polygon([(112, 54), (128, 54), (120, 64)], fill=dark((130, 100, 80)))
+
+    def place_front(self, od, w, h, se, ground):
+        pass
 
     def window_xmas(self, x0, y0, x1, y1):
         """A garland swag along the top of the window with red bows and little lights."""

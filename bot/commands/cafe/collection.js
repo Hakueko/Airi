@@ -46,7 +46,7 @@ async function bookView(uid, family = 'cup', page = 0, note = '') {
   const list = Object.values(C.ITEMS).filter((i) => i.family === family);
   const pages = Math.ceil(list.length / 10);
   page = Math.max(0, Math.min(pages - 1, page));
-  const total = Object.keys(C.ITEMS).length;
+  const total = C.COUNT;
   const pic = await C.bookPage(family, page, have);
   const mine = list.slice(page * 10, page * 10 + 10).filter((i) => have.has(i.id));
   return {
@@ -124,7 +124,7 @@ async function showView(uid, note = '') {
 module.exports = {
   data: require('../../lib/install').anywhere(new SlashCommandBuilder()
     .setName('collection')
-    .setDescription('Your collection: 150 things to find, sets, crates and your own mug 📖')
+    .setDescription('Your collection: 166 things to find, sets, crates and your own mug 📖')
     .addSubcommand((s) => s.setName('book').setDescription('The collection book').addUserOption((o) => o.setName('user').setDescription('Look at someone else\'s')))
     .addSubcommand((s) => s.setName('sets').setDescription('Collection sets and their rewards'))
     .addSubcommand((s) => s.setName('crates').setDescription('Open and buy crates'))

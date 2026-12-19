@@ -3,7 +3,10 @@ const { boardCard, seasonal, clean } = require('./boardcard');
 
 /** @param {object} o { name, tagline, level, xp, need, served, till, best, barista, nextLevel, nextText } */
 function cafeCard(o) {
-  return boardCard(seasonal('cards', 'cafe.png'), async (b) => {
+  // v1.3 (#97): the view from the window follows the café's place on the Café Road (the kiosk is the town itself)
+  const fs = require('node:fs');
+  const placed = o.place && o.place !== 'kiosk' ? seasonal('cards/places', `${o.place}.png`) : null;
+  return boardCard(placed && fs.existsSync(placed) ? placed : seasonal('cards', 'cafe.png'), async (b) => {
     const { LEFT: L, C } = b;
     await require('./decor').drawDecor(b, o.decor ?? [], 'tall');
     const R = L + 80; // second column

@@ -259,11 +259,12 @@ def espresso_layer(W, H):
 
 
 
-def cafe_tall_bg(sky='night', seed=11, extra=300, hero=None):
-    """/cafe and /start, taller: more wall with a shelf above the window, and a tall chalkboard that holds everything."""
+def cafe_tall_bg(sky='night', seed=11, extra=300, hero=None, place=None):
+    """/cafe and /start, taller: more wall with a shelf above the window, and a tall chalkboard that holds everything.
+    place: the view from the window follows the café's place on the Café Road (v1.3)"""
     from lib import props, W, H
     from scene import Scene
-    sc = Scene(sky, seed, 'tall')
+    sc = Scene(sky, seed, 'tall', place=place)
     layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     props(layer, random.Random(seed), candle=False, cookie=False, beans=True, pot=False)
     layer.alpha_composite((hero or espresso_layer)(W, H))

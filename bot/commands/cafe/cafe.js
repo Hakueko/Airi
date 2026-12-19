@@ -46,7 +46,10 @@ async function view(guild, cafe) {
     `SELECT barista_id, count(*)::int AS n FROM orders WHERE guild_id = $1 AND status = 'served' AND barista_id IS NOT NULL AND barista_id <> user_id
        AND created_at > now() - interval '7 days' GROUP BY barista_id ORDER BY n DESC LIMIT 1`, [gid])).rows[0];
   const barista = top ? await guild.members.fetch(top.barista_id).then((m) => m.displayName).catch(() => null) : null;
+  const roadRow = await require('../../lib/road').get(gid).catch(() => null); // v1.3 #97: the view follows the Café Road
+  const place = roadRow ? require('../../lib/road').placeOf(roadRow.level)?.key : null;
   const pic = await cafeCard({
+    place,
     name: cafe.name, tagline: cafe.tagline, level: cafe.level, xp: cafe.xp, need, served: cafe.served, till: cafe.till,
     best: best ? ITEM[best.item]?.name ?? best.item : null, barista,
     nextLevel: nx?.level, nextText: nx ? plain(nx.text).toLowerCase() : null,

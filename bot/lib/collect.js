@@ -1,4 +1,4 @@
-// v1.3: collectibles. 150 things to collect, each drawn in pixel art by code, in six families:
+// v1.3: collectibles. 166 things to collect (plus keepsakes and guest cups), drawn in pixel art by code, in seven families:
 // cups (36), enamel pins (30), coffee bags from 20 origins, postcards from 24 places, latte art cards (25)
 // and seasonal pieces (15). Every item has a rarity; sets give a reward when they're complete.
 // Items come from play: crates (earned, or a few bought), brewing drops, errands, the road, achievements;
@@ -22,6 +22,7 @@ const FAMILY = {
   card: { name: 'Postcards', one: 'postcard', emoji: '💌' },
   art: { name: 'Latte art cards', one: 'art card', emoji: '🎨' },
   season: { name: 'Seasonal', one: 'seasonal piece', emoji: '🎐' },
+  sweet: { name: 'Sweets', one: 'sweet', emoji: '🧁' },
   keep: { name: 'Keepsakes', one: 'keepsake', emoji: '🤍' },
 };
 
@@ -93,6 +94,9 @@ for (const [gk, gl] of Object.entries(SEASON_GLAZE)) {
 
 // ---------- sets ----------
 const SETS = {
+  bakery: { name: 'The Bakery Shelf', items: ['sweet_macaron_rose', 'sweet_macaron_pistachio', 'sweet_macaron_lemon', 'sweet_macaron_lavender'], reward: 160 },
+  donuts: { name: 'Donut Box', items: ['sweet_donut_pink', 'sweet_donut_choc', 'sweet_donut_rainbow'], reward: 200 },
+  teatime: { name: 'Tea Time', items: ['sweet_cake_straw', 'sweet_tart_lemon', 'sweet_croissant', 'cup_cream_teacup'], reward: 240 },
   rose: { name: 'Rose Garden', items: ['cup_rose_teacup', 'cup_rose_mug', 'pin_heart', 'pin_flower', 'art_tulip'], reward: 120 },
   starry: { name: 'Starry Night', items: ['pin_star_night', 'pin_moon', 'art_moon', 'art_star', 'card_hokkaido'], reward: 400 },
   origins: { name: 'Around the World in Beans', items: ORIGINS.map(([k]) => `bag_${k}`), reward: 800 },
@@ -110,6 +114,19 @@ const SETS = {
 };
 for (const [gk, gl] of Object.entries(GLAZES)) SETS[`glaze_${gk}`] = { name: `${gl.name} Collection`, items: Object.keys(SHAPES).map((sk) => `cup_${gk}_${sk}`), reward: [100, 100, 160, 160, 260, 260][Object.keys(GLAZES).indexOf(gk)] };
 
+// v1.3 (#34): little sweets made of sugar and clay, from the bakery shelf
+const SWEETS = [
+  ['macaron_rose', 'Rose Macaron', 'macaron', [236, 160, 176], 'common'], ['macaron_pistachio', 'Pistachio Macaron', 'macaron', [170, 206, 140], 'common'],
+  ['macaron_lemon', 'Lemon Macaron', 'macaron', [244, 220, 120], 'common'], ['macaron_lavender', 'Lavender Macaron', 'macaron', [190, 160, 220], 'uncommon'],
+  ['donut_pink', 'Pink Donut', 'donut', [240, 150, 180], 'common'], ['donut_choc', 'Chocolate Donut', 'donut', [120, 76, 50], 'common'],
+  ['donut_rainbow', 'Rainbow Sprinkle Donut', 'donut', [250, 246, 236], 'rare'], ['cupcake_berry', 'Berry Cupcake', 'cupcake', [214, 90, 120], 'uncommon'],
+  ['cupcake_vanilla', 'Vanilla Cupcake', 'cupcake', [250, 236, 206], 'common'], ['cupcake_matcha', 'Matcha Cupcake', 'cupcake', [150, 190, 110], 'uncommon'],
+  ['cake_straw', 'Strawberry Shortcake', 'cake', [250, 244, 236], 'rare'], ['cake_choc', 'Midnight Chocolate Cake', 'cake', [90, 56, 40], 'epic'],
+  ['tart_lemon', 'Lemon Tart', 'tart', [246, 214, 90], 'uncommon'], ['croissant', 'Croissant Twist', 'croissant', [214, 160, 90], 'common'],
+  ['cookie_star', 'Star Cookie', 'cookie', [226, 180, 120], 'common'], ['golden_eclair', 'Golden Éclair', 'eclair', [240, 200, 90], 'legendary'],
+];
+for (const [k, name, shape, c, r] of SWEETS) add(`sweet_${k}`, { family: 'sweet', name, short: name === 'Pink Donut' ? 'Pink Donut' : name.replace(/ Macaron| Sprinkle| Donut| Cupcake| Cake| Cookie/g, '').replace('Strawberry Shortcake', 'Shortcake').replace('Midnight Chocolate', 'Midnight'), shape, c, rarity: r });
+
 // Keepsakes: never in crates or drops. Earned once (your first mug, a mystery regular won over, a guest artist's cup).
 // "bound" ones stay with you (no market, trades or gifts).
 const KEEP = [
@@ -119,12 +136,13 @@ const KEEP = [
   ['celeste', 'Celeste\'s Starry Cup', 'teacup', [70, 80, 140], 'star', 'epic', false, 'from Celeste the lighthouse keeper'],
   ['bruno', 'Bruno\'s Bakery Mug', 'mug', [220, 170, 110], 'bean', 'epic', false, 'from Bruno the old baker'],
   ['wren', 'Wren\'s Songbird Cup', 'espresso', [230, 160, 150], 'note', 'epic', false, 'from Wren the street musician'],
-  ['oak', 'Professor Oak\'s Owl Mug', 'mug', [150, 120, 90], 'owl', 'epic', false, 'from the travelling professor'],
+  ['oak', 'Professor Oakes\' Owl Mug', 'mug', [150, 120, 90], 'owl', 'epic', false, 'from the travelling professor'],
   ['yuki', 'Yuki\'s Snow Cup', 'teacup', [220, 235, 245], 'snowflake', 'epic', false, 'from Yuki the snow painter'],
   ['goldencup', 'The Golden Cup', 'teacup', [240, 200, 90], 'crown', 'legendary', true, 'for helping the whole world finish a World Road chapter'],
   ['tomas', 'Tomás\' Sunny Tumbler', 'tumbler', [250, 200, 90], 'sun', 'epic', false, 'from Tomás the beach lifeguard'],
 ];
-for (const [k, name, shape, c, deco, r, bound, why] of KEEP) add(`keep_${k}`, { family: 'keep', name, shape, c, deco, rarity: r, bound, why, keep: true });
+const keepShort = (n) => (n.startsWith('Professor') ? 'Prof. Oakes' : n.replace(/^Your /, '').replace(/^The /, '').replace(/'s? .*$/, ''));
+for (const [k, name, shape, c, deco, r, bound, why] of KEEP) add(`keep_${k}`, { family: 'keep', name, short: keepShort(name), shape, c, deco, rarity: r, bound, why, keep: true });
 // Guest-designed cups (v1.3 #119): loaded from the database with their artist's picture
 async function loadGuests() {
   const r = await query('SELECT id, name, artist, png FROM guest_items').catch(() => ({ rows: [] }));
@@ -262,11 +280,44 @@ const rgb = (c, k = 1) => `rgb(${Math.max(0, Math.min(255, Math.round(c[0] * k))
 const glazeOf = (it) => (it.c && it.family === 'keep' ? it.c : it.family === 'season' ? SEASON_GLAZE[it.glaze].c : GLAZES[it.glaze].c);
 const guestImg = new Map();
 
+// Sweets: little pixel pastries on a plate
+function drawSweet(p, it, x, y, locked) {
+  const sil = 'rgb(70, 58, 50)';
+  const col = (c, k = 1) => (locked ? sil : rgb(c, k));
+  const ink = locked ? sil : 'rgb(60, 40, 30)';
+  const c = it.c;
+  p.rect(x + 3, y + 20, 18, 2, locked ? sil : 'rgb(236, 230, 220)'); p.rect(x + 3, y + 22, 18, 1, ink); // plate
+  if (it.shape === 'macaron') {
+    p.rect(x + 6, y + 9, 12, 4, col(c)); p.rect(x + 5, y + 10, 14, 2, col(c)); p.rect(x + 6, y + 13, 12, 2, col([250, 240, 226])); p.rect(x + 6, y + 15, 12, 4, col(c, 0.92)); p.rect(x + 5, y + 16, 14, 2, col(c, 0.92));
+    p.rect(x + 7, y + 10, 3, 1, locked ? sil : 'rgba(255,255,255,0.5)');
+  } else if (it.shape === 'donut') {
+    p.disc(x + 12, y + 14, 7, locked ? sil : rgb([214, 160, 100], 1)); p.disc(x + 12, y + 13, 6, col(c)); p.disc(x + 12, y + 13, 2, locked ? sil : 'rgb(244, 232, 208)');
+    if (!locked && it.id.includes('rainbow')) for (let k = 0; k < 8; k += 1) p.px(x + 7 + ((k * 5) % 11), y + 9 + ((k * 3) % 8), ['rgb(240,90,90)', 'rgb(90,160,240)', 'rgb(240,200,60)', 'rgb(120,200,120)'][k % 4]);
+  } else if (it.shape === 'cupcake') {
+    p.rect(x + 7, y + 13, 10, 7, col([226, 170, 120])); for (let k = 0; k < 5; k += 1) p.rect(x + 8 + k * 2, y + 13, 1, 7, col([196, 140, 96]));
+    p.disc(x + 12, y + 10, 5, col(c)); p.disc(x + 12, y + 7, 3, col(c, 1.06)); if (!locked) p.px(x + 12, y + 4, 'rgb(220, 50, 70)');
+  } else if (it.shape === 'cake') {
+    p.rect(x + 5, y + 10, 14, 10, col(c)); p.rect(x + 5, y + 14, 14, 2, col(it.id.includes('choc') ? [60, 36, 26] : [240, 150, 160])); p.rect(x + 5, y + 9, 14, 2, col([255, 250, 244]));
+    if (!locked) { p.rect(x + 10, y + 6, 4, 3, 'rgb(220, 50, 70)'); p.px(x + 11, y + 5, 'rgb(90, 150, 70)'); }
+  } else if (it.shape === 'tart') {
+    p.rect(x + 4, y + 13, 16, 6, col([214, 160, 100])); p.rect(x + 5, y + 12, 14, 3, col(c)); p.rect(x + 4, y + 13, 16, 1, col([196, 140, 80]));
+    if (!locked) { p.px(x + 9, y + 12, 'rgb(255, 255, 240)'); p.px(x + 14, y + 12, 'rgb(255, 255, 240)'); }
+  } else if (it.shape === 'croissant') {
+    for (let k = -4; k <= 4; k += 1) { const h = 5 - Math.abs(k) * 0.6; p.rect(x + 12 + k * 1.5, y + 16 - h, 2, h + 2, col(c, k % 2 ? 0.9 : 1.05)); }
+  } else if (it.shape === 'cookie') {
+    p.disc(x + 12, y + 14, 6, col(c)); if (!locked) require('./sprites').draw(p.g, 'star', x + 9, y + 11, 'rgb(255, 244, 220)', 0.6);
+  } else if (it.shape === 'eclair') {
+    p.rect(x + 4, y + 13, 16, 6, col([226, 176, 110])); p.rect(x + 5, y + 12, 14, 3, col(c)); if (!locked) { p.px(x + 7, y + 12, 'rgb(255,255,230)'); p.px(x + 15, y + 13, 'rgb(255,255,230)'); }
+  }
+  p.rect(x + 3, y + 22, 18, 1, ink);
+}
+
 // Each item is drawn in a 24×24 cell box with its top-left at (x, y)
 function drawItem(p, it, x, y, { locked = false } = {}) {
   const sil = 'rgb(70, 58, 50)';
   const col = (c, k) => (locked ? sil : rgb(c, k));
   const ink = locked ? sil : 'rgb(60, 40, 30)';
+  if (it.family === 'sweet') { drawSweet(p, it, x, y, locked); return; }
   if (it.guest) { // an artist's picture, drawn into the 24×24 box
     const im = guestImg.get(it.id);
     if (im) { p.g.drawImage(im, x, y, 24, 24); if (locked) p.rect(x, y, 24, 24, 'rgb(70, 58, 50)'); }
@@ -424,4 +475,5 @@ async function bookPage(family, page, have, title) {
   }, `book_${family}_${page + 1}.png`);
 }
 
-module.exports = { KEEP, loadGuests, addGuest, guestImg, RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, completedSets, warmArts, artsOf, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };
+const COUNT = Object.values(ITEMS).filter((i) => !i.keep && !i.guest).length;
+module.exports = { COUNT, SWEETS, KEEP, loadGuests, addGuest, guestImg, RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, completedSets, warmArts, artsOf, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };

@@ -95,6 +95,8 @@ const MENU = {
   Tiramisu: { batch: { mascarpone: 4, eggs: 3, sugar: 2, beans: 2, cocoa: 2 }, days: 2 },
   Cheesecake: { batch: { creamcheese: 6, eggs: 3, sugar: 3, butter: 2, flour: 1, berries: 2 }, days: 3 },
   Madeleines: { batch: { flour: 2, butter: 3, eggs: 2, sugar: 2, lemons: 1 }, days: 4 },
+  LemonTart: { batch: { flour: 2, butter: 2, eggs: 3, sugar: 2, lemons: 3 }, days: 3 },
+  CroissantTwist: { batch: { flour: 3, butter: 4, sugar: 1, cocoa: 1 }, days: 2 },
   Donuts: { batch: { flour: 3, butter: 1, eggs: 2, sugar: 3, milk: 1, cocoa: 1 }, days: 2 },
 };
 // Festival drinks use their festival's own ingredients

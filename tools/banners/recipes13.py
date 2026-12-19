@@ -171,6 +171,24 @@ def donut():
         d.ellipse([x - r * 0.28, y - r * 0.2, x + r * 0.28, y + r * 0.2], fill=(220, 214, 204, 255))
     return im
 
+def lemon_tart():
+    base, bd = _im(); plate(bd); im, d = _im()
+    d.ellipse([240, 640, 960, 960], fill=(196, 140, 80, 255)); d.ellipse([270, 650, 930, 920], fill=(226, 176, 110, 255))
+    d.ellipse([300, 660, 900, 890], fill=(250, 214, 80, 255)); d.ellipse([360, 680, 840, 860], fill=(252, 226, 110, 255))
+    for k in range(14):
+        a = k * math.pi / 7; x = 600 + math.cos(a) * 300; y = 775 + math.sin(a) * 120; d.ellipse([x - 26, y - 18, x + 26, y + 18], fill=(206, 150, 90, 255))
+    lemon_slice(d, 520, 740, 70); d.ellipse([650, 700, 730, 760], fill=(255, 255, 250, 255)); d.ellipse([675, 690, 715, 720], fill=(120, 170, 80, 255))
+    base.alpha_composite(im, (0, 70)); return base
+def croissant_twist():
+    base, bd = _im(); plate(bd); im, d = _im()
+    for k in range(-4, 5):
+        h = 180 - abs(k) * 26; x = 600 + k * 64; y = 800 - abs(k) * 6
+        d.ellipse([x - 70, y - h, x + 70, y + h * 0.5], fill=(206, 140, 70, 255)); d.ellipse([x - 54, y - h + 16, x + 48, y], fill=(232, 176, 100, 255))
+        d.arc([x - 60, y - h + 20, x + 60, y + 30], 200, 340, fill=(180, 110, 50, 255), width=10)
+    for k in range(6): d.line([(380 + k * 80, 640), (430 + k * 80, 700)], fill=(110, 66, 40, 255), width=16)
+    sprinkle(d, (360, 600, 840, 760), [(255, 255, 255)], 40, (4, 7), 9)
+    base.alpha_composite(im, (0, 120)); return base
+
 SPR13 = {
  'FlatWhite': (flat_white, 'Flat White', ['Velvety microfoam over a double ristretto.', 'Small, strong and silky.']),
  'Cappuccino': (cappuccino, 'Cappuccino', ['Equal parts espresso, milk and foam.', 'Dusted with cocoa, Italian style.']),
@@ -202,6 +220,8 @@ SPR13 = {
  'Cheesecake': (cheesecake, 'Berry Cheesecake', ['Creamy cheesecake with a berry swirl.', 'Rich, tangy and smooth.']),
  'Madeleines': (madeleines, 'Madeleines', ['Little shell-shaped butter cakes.', 'With a dusting of sugar.']),
  'Donuts': (donut, 'Glazed Donuts', ['Soft donuts with glaze and sprinkles.', 'Pink and chocolate, one of each.']),
+ 'LemonTart': (lemon_tart, 'Lemon Tart', ['Buttery crust filled with bright lemon curd.', 'Sunny, tart and sweet.']),
+ 'CroissantTwist': (croissant_twist, 'Croissant Twist', ['A twisted croissant with dark chocolate stripes.', 'Flaky, golden, still warm.']),
 }
-DRINKS13 = {k for k in SPR13 if k not in ('StrawberryShortcake', 'MatchaRollCake', 'PainAuChocolat', 'BananaBread', 'Macarons', 'Tiramisu', 'Cheesecake', 'Madeleines', 'Donuts')}
+DRINKS13 = {k for k in SPR13 if k not in ('StrawberryShortcake', 'MatchaRollCake', 'PainAuChocolat', 'BananaBread', 'Macarons', 'Tiramisu', 'Cheesecake', 'Madeleines', 'Donuts', 'LemonTart', 'CroissantTwist')}
 COLD13 = {'IcedLatte', 'IcedMatchaLatte', 'StrawberryMilk', 'BlueLemonade', 'CaramelColdFoam', 'VietIcedCoffee', 'Affogato'}

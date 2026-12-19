@@ -47,6 +47,8 @@ const R = {
   Tiramisu: ['dip ladyfingers in cold coffee', 'layer with mascarpone whipped with egg yolks and sugar', 'chill 4 hours, dust with cocoa'],
   Cheesecake: ['press crushed biscuits and melted butter into a tin', 'beat cream cheese, sugar and eggs, pour on, bake 45 min at 160 °C', 'cool slowly, swirl berry jam on top'],
   Madeleines: ['whisk 2 eggs with 100 g sugar until pale, add lemon zest', 'fold in 100 g flour and 100 g melted butter, chill 1 hour', 'bake in shell tins, 10 min at 200 °C'],
+  LemonTart: ['press sweet shortcrust into a tart tin, bake blind 15 min at 180 °C', 'whisk 3 eggs, 150 g sugar, the juice and zest of 3 lemons and 100 g butter over low heat until thick', 'pour into the shell, chill 2 hours, top with a lemon slice'],
+  CroissantTwist: ['roll out puff or croissant dough, brush with melted chocolate', 'fold, cut into strips and twist each one', 'bake 15 min at 200 °C, drizzle with more chocolate'],
   Donuts: ['make a soft yeast dough with milk, sugar, butter and egg, let it rise', 'cut rings, fry at 170 °C until golden', 'dip in glaze and sprinkles'],
 };
 const get = (id) => R[id] ?? null;

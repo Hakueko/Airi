@@ -10,7 +10,7 @@ const D = {
   hq: ['Le sedi di Airi: l\'Accademia e la bacheca degli ordini 🏛️', 'Las sedes de Airi: la Academia y el tablón de pedidos 🏛️', 'As sedes da Airi: a Academia e o quadro de pedidos 🏛️'],
   profile: ['Il tuo profilo nel mondo di Airi 🪪', 'Tu perfil en el mundo de Airi 🪪', 'Seu perfil no mundo da Airi 🪪'],
   daily: ['La mancia giornaliera dal barattolo del café 💰', 'La propina diaria del bote del café 💰', 'A gorjeta diária do pote do café 💰'],
-  collection: ['La tua collezione: 150 oggetti, set, casse e la tua tazza 📖', 'Tu colección: 150 objetos, sets, cajas y tu taza 📖', 'Sua coleção: 150 itens, conjuntos, caixas e sua caneca 📖'],
+  collection: ['La tua collezione: 166 oggetti, set, casse e la tua tazza 📖', 'Tu colección: 166 objetos, sets, cajas y tu taza 📖', 'Sua coleção: 166 itens, conjuntos, caixas e sua caneca 📖'],
   market: ['Il mercato del mondo: compra e vendi oggetti 🧺', 'El mercado del mundo: compra y vende objetos 🧺', 'O mercado do mundo: compre e venda itens 🧺'],
   trade: ['Scambia oggetti e crediti con un altro giocatore, in sicurezza 🤝', 'Intercambia objetos y créditos con otro jugador, de forma segura 🤝', 'Troque itens e créditos com outro jogador, com segurança 🤝'],
   gift: ['Regala crediti o un oggetto a qualcuno, ovunque 🎁', 'Regala créditos o un objeto a alguien, en cualquier lugar 🎁', 'Dê créditos ou um item para alguém, em qualquer lugar 🎁'],
