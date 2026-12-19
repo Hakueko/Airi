@@ -9,8 +9,9 @@ async function registerCommands(client, commands) {
   const released = await rel.isReleased();
   const list = [...(commands.values?.() ?? commands)];
   const gated = (c) => c.release && !released;
-  const body = list.filter((c) => !gated(c)).map((c) => c.data.toJSON());
-  const early = list.filter(gated).map((c) => c.data.toJSON());
+  const { localize } = require('./i18n'); // v1.3: IT / ES / PT descriptions
+  const body = list.filter((c) => !gated(c)).map((c) => localize(c.data.toJSON()));
+  const early = list.filter(gated).map((c) => localize(c.data.toJSON()));
   const results = [];
   if (process.env.DEV_GUILD_ID) {
     const guilds = await client.guilds.fetch();

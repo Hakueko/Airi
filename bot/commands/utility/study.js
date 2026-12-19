@@ -80,6 +80,18 @@ async function next(client, { id, round, phase }) {
   const cur = (await query('SELECT * FROM study_sessions WHERE id = $1', [id])).rows[0];
   if (!cur || cur.ended || cur.round !== round || cur.phase !== phase) return; // stopped or already moved
   const people = await members(id);
+  // v1.3: a finished focus round counts for everyone in it: 5 credits per 25 minutes (up to 30 a day), season points, achievements
+  if (phase === 'focus') {
+    const blocks = Math.max(1, Math.floor(cur.focus_min / 25));
+    for (const p of people) {
+      const uid = p.user_id ?? p;
+      require('../../lib/achieve').bump(uid, 'study_min', cur.focus_min).catch(() => {});
+      require('../../lib/seasons').add(uid, 'study', blocks).catch(() => {});
+      await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ('0', $1, $2)
+        ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + LEAST($2::int, GREATEST(0, 30 - COALESCE((SELECT sum(n) FROM player_stats WHERE user_id = $1 AND stat = 'study_pay_' || CURRENT_DATE::text), 0)::int))`, [uid, 5 * blocks]).catch(() => {});
+      await query(`INSERT INTO player_stats (user_id, stat, n) VALUES ($1, 'study_pay_' || CURRENT_DATE::text, $2) ON CONFLICT (user_id, stat) DO UPDATE SET n = player_stats.n + $2`, [uid, 5 * blocks]).catch(() => {});
+    }
+  }
 
   if (phase === 'focus' && round >= cur.rounds) {
     const r = await query('UPDATE study_sessions SET ended = true WHERE id = $1 RETURNING *', [id]);

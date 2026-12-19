@@ -79,9 +79,17 @@ async function revoke(client, uid, on = true) {
   return l;
 }
 
-// The tier's role in every HQ they're in (and only that one)
+// The tier's role in every HQ they're in (and only that one), and the "licensed barista" role servers chose
 async function syncRoles(client, uid) {
   const l = await get(uid);
+  for (const c of (await query('SELECT guild_id, licence_role FROM cafes WHERE licence_role IS NOT NULL')).rows) {
+    const g = client.guilds.cache.get(c.guild_id);
+    const m = g ? await g.members.fetch(uid).catch(() => null) : null;
+    if (!m) continue;
+    const want = Boolean(l && !l.revoked);
+    if (want && !m.roles.cache.has(c.licence_role)) await m.roles.add(c.licence_role, 'Airi barista licence').catch(() => {});
+    if (!want && m.roles.cache.has(c.licence_role)) await m.roles.remove(c.licence_role, 'Airi barista licence').catch(() => {});
+  }
   for (const h of await require('./hq').list({ live: true })) {
     const g = client.guilds.cache.get(h.guild_id);
     const m = g ? await g.members.fetch(uid).catch(() => null) : null;

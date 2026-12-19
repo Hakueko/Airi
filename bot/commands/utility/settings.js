@@ -1,6 +1,6 @@
 const {
   SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
-  ChannelSelectMenuBuilder, ChannelType, PermissionFlagsBits, MessageFlags, ModalBuilder,
+  ChannelSelectMenuBuilder, RoleSelectMenuBuilder, ChannelType, PermissionFlagsBits, MessageFlags, ModalBuilder,
   TextInputBuilder, TextInputStyle, Events,
 } = require('discord.js');
 const { getSettings, setSettings, query } = require('../../db');
@@ -69,11 +69,13 @@ function living(cafe, note = '') {
     `-# regulars: ${cafe.regulars_on === false ? '🔴 they stay home' : '🟢 they walk in now and then and order (only when people are around)'}`,
     `-# barista news: ${cafe.staff_channel_id ? `🟢 <#${cafe.staff_channel_id}>` : '🔴 off · pick a private channel for your baristas'}`,
     `-# global order board: ${MODES[cafe.order_mode ?? 'overflow']}`,
+    `-# licensed baristas: ${cafe.licence_role ? `🟢 get <@&${cafe.licence_role}> here` : '🔴 no role · pick one below to give it to everyone here with an Airi barista licence'}`,
     `-# the Plaza: ${cafe.plaza_on === false ? '🔴 hidden in this server' : '🟢 shown (the Airi world\'s shared feed)'} · visitors: ${cafe.visitors_on === false ? '🔴 not taking visitors' : '🟢 other servers can visit with /visit'}`,
   ].filter(Boolean);
   return {
     content: lines.join('\n'), embeds: [], allowedMentions: { parse: [] },
     components: [
+      new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId('settings:licrole').setPlaceholder('🪪 Role for licensed baristas…').setMinValues(0).setMaxValues(1)),
       new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId('settings:staff').setPlaceholder('📋 Barista news channel (private)…')
         .setChannelTypes(ChannelType.GuildText).setMinValues(0).setMaxValues(1)),
       new ActionRowBuilder().addComponents(
@@ -183,6 +185,16 @@ module.exports = {
       if (action === 'pmode') {
         await query("UPDATE cafes SET pantry_mode = CASE WHEN pantry_mode = 'auto' THEN 'managed' ELSE 'auto' END WHERE guild_id = $1", [g.id]);
         return interaction.editReply(living(await getCafe(g.id), '✅ Saved.'));
+      }
+      if (action === 'licrole') {
+        const role = interaction.roles?.first?.() ?? null;
+        if (role && (role.managed || role.position >= g.members.me.roles.highest.position)) return interaction.editReply(living(await getCafe(g.id), `⚠️ I can't give ${role} (it's above my own role). Move my role higher first.`));
+        await query('UPDATE cafes SET licence_role = $2 WHERE guild_id = $1', [g.id, role?.id ?? null]);
+        if (role) {
+          const L = require('../../lib/licence');
+          for (const l of (await query('SELECT user_id FROM licences WHERE NOT revoked')).rows) { if (g.members.cache.has(l.user_id)) await L.syncRoles(interaction.client, l.user_id).catch(() => {}); }
+        }
+        return interaction.editReply(living(await getCafe(g.id), role ? `✅ Licensed baristas here get ${role}.` : '✅ No licence role.'));
       }
       if (action === 'plaza' || action === 'visitors') {
         const col = action === 'plaza' ? 'plaza_on' : 'visitors_on';

@@ -104,6 +104,10 @@ async function view(interaction, n = 0) {
     const av = await pantry.availability(gid, onPage);
     rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('menu:order').setPlaceholder('☕ Order from this page…')
       .addOptions(onPage.map((it) => ({ label: `${it.name} · ${priceFor(it, gid)} credits${av[it.id] && !av[it.id].ok ? ' · sold out' : ''}`, value: it.id, emoji: it.emoji })))));
+    // v1.3: make it at home
+    const home = onPage.filter((it) => require('../../lib/athome').get(it.id));
+    if (home.length && rows.length < 5) rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('menu:home').setPlaceholder('🏠 Make it at home…')
+      .addOptions(home.map((it) => ({ label: it.name, value: it.id, emoji: it.emoji })))));
   } else if (special) {
     rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('menu:order').setPlaceholder('☕ Order…')
       .addOptions([special, usual].filter(Boolean).filter((it, i, a) => a.findIndex((x) => x.id === it.id) === i)
@@ -129,6 +133,11 @@ module.exports = {
     menu: async (interaction, [action, n]) => {
       if (action === 'go') { await interaction.deferUpdate(); return interaction.editReply(await view(interaction, Number(n))); }
       if (action === 'ch') { await interaction.deferUpdate(); return interaction.editReply(await view(interaction, Number(interaction.values[0].split(':')[0]))); }
+      if (action === 'home') {
+        const it = ITEM[interaction.values[0]]; const r = require('../../lib/athome').get(it?.id);
+        if (!r) return interaction.deferUpdate();
+        return interaction.reply({ content: [`🏠 **${it.emoji} ${it.name} at home**`, ...r.map((x, i) => `-# ${i + 1}. ${x}`), '-# or let a barista make it for you with **/order** ☕'].join('\n'), flags: MessageFlags.Ephemeral });
+      }
       if (action === 'order') {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const r = await require('./order').place(interaction.client, interaction.guild, interaction.user.id, { item: interaction.values[0] });

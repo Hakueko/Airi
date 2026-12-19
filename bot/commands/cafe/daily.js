@@ -20,9 +20,16 @@ function week(streak) {
 module.exports = {
   data: require('../../lib/install').anywhere(new SlashCommandBuilder())
     .setName('daily')
-    .setDescription('Pick up your daily tip from the café jar 💰'),
+    .setDescription('Pick up your daily tip from the café jar 💰')
+    .addBooleanOption((o) => o.setName('remind').setDescription('Get a DM when your next daily is ready (and your streak is at risk)')),
 
   async execute(interaction) {
+    const rem = interaction.options?.getBoolean?.('remind');
+    if (rem !== null && rem !== undefined) {
+      await query(`INSERT INTO wallets (guild_id, user_id, remind_daily) VALUES ($1, $2, $3)
+        ON CONFLICT (guild_id, user_id) DO UPDATE SET remind_daily = $3`, [WORLD, interaction.user.id, rem]);
+      return interaction.reply({ content: rem ? '⏰ **Reminders on** · I\'ll DM you when your daily is ready · turn off with **/daily remind:False**' : '⏰ Reminders off.', flags: MessageFlags.Ephemeral });
+    }
     const cafe = await getCafe(interaction.guildId);
     if (!cafe.is_open) return interaction.reply({ content: closedText, flags: MessageFlags.Ephemeral });
     await interaction.deferReply();
@@ -60,6 +67,8 @@ module.exports = {
     if (!r.rowCount) return interaction.editReply('💰 You just collected it! Check again tomorrow.');
     require('../../lib/achieve').reach(interaction.user.id, 'streak', streak).catch(() => {});
     require('../../lib/seasons').add(interaction.user.id, 'daily', 1).catch(() => {});
+    require('../../lib/bond').add(interaction.user.id, 3).catch(() => {});
+    if (w.remind_daily) await require('../../lib/scheduler').schedule('daily.remind', new Date(Date.now() + DAY + 60e3), { uid: interaction.user.id });
 
     const note = frozen ? `🧊 A streak freeze saved your **${streak}-day streak!**` : kept ? `🔥 **${streak}-day streak!**` : last ? '☁️ Your streak cooled down, starting fresh at day 1.' : '🌱 Your first tip! Come back tomorrow to start a streak.';
     const parts = [`${D.base} tip`];
@@ -76,6 +85,15 @@ module.exports = {
         vote,
       ].filter(Boolean).join('\n'),
       allowedMentions: { parse: [] },
+    });
+  },
+
+  setup() {
+    require('../../lib/scheduler').on('daily.remind', async (client, { uid }) => {
+      const w = (await query('SELECT daily_last, daily_streak, remind_daily FROM wallets WHERE guild_id = $1 AND user_id = $2', [WORLD, uid])).rows[0];
+      if (!w?.remind_daily || !w.daily_last || Date.now() - new Date(w.daily_last).getTime() < DAY - 120e3) return; // claimed again, or turned off
+      const u = await client.users.fetch(uid).catch(() => null);
+      await u?.send(`⏰ **Your daily tip is ready!**\n-# ${w.daily_streak > 1 ? `keep your ${w.daily_streak}-day streak going · ` : ''}**/daily** anywhere · turn reminders off with **/daily remind:False**`).catch(() => {});
     });
   },
 };

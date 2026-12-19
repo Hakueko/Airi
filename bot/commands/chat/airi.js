@@ -7,9 +7,10 @@ const chat = require('../../lib/airichat');
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('airi')
-    .setDescription('How Airi chats in this server ☕')
+    .setDescription('Airi herself: your bond, her diary, and how she chats here ☕')
     .setDMPermission(false)
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((s) => s.setName('bond').setDescription('Your friendship with Airi'))
+    .addSubcommand((s) => s.setName('diary').setDescription('Airi\'s diary: what happened in the Airi world'))
     .addSubcommand((s) => s.setName('mode').setDescription('How chatty Airi is')
       .addStringOption((o) => o.setName('mode').setDescription('Pick one').setRequired(true).addChoices(
         { name: 'Off: Airi doesn\'t chat', value: 'off' },
@@ -27,6 +28,21 @@ module.exports = {
 
   async execute(interaction) {
     const gid = interaction.guildId; const sub = interaction.options.getSubcommand();
+    if (sub === 'bond') {
+      const bond = require('../../lib/bond');
+      const b = await bond.get(interaction.user.id);
+      const perks = Object.entries(bond.PERKS).map(([lv, t]) => `-# ${b.level >= Number(lv) ? '✅' : '▫️'} level ${lv}: ${t}`);
+      return interaction.reply({ content: [`🤍 **You and Airi** · bond level **${b.level}** of 10`,
+        `-# ${b.points} points${b.next ? ` · ${b.next - b.points} to level ${b.level + 1}` : ' · best friends!'} · chatting with her, your daily visit and drinks she brews for you all count (up to ${bond.DAILY_CAP} a day)`,
+        ...perks].join('\n'), flags: MessageFlags.Ephemeral });
+    }
+    if (sub === 'diary') {
+      const diary = require('../../lib/diary');
+      let d = await diary.recent(3);
+      if (!d.length) { await diary.write(new Date()); d = await diary.recent(1); }
+      return interaction.reply({ content: ['📔 **Airi\'s diary**', ...d.map((x) => `-# ${new Date(x.day).toISOString().slice(0, 10)}\n> ${x.text}`)].join('\n'), flags: MessageFlags.Ephemeral });
+    }
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({ content: '☕ Chat settings are for server staff (Manage Server).', flags: MessageFlags.Ephemeral });
     await query('INSERT INTO cafes (guild_id) VALUES ($1) ON CONFLICT DO NOTHING', [gid]);
     const intent = process.env.MESSAGE_CONTENT_INTENT === 'true';
     const needIntent = '\n-# Heads up: to notice her name and greetings, Airi needs the **Message Content** permission (Developer Portal → Bot → Privileged Gateway Intents, then `MESSAGE_CONTENT_INTENT=true` in Render). Mentions work without it.';

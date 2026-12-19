@@ -165,6 +165,11 @@ async function serve(client, orderId, quality, baristaId = null) {
     require('../../lib/collect').maybeDrop(baristaId, quality === 'perfect' ? 0.05 : 0.03).catch(() => {});
   }
   if (!o.npc) ach.bump(o.user_id, 'orders', 1).catch(() => {});
+  if (!o.npc && quality === 'airi') {
+    require('../../lib/bond').add(o.user_id, 1).then(async (b) => {
+      if (b?.level >= 5 && o.price) await query('UPDATE wallets SET credits = credits + 2 WHERE guild_id = $1 AND user_id = $2', [WORLD, o.user_id]);
+    }).catch(() => {});
+  }
   const it = ITEM[o.item];
   const cafeNow = await getCafe(o.guild_id);
   const expires = new Date(Date.now() + levels.freshMs(cafeNow, it.type));
@@ -495,6 +500,13 @@ async function place(client, guild, uid, opts = {}) {
     if (pp.reward?.badge) await badges.announce(ch, uid, await badges.award(gid, uid, pp.reward.badge));
   }
   extra.push(...await require('../../lib/festival').counted(client, gid, uid, it.id).catch(() => []));
+  // v1.3: Airi greets the people she knows
+  const bnd = await require('../../lib/bond').get(uid).catch(() => null);
+  if (bnd?.level >= 1) {
+    const u = await client.users.fetch(uid).catch(() => null);
+    const nm = u?.globalName ?? u?.username;
+    if (nm) extra.unshift(['☕ "Hi ' + nm + '! Coming right up."', '🤍 "Oh, ' + nm + '! The usual mood today?"', '☕ "Welcome back, ' + nm + '."'][o.id % 3]);
+  }
   return { ok: true, order: o, url: msg.url, credits: paid.rows[0].credits, extra, text: [`🔔 **Order #${o.id} placed** · ${it.emoji} ${it.name}${forUser ? ` for ${forUser}` : ''}`,
     `-# ${useFree ? '🎟️ free' : `${price} credits`}${o.special ? " · ✨ today's special" : ''} · ${paid.rows[0].credits} credits left · [watch it](${msg.url})`,
     ...extra.map((x) => `-# ${x}`)].join('\n') };

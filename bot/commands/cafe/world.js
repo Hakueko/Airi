@@ -218,6 +218,7 @@ module.exports = {
     });
     scheduler.on('world.daily', async (c) => {
       await require('../../lib/seasons').close(c).catch((e) => console.warn('[season]', e.message));
+      await require('../../lib/diary').write().catch((e) => console.warn('[diary]', e.message));
       await scheduler.schedule('world.daily', new Date(Date.now() + 86400e3));
     });
     scheduler.on('world.cotw', async (c) => {

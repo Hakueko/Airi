@@ -377,6 +377,7 @@ async function onMessage(message) {
     if (!out) return;
     if (reason === 'join') await message.channel.send({ content: out, allowedMentions: { parse: [] } });
     else await message.reply({ content: out, allowedMentions: { parse: [], repliedUser: false } });
+    require('./bond').add(message.author.id, 2).catch(() => {}); // v1.3: chatting with Airi grows your bond
   } catch (e) {
     await query('UPDATE chat_usage SET replies = replies - 1 WHERE guild_id = $1 AND day = CURRENT_DATE', [gid]).catch(() => {}); // didn't count
     if (e.code === 'NOKEY') {
