@@ -127,17 +127,17 @@ OUTFITS = {
 }
 
 
-def icon(key):
+def icon(key, square=False):
     bg, adds, cuts = OUTFITS[key]
     deep = tuple(round(v * 0.84) for v in bg)
-    circle = layer(lambda d: d.ellipse([0, 0, S - 1, S - 1], fill=255))
+    circle = layer(lambda d: d.rectangle([0, 0, S - 1, S - 1], fill=255) if square else d.ellipse([0, 0, S - 1, S - 1], fill=255))
     zero = Image.new('L', (N, N), 0)
     clip = lambda m: Image.composite(m, zero, circle)
-    ring = layer(lambda d: d.ellipse([0, 0, S - 1, S - 1], outline=255, width=20))
+    ring = layer(lambda d: d.rectangle([0, 0, S - 1, S - 1], outline=255, width=20) if square else d.ellipse([0, 0, S - 1, S - 1], outline=255, width=20))
     tint = tuple(round(255 + (v - 255) * 0.3) for v in bg)   # hair: white with a little of the background
     im = Image.new('RGBA', (N, N), (0, 0, 0, 0))
     im.paste(bg + (255,), (0, 0), circle)
-    lower = ImageChops.subtract(circle, layer(lambda d: d.ellipse([-30, -40, S - 40, S - 30], fill=255)))
+    lower = ImageChops.subtract(circle, layer(lambda d: d.ellipse([-30, -40, S - 40, S - 30], fill=255) if not square else d.rectangle([0, 0, S - 31, S - 31], fill=255)))
     im.paste(tuple(round(v * 0.93) for v in bg) + (255,), (0, 0), lower)
     im.paste(deep + (255,), (0, 0), ring)
     # a thin darker edge round the whole figure so it stands out from the background
@@ -165,5 +165,9 @@ if __name__ == '__main__':
     sheet = Image.new('RGBA', (4 * 230, 2 * 230), (54, 57, 63, 255))
     for i, k in enumerate(OUTFITS):
         im = icon(k); im.save(f'{OUT}/{k}.png')
+        sq = icon(k, square=True); os.makedirs(f'{OUT}/square', exist_ok=True); sq.save(f'{OUT}/square/{k}.png')
+        os.makedirs('/tmp/airi_big', exist_ok=True)
+        im.resize((N * 16, N * 16), Image.NEAREST).save(f'/tmp/airi_big/airi_{k}_round.png')
+        sq.resize((N * 16, N * 16), Image.NEAREST).save(f'/tmp/airi_big/airi_{k}_square.png')
         sheet.alpha_composite(im.resize((N * 4, N * 4), Image.NEAREST), ((i % 4) * 230 + 19, (i // 4) * 230 + 19))
     sheet.save('/tmp/airi_sheet.png'); print('ok')
