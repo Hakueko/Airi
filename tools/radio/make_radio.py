@@ -1,6 +1,6 @@
 """Airi's café radio: original, seamless 2-minute loops made from scratch (no samples), encoded as Ogg/Opus
 so the bot streams them as they are, without an audio encoder.
-python3 make_radio.py → bot/assets/radio/{rain,lofi,cafe,cozy}.ogg"""
+python3 make_radio.py → bot/assets/radio/{rain,lofi,cafe,cozy,fire,night}_{1,2,3}.ogg (quiet, medium, normal)"""
 import os, subprocess, wave
 import numpy as np
 
@@ -116,6 +116,40 @@ def cafe():
     return np.stack([L, R], 1)
 
 
+def fireplace():
+    T = N + TAIL
+    base = band(rs.normal(0, 1, T), 80, 900) * 0.18  # the soft roar of the fire
+    L = base.copy(); R = np.roll(base, 900)
+    for _ in range(int(LEN * 9)):  # crackles and pops
+        a = rs.randint(0, T - 3000); n = rs.randint(80, 900); t = np.arange(n) / SR
+        c = rs.normal(0, 1, n) * np.exp(-t * rs.uniform(200, 900)) * rs.uniform(0.05, 0.35)
+        p = rs.uniform(0.1, 0.9); L[a:a + n] += c * (1 - p); R[a:a + n] += c * p
+    for _ in range(int(LEN / 12)):  # a log settling now and then
+        a = rs.randint(0, T - SR); n = int(SR * 0.4); t = np.arange(n) / SR
+        th = band(rs.normal(0, 1, n), 60, 400) * np.exp(-t * 8) * 0.4; L[a:a + n] += th; R[a:a + n] += th
+    return np.stack([L, R], 1)
+
+
+def night():
+    T = N + TAIL
+    L = band(rs.normal(0, 1, T), 200, 2500) * 0.05; R = band(rs.normal(0, 1, T), 200, 2500) * 0.05  # a soft breeze
+    for k in range(5):  # crickets, each with its own pitch, pace and place
+        f = rs.uniform(3800, 5200); every = rs.uniform(0.6, 1.4); p = rs.uniform(0.1, 0.9); off = rs.uniform(0, 1)
+        t0 = off
+        while t0 < (T / SR) - 1:
+            for c in range(3):
+                a = int((t0 + c * 0.045) * SR); n = int(0.03 * SR); t = np.arange(n) / SR
+                ch = np.sin(2 * np.pi * f * t) * np.sin(np.pi * t / 0.03) * 0.045
+                L[a:a + n] += ch * (1 - p); R[a:a + n] += ch * p
+            t0 += every * rs.uniform(0.8, 1.2)
+    for _ in range(int(LEN / 25)):  # an owl, far away
+        a = rs.randint(0, T - 2 * SR)
+        for j, (d, fq) in enumerate(((0.35, 410), (0.6, 380))):
+            n = int(d * SR); t = np.arange(n) / SR; s = np.sin(2 * np.pi * fq * t) * np.sin(np.pi * t / d) * 0.05
+            b = a + int(j * 0.5 * SR); L[b:b + n] += s * 0.7; R[b:b + n] += s * 0.4
+    return np.stack([L, R], 1)
+
+
 def write(name, st, gain=1.0):
     st = fold(st) * gain
     st = np.tanh(st * 1.2) * 0.8
@@ -124,13 +158,20 @@ def write(name, st, gain=1.0):
     tmp = f'/tmp/radio_{name}.wav'
     with wave.open(tmp, 'wb') as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((st * 32000).astype(np.int16).tobytes())
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-af', 'loudnorm=I=-22:TP=-2:LRA=8', '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '2',
-                    '-application', 'audio', '-f', 'ogg', f'{OUT}/{name}.ogg'], check=True)
-    print(name, os.path.getsize(f'{OUT}/{name}.ogg') // 1024, 'KB')
+    # three volume levels, ready to stream (the panel switches between them, nothing is re-encoded on the bot)
+    for lvl, db in ((1, -12), (2, -6), (3, 0)):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-af', f'loudnorm=I=-22:TP=-2:LRA=8,volume={db}dB', '-c:a', 'libopus', '-b:a', '48k', '-ar', '48000', '-ac', '2',
+                        '-application', 'audio', '-f', 'ogg', f'{OUT}/{name}_{lvl}.ogg'], check=True)
+    print(name, sum(os.path.getsize(f'{OUT}/{name}_{l}.ogg') for l in (1, 2, 3)) // 1024, 'KB for 3 levels')
     return st
 
 
 if __name__ == '__main__':
-    r = rain(); m = lofi(); c = cafe()
-    write('rain', r); write('lofi', m); write('cafe', c)
-    write('cozy', m * 0.9 + r * 0.45 + c * 0.35)
+    import sys
+    only = sys.argv[1:]
+    if not only or 'fire' in only: write('fire', fireplace())
+    if not only or 'night' in only: write('night', night())
+    if not only:
+        r = rain(); m = lofi(); c = cafe()
+        write('rain', r); write('lofi', m); write('cafe', c)
+        write('cozy', m * 0.9 + r * 0.45 + c * 0.35)
