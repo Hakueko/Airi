@@ -57,6 +57,7 @@ module.exports = {
     if (credits && today.c + credits > cap) return interaction.reply({ content: cap - today.c > 0 ? `🎁 You can send ${cap - today.c} more credits today (${cap} a day${cap < P.LIMITS.giftCreditsPerDay ? ' in your first week' : ''}).` : `🎁 You've sent all ${cap} credits you can today · more tomorrow!`, flags: eph });
     if (item && (await P.isNew(from.id)) && C.ORDER.indexOf(C.ITEMS[item].rarity) >= 2) return interaction.reply({ content: '🎁 Rare things can be gifted after your first week in the Airi world.', flags: eph });
 
+    if (item && C.ITEMS[item]?.bound) return interaction.reply({ content: `🤍 **${C.ITEMS[item].name}** is a keepsake: it stays with you.`, flags: eph });
     const ok = await tx(async (q) => {
       if (item) {
         const r = await q('UPDATE collection SET qty = qty - 1 WHERE user_id = $1 AND item = $2 AND qty >= 1 RETURNING qty', [from.id, item]);

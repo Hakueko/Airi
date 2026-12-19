@@ -408,6 +408,10 @@ async function place(client, guild, uid, opts = {}) {
   }
   // Typed a name instead of picking? Find it by name too
   const mine = [...require('../../lib/housedrinks').listFor(gid), ...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/town').itemsFor(gid)];
+  if (chosen === 'airi_blend' || /airi'?s blend/i.test(chosen)) { // v1.3: only for Airi's close friends
+    if ((await require('../../lib/bond').get(uid)).level < 8) return fail('🤍 **Airi\'s Blend** is the drink she only makes for close friends. Reach bond level 8 with her (see **/airi bond**).');
+    mine.push(ITEM.airi_blend);
+  }
   const found = ITEMS.find((i) => i.id === chosen) ?? mine.find((i) => i.id === chosen)
     ?? [...ITEMS, ...mine].find((i) => i.name.toLowerCase() === chosen.toLowerCase());
   if (!found) return fail("☕ That's not on this café's menu. Pick something from the list (or see **/menu**).");
@@ -504,12 +508,9 @@ async function place(client, guild, uid, opts = {}) {
   }
   extra.push(...await require('../../lib/festival').counted(client, gid, uid, it.id).catch(() => []));
   // v1.3: Airi greets the people she knows
-  const bnd = await require('../../lib/bond').get(uid).catch(() => null);
-  if (bnd?.level >= 1) {
-    const u = await client.users.fetch(uid).catch(() => null);
-    const nm = u?.globalName ?? u?.username;
-    if (nm) extra.unshift(['☕ "Hi ' + nm + '! Coming right up."', '🤍 "Oh, ' + nm + '! The usual mood today?"', '☕ "Welcome back, ' + nm + '."'][o.id % 3]);
-  }
+  const u = await client.users.fetch(uid).catch(() => null);
+  const hi = await require('../../lib/bond').greet(uid, u?.globalName ?? u?.username, gid).catch(() => null);
+  if (hi) extra.unshift(hi);
   return { ok: true, order: o, url: msg.url, credits: paid.rows[0].credits, extra, text: [`🔔 **Order #${o.id} placed** · ${it.emoji} ${it.name}${forUser ? ` for ${forUser}` : ''}`,
     `-# ${useFree ? '🎟️ free' : `${price} credits`}${o.special ? " · ✨ today's special" : ''} · ${paid.rows[0].credits} credits left · [watch it](${msg.url})`,
     ...extra.map((x) => `-# ${x}`)].join('\n') };
@@ -596,6 +597,7 @@ module.exports = {
     const typed = interaction.options.getFocused().toLowerCase();
     const gid = interaction.guildId;
     const all = [...(require('../../lib/festival').current()?.items ?? []), ...require('../../lib/housedrinks').listFor(gid), ...require('../../lib/town').itemsFor(gid), ...ITEMS];
+    if ('airi\'s blend'.includes(typed) && typed.length >= 3) all.push(ITEM.airi_blend); // (still checked on order)
     const hits = all.filter((i) => !typed || i.name.toLowerCase().includes(typed)).slice(0, 25);
     await interaction.respond(hits.map((i) => ({
       name: `${i.festival ? `${require('../../lib/festival').FESTIVALS[i.festival].emoji} ` : i.custom ? '🎨 ' : ''}${i.name} · ${priceFor(i, gid)} credits${i.id === dailySpecial(gid) ? ' ✨ special' : ''}`, value: i.id,

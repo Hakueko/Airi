@@ -14,8 +14,12 @@ async function onShift() {
 }
 async function clockIn(uid) {
   await clockOut(uid); // an old shift that ran out: count its minutes first
-  return (await query(`INSERT INTO board_shifts (user_id, until) VALUES ($1, now() + make_interval(hours => $2))
+  const r = (await query(`INSERT INTO board_shifts (user_id, until) VALUES ($1, now() + make_interval(hours => $2))
     ON CONFLICT (user_id) DO UPDATE SET until = now() + make_interval(hours => $2) RETURNING *`, [uid, SHIFT_HOURS])).rows[0];
+  if (r && (await require('./reminders').of(uid)).has('shift')) {
+    await require('./scheduler').schedule('remind.shift', new Date(new Date(r.until).getTime() - 600e3), { uid, until: new Date(r.until).toISOString() });
+  }
+  return r;
 }
 async function clockOut(uid) {
   const r = (await query('DELETE FROM board_shifts WHERE user_id = $1 RETURNING *', [uid])).rows[0];

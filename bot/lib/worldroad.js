@@ -65,6 +65,7 @@ async function complete(r) {
   for (const [i, h] of helpers.entries()) {
     const pay = PAY.level + (i < 3 ? PAY.top : 0) + (isBoss(r.level) ? PAY.boss : 0);
     await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ('0', $1, $2) ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $2`, [h.user_id, pay]);
+    if (isBoss(r.level) && i < 50) require('./moments').add(h.user_id, 'boss', `${BOSSES[(r.level / 5 - 1) % BOSSES.length]} beaten`, `World Road level ${r.level} · you helped`).catch(() => {});
     if (isBoss(r.level)) { await require('./collect').grantCrate(h.user_id, 'star'); await require('./achieve').award(h.user_id, 'world_boss').catch(() => {}); }
     await require('./notes').add(h.user_id, `🌍 World Road level ${r.level} is done! You helped · +${pay} credits${isBoss(r.level) ? ' and a 🌟 Star Crate' : ''}`);
   }

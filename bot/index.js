@@ -76,7 +76,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const cmd = commands.get(interaction.commandName);
       if (cmd) {
         if (await require('./lib/players').blocked(interaction)) return; // v1.3: banned from the Airi world
+        await require('./lib/comeback').check(interaction); // v1.3: last seen, and a gift after 14+ days away
         await cmd.execute(interaction);
+        await require('./lib/comeback').flush(interaction).catch(() => {});
         await require('./lib/updatetip').maybeTip(interaction);
         await require('./lib/firstsip').maybeWelcome(interaction); // v1.3: Airi's personal welcome, once per player
         require('./commands/dev/release13').founder(interaction.user.id).catch(() => {}); // v1.3: Founding Player in launch week

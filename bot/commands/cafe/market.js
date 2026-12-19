@@ -154,6 +154,7 @@ module.exports = {
     if (why) return interaction.reply({ content: `🌱 ${why}`, flags: eph });
     const item = interaction.options.getString('item'); const price = interaction.options.getInteger('price'); const qty = interaction.options.getInteger('amount') ?? 1;
     if (!C.ITEMS[item]) return interaction.reply({ content: '🏷️ Pick something from the list that pops up.', flags: eph });
+    if (C.ITEMS[item].bound) return interaction.reply({ content: `🤍 **${C.ITEMS[item].name}** is a keepsake: it stays with you.`, flags: eph });
     const cap = guide(item) * MAX_X;
     if (price > cap) return interaction.reply({ content: `🏷️ That's a lot! A ${C.RARITY[C.ITEMS[item].rarity].name.toLowerCase()} thing can be listed for up to **${cap}** credits.`, flags: eph });
     const open = (await query("SELECT count(*)::int AS n FROM market WHERE seller = $1 AND state = 'open'", [uid])).rows[0].n;

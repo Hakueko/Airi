@@ -39,6 +39,7 @@ async function issue(client, uid, hqGuild) {
   const r = await query(`INSERT INTO licences (user_id, hq_guild) VALUES ($1, $2)
     ON CONFLICT (user_id) DO UPDATE SET revoked = false, suspended_until = NULL RETURNING *`, [uid, hqGuild]);
   await syncRoles(client, uid).catch(() => {});
+  if (r.rows[0]) require('./moments').add(uid, 'licence', `Barista #${String(r.rows[0].number ?? r.rows[0].id ?? '').padStart(4, '0')}`, 'licensed by the Airi Academy').catch(() => {});
   return r.rows[0];
 }
 

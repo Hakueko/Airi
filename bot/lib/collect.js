@@ -22,6 +22,7 @@ const FAMILY = {
   card: { name: 'Postcards', one: 'postcard', emoji: '💌' },
   art: { name: 'Latte art cards', one: 'art card', emoji: '🎨' },
   season: { name: 'Seasonal', one: 'seasonal piece', emoji: '🎐' },
+  keep: { name: 'Keepsakes', one: 'keepsake', emoji: '🤍' },
 };
 
 // ---------- the catalogue ----------
@@ -109,7 +110,31 @@ const SETS = {
 };
 for (const [gk, gl] of Object.entries(GLAZES)) SETS[`glaze_${gk}`] = { name: `${gl.name} Collection`, items: Object.keys(SHAPES).map((sk) => `cup_${gk}_${sk}`), reward: [100, 100, 160, 160, 260, 260][Object.keys(GLAZES).indexOf(gk)] };
 
-const byRarity = (r, family = null) => Object.values(ITEMS).filter((i) => i.rarity === r && (!family || i.family === family) && (!i.season || i.season === require('./cafe').season()));
+// Keepsakes: never in crates or drops. Earned once (your first mug, a mystery regular won over, a guest artist's cup).
+// "bound" ones stay with you (no market, trades or gifts).
+const KEEP = [
+  ['first', 'Your First Mug', 'mug', [246, 236, 214], 'heart', 'uncommon', true, 'Airi gave it to you on your very first day'],
+  ['marlow', 'Marlow\'s Compass Cup', 'teacup', [120, 160, 200], 'key', 'epic', false, 'from Marlow the sailor, won over by your café'],
+  ['juniper', 'Juniper\'s Herbal Bowl', 'bowl', [140, 180, 120], 'leaf', 'epic', false, 'from Juniper the herbalist'],
+  ['celeste', 'Celeste\'s Starry Cup', 'teacup', [70, 80, 140], 'star', 'epic', false, 'from Celeste the astronomer'],
+  ['bruno', 'Bruno\'s Bakery Mug', 'mug', [220, 170, 110], 'bean', 'epic', false, 'from Bruno the old baker'],
+  ['wren', 'Wren\'s Songbird Cup', 'espresso', [230, 160, 150], 'note', 'epic', false, 'from Wren the street musician'],
+  ['oak', 'Professor Oak\'s Owl Mug', 'mug', [150, 120, 90], 'owl', 'epic', false, 'from the travelling professor'],
+  ['yuki', 'Yuki\'s Snow Cup', 'teacup', [220, 235, 245], 'snowflake', 'epic', false, 'from Yuki the snow painter'],
+  ['tomas', 'Tomás\' Sunny Tumbler', 'tumbler', [250, 200, 90], 'sun', 'epic', false, 'from Tomás the beach lifeguard'],
+];
+for (const [k, name, shape, c, deco, r, bound, why] of KEEP) add(`keep_${k}`, { family: 'keep', name, shape, c, deco, rarity: r, bound, why, keep: true });
+// Guest-designed cups (v1.3 #119): loaded from the database with their artist's picture
+async function loadGuests() {
+  const r = await query('SELECT id, name, artist, png FROM guest_items').catch(() => ({ rows: [] }));
+  const cv = (() => { try { return require('@napi-rs/canvas'); } catch { return null; } })();
+  for (const g of r.rows) {
+    if (cv) guestImg.set(g.id, await cv.loadImage(g.png).catch(() => null));
+    add(g.id, { family: 'keep', name: g.name, artist: g.artist, png: g.png, rarity: 'legendary', keep: true, guest: true, why: `designed by ${g.artist}` });
+  }
+}
+
+const byRarity = (r, family = null) => Object.values(ITEMS).filter((i) => !i.keep && i.rarity === r && (!family || i.family === family) && (!i.season || i.season === require('./cafe').season()));
 
 // ---------- crates ----------
 const CRATES = {
@@ -145,6 +170,10 @@ async function give(uid, itemId, qty = 1, source = 'play') {
     ON CONFLICT (user_id, item) DO UPDATE SET qty = collection.qty + $3 RETURNING (xmax = 0) AS new, qty`, [uid, itemId, qty, source])).rows[0];
   const sets = r.new ? await completedSets(uid, itemId) : [];
   if (r.new) require('./achieve').bump(uid, 'collected', 1).catch(() => {});
+  const it = ITEMS[itemId];
+  if (r.new && (['legendary', 'golden'].includes(it.rarity) || it.family === 'keep')) { // a moment postcard (#110)
+    require('./moments').add(uid, it.family === 'keep' ? 'keep' : 'find', it.name, it.why ?? RARITY[it.rarity].name, itemId).catch(() => {});
+  }
   if (itemId.startsWith('art_') && arts.has(uid)) arts.get(uid).add(itemId);
   return { item: ITEMS[itemId], new: r.new, qty: r.qty, sets };
 }
@@ -175,6 +204,7 @@ async function completedSets(uid, itemId) {
     await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ('0', $1, $2)
       ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $2`, [uid, s.reward]);
     require('./achieve').bump(uid, 'sets', 1).catch(() => {});
+    if (s.reward >= 200) require('./moments').add(uid, 'set', s.name, `${s.items.length} pieces · +${s.reward} credits`, s.items[s.items.length - 1]).catch(() => {});
     if (s.reward >= 400) require('./plaza').add('set', `someone completed the ${s.name} set!`, { userId: uid }).catch(() => {});
     done.push({ key: k, ...s });
   }
@@ -212,14 +242,20 @@ async function maybeDrop(uid, chance = 0.04, source = 'drop') {
 
 // ---------- drawing ----------
 const rgb = (c, k = 1) => `rgb(${Math.max(0, Math.min(255, Math.round(c[0] * k)))}, ${Math.max(0, Math.min(255, Math.round(c[1] * k)))}, ${Math.max(0, Math.min(255, Math.round(c[2] * k)))})`;
-const glazeOf = (it) => (it.family === 'season' ? SEASON_GLAZE[it.glaze].c : GLAZES[it.glaze].c);
+const glazeOf = (it) => (it.c && it.family === 'keep' ? it.c : it.family === 'season' ? SEASON_GLAZE[it.glaze].c : GLAZES[it.glaze].c);
+const guestImg = new Map();
 
 // Each item is drawn in a 24×24 cell box with its top-left at (x, y)
 function drawItem(p, it, x, y, { locked = false } = {}) {
   const sil = 'rgb(70, 58, 50)';
   const col = (c, k) => (locked ? sil : rgb(c, k));
   const ink = locked ? sil : 'rgb(60, 40, 30)';
-  if (it.family === 'cup' || it.family === 'season') {
+  if (it.guest) { // an artist's picture, drawn into the 24×24 box
+    const im = guestImg.get(it.id);
+    if (im) { p.g.drawImage(im, x, y, 24, 24); if (locked) p.rect(x, y, 24, 24, 'rgb(70, 58, 50)'); }
+    return;
+  }
+  if (it.family === 'cup' || it.family === 'season' || it.family === 'keep') {
     const c = glazeOf(it);
     const shp = it.shape;
     const shadow = 'rgba(0,0,0,0.18)';
@@ -252,6 +288,7 @@ function drawItem(p, it, x, y, { locked = false } = {}) {
       }
       if (shp === 'tumbler') { p.rect(x + bx, y + by + 6, bw, 3, col([150, 110, 80], 1)); p.rect(x + bx - 1, y + by - 1, bw + 2, 2, col([90, 90, 90], 1)); }
       // decals
+      if (it.family === 'keep' && !locked) sprites.draw(p.g, it.deco, x + bx + Math.floor(bw / 2) - 3, y + by + Math.floor(bh / 2) - 2, rgb(c, 0.6), 0.6);
       if (it.family === 'season' && !locked) sprites.draw(p.g, SEASON_GLAZE[it.glaze].deco, x + bx + Math.floor(bw / 2) - 3, y + by + Math.floor(bh / 2) - 2, rgb(c, 0.65), 0.6);
       if (it.glaze === 'plum' && !locked) for (let k = 0; k < 6; k += 1) p.px(x + bx + 2 + ((k * 5) % (bw - 3)), y + by + 3 + ((k * 3) % (bh - 4)), rgb(c, 1.3));
       if (it.glaze === 'golden' && !locked) { p.px(x + bx + 3, y + by + 2, 'rgb(255,255,230)'); p.px(x + bx + bw - 3, y + by + 4, 'rgb(255,255,230)'); }
@@ -370,4 +407,4 @@ async function bookPage(family, page, have, title) {
   }, `book_${family}_${page + 1}.png`);
 }
 
-module.exports = { RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, completedSets, warmArts, artsOf, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };
+module.exports = { KEEP, loadGuests, guestImg, RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, completedSets, warmArts, artsOf, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };

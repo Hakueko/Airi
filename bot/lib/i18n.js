@@ -1,5 +1,6 @@
 // v1.3: Italian, Spanish and Portuguese for the command list (what people see in Discord's / menu, in their own
-// Discord language). The texts inside Airi's messages stay English for now; native speakers should check these.
+// Discord language), and (#118) the first messages a player sees: the welcome, the comeback gift and the daily tip.
+// Native speakers should check these.
 const D = {
   order: ['Ordina qualcosa al café ☕', 'Pide algo en el café ☕', 'Peça algo no café ☕'],
   menu: ['Il menù del café: bevande, dolci e recensioni 📜', 'La carta del café: bebidas, dulces y reseñas 📜', 'O cardápio do café: bebidas, doces e avaliações 📜'],
@@ -38,4 +39,24 @@ function localize(json) {
   return { ...json, description_localizations: { ...(json.description_localizations ?? {}), it: t[0].slice(0, 100), 'es-ES': t[1].slice(0, 100), 'es-419': t[1].slice(0, 100), 'pt-BR': t[2].slice(0, 100) } };
 }
 
-module.exports = { D, LOCALES, localize };
+
+// Messages by Discord locale: t(interaction.locale)('key', { vars }) → text (English when there's no translation)
+const M = {
+  'welcome.title': ['☕ **Welcome to the Airi world, {name}!**', '☕ **Benvenuto nel mondo di Airi, {name}!**', '☕ **¡Bienvenido al mundo de Airi, {name}!**', '☕ **Bem-vindo ao mundo da Airi, {name}!**'],
+  'welcome.gift': ['-# here\'s **{gift} credits** and **Your First Mug** (a keepsake with your name on it) · your wallet, pets and collection follow you to every server with Airi', '-# ecco **{gift} crediti** e **la tua prima tazza** (un ricordo col tuo nome) · portafoglio, animaletti e collezione ti seguono in ogni server con Airi', '-# aquí tienes **{gift} créditos** y **tu primera taza** (un recuerdo con tu nombre) · tu cartera, mascotas y colección te siguen a cada servidor con Airi', '-# aqui estão **{gift} créditos** e **sua primeira caneca** (uma lembrança com seu nome) · carteira, pets e coleção te seguem em todo servidor com a Airi'],
+  'welcome.here': ['-# {n} people here already play: {names}', '-# {n} persone qui giocano già: {names}', '-# {n} personas de aquí ya juegan: {names}', '-# {n} pessoas daqui já jogam: {names}'],
+  'welcome.try': ['-# press the button and Airi brews your first drink right now, on the house', '-# premi il pulsante e Airi ti prepara subito il primo drink, offre la casa', '-# pulsa el botón y Airi te prepara tu primera bebida ahora mismo, invita la casa', '-# aperte o botão e a Airi prepara sua primeira bebida agora, por conta da casa'],
+  'welcome.button': ['Brew my first drink', 'Preparami il primo drink', 'Prepárame mi primera bebida', 'Prepare minha primeira bebida'],
+  'welcome.served': ['☕ **Your first {drink}, on the house!** Airi slides it across the counter with a little heart in the foam.', '☕ **Il tuo primo {drink}, offre la casa!** Airi te lo porge con un cuoricino nella schiuma.', '☕ **¡Tu primer {drink}, invita la casa!** Airi te lo acerca con un corazoncito en la espuma.', '☕ **Seu primeiro {drink}, por conta da casa!** A Airi entrega com um coraçãozinho na espuma.'],
+  'welcome.next': ['-# it\'s on your tray now · next: {order} for anything on the menu, {daily} for a tip every day, {academy} to become a barista', '-# ora è sul tuo vassoio · poi: {order} per tutto il menù, {daily} per una mancia ogni giorno, {academy} per diventare barista', '-# ya está en tu bandeja · después: {order} para todo el menú, {daily} para una propina diaria, {academy} para ser barista', '-# já está na sua bandeja · depois: {order} para todo o cardápio, {daily} para uma gorjeta por dia, {academy} para virar barista'],
+  'comeback.title': ['🤍 **{name}, you\'re back!**', '🤍 **{name}, sei tornato!**', '🤍 **¡{name}, has vuelto!**', '🤍 **{name}, você voltou!**'],
+  'comeback.line': ['-# Airi saved your favourite seat · you were away {days} days, so there\'s a 💌 **Vote Crate** waiting in /collection', '-# Airi ti ha tenuto il posto preferito · sei stato via {days} giorni, ti aspetta una 💌 **Cassa del voto** in /collection', '-# Airi te guardó tu sitio favorito · estuviste fuera {days} días, te espera una 💌 **Caja de voto** en /collection', '-# A Airi guardou seu lugar favorito · você ficou fora {days} dias, tem uma 💌 **Caixa de voto** te esperando em /collection'],
+  'comeback.fav': ['-# "The usual? One {drink}, coming right up."', '-# "Il solito? Un {drink}, arriva subito."', '-# "¿Lo de siempre? Un {drink}, enseguida."', '-# "O de sempre? Um {drink}, saindo já."'],
+  'daily.got': ['💰 **+{total} credits** · Airi slides your tip across the counter at {cafe}', '💰 **+{total} crediti** · Airi ti fa scivolare la mancia sul bancone di {cafe}', '💰 **+{total} créditos** · Airi te pasa la propina por la barra de {cafe}', '💰 **+{total} créditos** · A Airi passa sua gorjeta pelo balcão de {cafe}'],
+  'daily.already': ['💰 **Already collected today**', '💰 **Già ritirata oggi**', '💰 **Ya la recogiste hoy**', '💰 **Já pegou hoje**'],
+  'daily.goals': ['Today\'s goals', 'Obiettivi di oggi', 'Metas de hoy', 'Metas de hoje'],
+};
+const IDX = (loc) => (String(loc ?? '').startsWith('it') ? 1 : String(loc ?? '').startsWith('es') ? 2 : String(loc ?? '').startsWith('pt') ? 3 : 0);
+const t = (locale) => (key, vars = {}) => String(M[key]?.[IDX(locale)] ?? M[key]?.[0] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+
+module.exports = { D, M, LOCALES, localize, t };

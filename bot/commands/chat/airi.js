@@ -1,8 +1,67 @@
 // /airi: how Airi chats in this server (off / shy / normal / chatty), channels she skips or may chat in, and today's usage.
 // Also listens to messages and lets Airi answer (bot/lib/airichat.js).
-const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ChannelType } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 const { query } = require('../../db');
 const chat = require('../../lib/airichat');
+const bond = require('../../lib/bond');
+const eph = MessageFlags.Ephemeral;
+
+// v1.3: your bond with Airi, as a picture: her in today's outfit (or the one you picked for her), your hearts,
+// her story chapters as you unlock them, and the outfit vote for next season
+async function bondView(user, note = '') {
+  const b = await bond.get(user.id);
+  const outfit = b.level >= 6 && b.outfit ? b.outfit : await bond.outfitNow();
+  const pic = await require('../../lib/airicard').bondCard({ name: user.globalName ?? user.username, level: b.level, points: b.points, next: b.next, outfit, outfitName: bond.OUTFIT_NAME[outfit] });
+  const perks = Object.entries(bond.PERKS).map(([lv, t]) => `-# ${b.level >= Number(lv) ? '✅' : '▫️'} level ${lv}: ${t}`);
+  const chapters = Object.keys(bond.STORY).filter((lv) => b.level >= Number(lv));
+  const btn = (id, label, emoji, dis = false) => new ButtonBuilder().setCustomId(id).setLabel(label).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(dis);
+  return {
+    content: [`🤍 **You and Airi** · bond level **${b.level}** of 10`,
+      `-# chatting with her, your daily visit and drinks she brews for you all count (up to ${bond.DAILY_CAP} a day)`, ...perks, note ? `-# ${note}` : ''].filter(Boolean).join('\n'),
+    files: pic ? [pic] : [], attachments: [],
+    components: [new ActionRowBuilder().addComponents(
+      btn('airib:story', chapters.length ? `Her story (${chapters.length}/4)` : 'Her story (level 2)', '📖', !chapters.length),
+      btn('airib:vote', 'Outfit vote', '👗'),
+      btn('airib:dress', b.level >= 6 ? 'Dress Airi for you' : 'Dress Airi (level 6)', '✨', b.level < 6))],
+  };
+}
+async function onBond(interaction, [action, arg]) {
+  const uid = interaction.user.id;
+  const b = await bond.get(uid);
+  if (action === 'story') {
+    const lv = Number(arg ?? Object.keys(bond.STORY).filter((l) => b.level >= Number(l)).pop());
+    if (!bond.STORY[lv] || b.level < lv) return interaction.reply({ content: '📖 That chapter unlocks as your bond grows.', flags: eph });
+    const [title, text] = bond.STORY[lv];
+    const opts = Object.entries(bond.STORY).filter(([l]) => b.level >= Number(l)).map(([l, [t]]) => ({ label: `Chapter ${Object.keys(bond.STORY).indexOf(l) + 1}: ${t}`, value: l, default: Number(l) === lv }));
+    const payload = { content: [`📖 **Airi's story · ${title}**`, `> ${text}`].join('\n'), flags: eph,
+      components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('airib:chapter').setPlaceholder('Another chapter…').addOptions(opts))] };
+    return interaction.values ? interaction.update(payload) : interaction.reply(payload);
+  }
+  if (action === 'chapter') return onBond(interaction, ['story', interaction.values[0]]);
+  if (action === 'vote' || action === 'voted') {
+    const s = await require('../../lib/seasons').current();
+    if (action === 'voted') await bond.voteOutfit(s.id + 1, uid, interaction.values[0]);
+    const counts = Object.fromEntries((await bond.votes(s.id + 1)).map((v) => [v.outfit, v.n]));
+    const pick = (await require('../../db').query('SELECT outfit FROM outfit_votes WHERE season = $1 AND user_id = $2', [s.id + 1, uid])).rows[0]?.outfit;
+    const looks = bond.OUTFITS.filter((o) => !['christmas', 'valentine', 'halloween'].includes(o)); // holidays come by themselves
+    const pic = await require('../../lib/airicard').wardrobe(looks, bond.OUTFIT_NAME, Object.fromEntries(looks.map((o) => [o, counts[o] ?? 0])));
+    const payload = {
+      content: [`👗 **What should Airi wear next season?**`, `-# the look with the most votes is hers for all of Season ${s.id + 1} (holidays bring their own) · one vote each, change it any time${pick ? ` · you voted **${bond.OUTFIT_NAME[pick]}**` : ''}`].join('\n'),
+      files: pic ? [pic] : [], attachments: [], flags: eph,
+      components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('airib:voted').setPlaceholder('Your vote…')
+        .addOptions(looks.map((o) => ({ label: bond.OUTFIT_NAME[o], value: o, default: o === pick }))))],
+    };
+    return action === 'voted' ? interaction.update(payload) : interaction.reply(payload);
+  }
+  if (action === 'dress' || action === 'dressed') {
+    if (b.level < 6) return interaction.reply({ content: '✨ Reach bond level 6 and Airi lets you pick what she wears for you.', flags: eph });
+    if (action === 'dressed') { await bond.setOutfit(uid, interaction.values[0]); return interaction.update(await bondView(interaction.user, `Airi wears her ${bond.OUTFIT_NAME[interaction.values[0]].toLowerCase()} for you now`)); }
+    return interaction.reply({ content: '✨ **What should Airi wear when she\'s with you?**', flags: eph,
+      components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('airib:dressed').setPlaceholder('Pick a look…')
+        .addOptions(bond.OUTFITS.map((o) => ({ label: bond.OUTFIT_NAME[o], value: o, default: o === b.outfit }))))] });
+  }
+  return null;
+}
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -29,12 +88,8 @@ module.exports = {
   async execute(interaction) {
     const gid = interaction.guildId; const sub = interaction.options.getSubcommand();
     if (sub === 'bond') {
-      const bond = require('../../lib/bond');
-      const b = await bond.get(interaction.user.id);
-      const perks = Object.entries(bond.PERKS).map(([lv, t]) => `-# ${b.level >= Number(lv) ? '✅' : '▫️'} level ${lv}: ${t}`);
-      return interaction.reply({ content: [`🤍 **You and Airi** · bond level **${b.level}** of 10`,
-        `-# ${b.points} points${b.next ? ` · ${b.next - b.points} to level ${b.level + 1}` : ' · best friends!'} · chatting with her, your daily visit and drinks she brews for you all count (up to ${bond.DAILY_CAP} a day)`,
-        ...perks].join('\n'), flags: MessageFlags.Ephemeral });
+      await interaction.deferReply({ flags: eph });
+      return interaction.editReply(await bondView(interaction.user));
     }
     if (sub === 'diary') {
       const diary = require('../../lib/diary');
@@ -77,6 +132,8 @@ module.exports = {
       flags: MessageFlags.Ephemeral,
     });
   },
+
+  components: { airib: onBond, firstsip: require('../../lib/firstsip').components.firstsip },
 
   setup(client) {
     client.on('messageCreate', (message) => { chat.onMessage(message).catch((e) => console.error('[airi chat]', e.message)); });

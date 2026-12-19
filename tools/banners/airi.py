@@ -84,13 +84,13 @@ def draw(key):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    sheet = Image.new('RGBA', (4 * 300, 2 * 380), (90, 62, 46, 255))
+    sheet = Image.new('RGBA', (4 * 300, 2 * 330), (90, 62, 46, 255))
     for i, k in enumerate(OUTFITS):
         sp = draw(k).crop(draw(k).getbbox())
-        h = 120; small = sp.resize((round(sp.width * h / sp.height), h), Image.LANCZOS)
+        h = 60; small = sp.resize((round(sp.width * h / sp.height), h), Image.LANCZOS)
         a = small.split()[-1].point(lambda v: 255 if v > 100 else 0)
-        rgb = small.convert('RGB').quantize(colors=40, method=Image.Quantize.MEDIANCUT).convert('RGB'); rgb.putalpha(a)
+        rgb = small.convert('RGB').quantize(colors=28, method=Image.Quantize.MEDIANCUT).convert('RGB'); rgb.putalpha(a)
         rgb.save(f'{OUT}/{k}.png')  # pixel art at card-cell size (the cards draw it as it is)
-        sheet.alpha_composite(rgb.resize((rgb.width * 3, rgb.height * 3), Image.NEAREST), ((i % 4) * 300 + 20, (i // 4) * 380 + 10))
+        sheet.alpha_composite(rgb.resize((rgb.width * 5, rgb.height * 5), Image.NEAREST), ((i % 4) * 300 + 20, (i // 4) * 330 + 10))
     sheet.save('/tmp/airi_sheet.png')
     print('ok')

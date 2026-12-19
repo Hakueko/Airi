@@ -51,7 +51,8 @@ async function add(uid, ev, n = 1) {
       points = season_pass.points + LEAST($3::int, GREATEST(0, $4::int - CASE WHEN season_pass.day = CURRENT_DATE THEN season_pass.day_points ELSE 0 END)),
       day_points = CASE WHEN season_pass.day = CURRENT_DATE THEN LEAST($4::int, season_pass.day_points + $3::int) ELSE LEAST($3::int, $4::int) END,
       day = CURRENT_DATE
-    RETURNING points`, [uid, s.id, pts, DAILY_CAP])).rows[0];
+    RETURNING points, claimed`, [uid, s.id, pts, DAILY_CAP])).rows[0];
+  if (r && Math.min(TIERS, Math.floor(r.points / PER_TIER)) > r.claimed) require('./reminders').seasonTier(uid).catch(() => {});
   return r?.points ?? 0;
 }
 

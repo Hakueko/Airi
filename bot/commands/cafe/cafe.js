@@ -78,6 +78,23 @@ async function view(guild, cafe) {
   return { content: '', embeds: [e], files: [], components: [buttons], allowedMentions: { parse: [] } };
 }
 
+// v1.3 (#109): the café's year as a shareable picture
+async function wrapped(interaction, cafe) {
+  const W = require('../../lib/wrapped'); const { ITEM } = require('../../lib/cafe');
+  const year = interaction.options.getInteger('year') ?? new Date().getUTCFullYear();
+  const s = await W.cafe(interaction.guildId, year);
+  if (!s.served) return { content: `🎁 Nothing to wrap for ${year} yet · every drink served this year counts!` };
+  const name = async (id) => (id ? (await interaction.guild.members.fetch(id).catch(() => null))?.displayName ?? (await interaction.client.users.fetch(id).catch(() => null))?.username : null);
+  const rows = [
+    ['Drinks served', `${s.served}${s.perfect ? ` · ${s.perfect} perfect` : ''}`], ['Guests', `${s.guests} people · ${s.regulars} visits from regulars`],
+    ['The favourite drink', s.fav && ITEM[s.fav.item] ? `${ITEM[s.fav.item].name} ×${s.fav.n}` : '–'],
+    ['The busiest day', s.day ? `${W.fmtDay(s.day.d)} · ${s.day.n} drinks` : '–'],
+    ['Top barista', (await name(s.top?.barista_id)) ?? 'Airi herself'], ['Most loyal guest', (await name(s.guest?.user_id)) ?? '–'],
+  ];
+  const pic = await W.card({ title: cafe.name ?? interaction.guild.name, sub: `level ${cafe.level ?? 1} · thank you for a cozy year`, rows, year, accent: 'rgb(150, 110, 190)', icon: 'star' });
+  return { content: `🎁 **${cafe.name ?? interaction.guild.name} · Airi Wrapped ${year}**\n-# this café's year · share it anywhere`, files: pic ? [pic] : [] };
+}
+
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('cafe')
@@ -85,6 +102,8 @@ module.exports = {
     .setDMPermission(false)
     .addSubcommand((s) => s.setName('view').setDescription('How the café is doing: level, till and unlocks'))
     .addSubcommand((s) => s.setName('open').setDescription('Open and set up the café (admins)'))
+    .addSubcommand((s) => s.setName('wrapped').setDescription('This café\'s Airi Wrapped: its year, as a picture to share')
+      .addIntegerOption((o) => o.setName('year').setDescription('Which year (this one if empty)').setMinValue(2025).setMaxValue(2100)))
     .addSubcommand((s) => s.setName('dashboard').setDescription('The staff dashboard: players, visitors, the Airi world (staff)'))
     .addSubcommandGroup((g) => g.setName('events').setDescription('Server events (staff)')
       .addSubcommand((s) => s.setName('counting').setDescription('Pick the counting channel (leave empty to turn counting off)')
@@ -109,6 +128,7 @@ module.exports = {
     const cafe = await getCafe(interaction.guildId);
     if (!cafe.is_open) return interaction.reply({ content: closedText, flags: MessageFlags.Ephemeral });
     await interaction.deferReply();
+    if (sub === 'wrapped') return interaction.editReply(await wrapped(interaction, cafe));
     await interaction.editReply(await view(interaction.guild, cafe));
   },
 

@@ -84,6 +84,7 @@ async function endTrip(client, { guildId: gid, userId: uid }) {
   const line = `🧭 **${p.name}** the ${t.name.toLowerCase()} came back from ${where}! They ${pick(DOINGS)}.\n-# <@${uid}> · brought home ${got.join(', ')} · +${xp} pet XP`;
   const ch = await require('./cafelog').logChannel(client, gid);
   await ch?.send({ content: line, allowedMentions: { users: [uid] } }).catch(() => {});
+  await require('./reminders').send(client, uid, 'pet', `🧭 **${p.name} is back home!** They brought ${got.join(', ')}`).catch(() => {});
 }
 
 // Pet level-ups after XP (same rule as feeding: level n -> n+1 needs n × 50)

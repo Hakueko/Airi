@@ -38,9 +38,9 @@ module.exports = {
 
     if (now - last < DAY) {
       return interaction.editReply({
-        content: [`💰 **Already collected today**`,
+        content: [require('../../lib/i18n').t(interaction.locale)('daily.already'),
           `-# next tip ${stamp(last + DAY)} · 🔥 ${w.daily_streak}-day streak · come back within ${D.graceHours} hours of your last tip to keep it`].join('\n'),
-        components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('dailyg:show').setLabel('Today\'s goals').setEmoji('🎯').setStyle(ButtonStyle.Secondary))],
+        components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('dailyg:show').setLabel(require('../../lib/i18n').t(interaction.locale)('daily.goals')).setEmoji('🎯').setStyle(ButtonStyle.Secondary))],
       });
     }
 
@@ -74,12 +74,12 @@ module.exports = {
     const vote = await require('../../lib/votenudge').voteLine(interaction.client, interaction.user.id);
     await interaction.editReply({
       content: [
-        `💰 **+${total} credits** · Airi slides your tip across the counter at ${cafe.name}`,
+        require('../../lib/i18n').t(interaction.locale)('daily.got', { total, cafe: cafe.name }),
         `-# ${note.replace(/\*\*/g, '')} · this week ${week(streak)}`,
         `-# ${parts.join(' · ')} · wallet ${r.rows[0].credits} · next tip ${stamp(now + DAY)}`,
         vote,
       ].filter(Boolean).join('\n'),
-      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('dailyg:show').setLabel('Today\'s goals').setEmoji('🎯').setStyle(ButtonStyle.Secondary))],
+      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('dailyg:show').setLabel(require('../../lib/i18n').t(interaction.locale)('daily.goals')).setEmoji('🎯').setStyle(ButtonStyle.Secondary))],
       allowedMentions: { parse: [] },
     });
   },

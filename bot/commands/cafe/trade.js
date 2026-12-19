@@ -73,6 +73,7 @@ async function finish(client, id) {
     if (!t) return { error: 'gone' };
     for (const [who, items, cr] of [[t.a, t.a_items, t.a_credits], [t.b, t.b_items, t.b_credits]]) {
       for (const [k, n] of listOf(items)) {
+        if (C.ITEMS[k]?.bound) throw Object.assign(new Error('bound'), { soft: `${C.ITEMS[k].name} is a keepsake and can't be traded` });
         const ok = await q('UPDATE collection SET qty = qty - $3 WHERE user_id = $1 AND item = $2 AND qty >= $3 RETURNING qty', [who, k, n]);
         if (!ok.rowCount) throw Object.assign(new Error('missing'), { soft: `<@${who}> doesn't have ${C.ITEMS[k].name}${n > 1 ? ` ×${n}` : ''} anymore` });
       }

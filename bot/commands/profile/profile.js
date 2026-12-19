@@ -1,11 +1,59 @@
 // /profile: your card (avatar, level, credits, pet, coffee buddy, badges, bio), and /profile bio to write your line
-const { SlashCommandBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const levels = require('../../lib/levels');
 const { PETS } = require('../../lib/pets');
 const { profileCard } = require('../../lib/profilecard');
 const wordfilter = require('../../lib/wordfilter');
+
+// ---------- v1.3: Wrapped (#109), moment postcards (#110), reminders (#116) ----------
+async function wrapped(interaction, uid = interaction.user.id, year = interaction.options?.getInteger?.('year') ?? new Date().getUTCFullYear()) {
+  await interaction.deferReply();
+  const W = require('../../lib/wrapped'); const { ITEM } = require('../../lib/cafe'); const C = require('../../lib/collect');
+  const s = await W.player(uid, year);
+  if (!s.ordered && !s.brewed && !s.finds) return interaction.editReply({ content: `🎁 Nothing to wrap for ${year} yet · order, brew and collect, and your year fills up!` });
+  const top = s.top ? await interaction.client.users.fetch(s.top.barista_id).catch(() => null) : null;
+  const rows = [
+    ['Drinks you ordered', `${s.ordered}`], ['Drinks you brewed', `${s.brewed}${s.perfect ? ` · ${s.perfect} perfect` : ''}`],
+    ['Your favourite', s.fav && ITEM[s.fav.item] ? `${ITEM[s.fav.item].name} ×${s.fav.n}` : '–'],
+    ['Your best day', s.day ? `${W.fmtDay(s.day.d)} · ${s.day.n} drinks` : '–'],
+    ['Rarest find', s.rarest ? `${s.rarest.name} (${C.RARITY[s.rarest.rarity].name})` : '–'],
+    ['Your favourite barista', top ? (top.globalName ?? top.username) : 'Airi herself'],
+  ];
+  const name = interaction.user.globalName ?? interaction.user.username;
+  const pic = await W.card({ title: name, sub: `${s.cafes} café${s.cafes === 1 ? '' : 's'} · ${s.finds} things found · ${s.achievements} achievements`, rows, year });
+  return interaction.editReply({ content: `🎁 **${name}'s Airi Wrapped ${year}**\n-# your year in the café · share it anywhere`, files: pic ? [pic] : [] });
+}
+async function moments(interaction, pickId = null) {
+  const M = require('../../lib/moments');
+  const list = await M.list(interaction.user.id);
+  const eph = MessageFlags.Ephemeral;
+  if (!list.length) return interaction.reply({ content: '💌 **No moment postcards yet** · your licence, a legendary find, a big set or a world boss: each becomes a postcard here.', flags: eph });
+  const m = list.find((x) => String(x.id) === String(pickId)) ?? list[0];
+  const pic = await M.postcard(m, interaction.user.globalName ?? interaction.user.username);
+  const payload = {
+    content: [`💌 **Your moments** · ${list.length} postcard${list.length === 1 ? '' : 's'}`, `-# ${M.KIND[m.kind]?.emoji ?? '💌'} ${m.title}${m.detail ? ` · ${m.detail}` : ''}`].join('\n'),
+    files: pic ? [pic] : [], attachments: [], flags: eph,
+    components: [
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('profile:moment').setPlaceholder('Another postcard…')
+        .addOptions(list.slice(0, 25).map((x) => ({ label: x.title.slice(0, 100), value: String(x.id), description: new Date(x.at).toISOString().slice(0, 10), emoji: M.KIND[x.kind]?.emoji ?? '💌', default: x.id === m.id })))),
+      new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`profile:share:${m.id}`).setLabel('Share it here').setEmoji('📮').setStyle(ButtonStyle.Secondary)),
+    ],
+  };
+  return pickId ? interaction.update(payload) : interaction.reply(payload);
+}
+async function reminders(interaction) {
+  const R = require('../../lib/reminders');
+  const on = await R.of(interaction.user.id);
+  return interaction.reply({
+    content: ['⏰ **Your reminders**', '-# Airi DMs you only for the ones you pick · pick none to turn them all off',
+      ...Object.entries(R.KINDS).map(([k, x]) => `-# ${on.has(k) ? '✅' : '▫️'} ${x.emoji} ${x.name}: ${x.about}`)].join('\n'),
+    flags: MessageFlags.Ephemeral,
+    components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('profile:remind').setPlaceholder('Pick your reminders…').setMinValues(0).setMaxValues(Object.keys(R.KINDS).length)
+      .addOptions(Object.entries(R.KINDS).map(([k, x]) => ({ label: x.name, value: k, description: x.about.slice(0, 100), emoji: x.emoji, default: on.has(k) }))))],
+  });
+}
 
 // guild: null when Airi isn't in this server (installed on someone's account) or in DMs: the world view
 async function gather(guild, user) {
@@ -72,6 +120,7 @@ async function achievements(interaction) {
 }
 
 module.exports = {
+  wrapped,
   gather,
   data: require('../../lib/install').anywhere(new SlashCommandBuilder())
     .setName('profile')
@@ -82,7 +131,12 @@ module.exports = {
     .addSubcommand((s) => s.setName('wallet').setDescription('Your credits and what you earned today').addUserOption((o) => o.setName('user').setDescription('Whose wallet? (yours if empty)')))
     .addSubcommand((s) => s.setName('achievements').setDescription('Your achievements, and what\'s next').addUserOption((o) => o.setName('user').setDescription('Someone else\'s')))
     .addSubcommand((s) => s.setName('passport').setDescription('A stamp for every café you\'ve visited').addBooleanOption((o) => o.setName('share').setDescription('Show it to the channel (it lists the café names)')))
-    .addSubcommand((s) => s.setName('loyalty').setDescription('Your loyalty card: 10 stamps = a free drink')),
+    .addSubcommand((s) => s.setName('loyalty').setDescription('Your loyalty card: 10 stamps = a free drink'))
+    .addSubcommand((s) => s.setName('wrapped').setDescription('Your Airi Wrapped: your year in the café, as a picture to share')
+      .addIntegerOption((o) => o.setName('year').setDescription('Which year (this one if empty)').setMinValue(2025).setMaxValue(2100)))
+    .addSubcommand((s) => s.setName('moments').setDescription('Your moment postcards: licence, rare finds, bosses, sets'))
+    .addSubcommand((s) => s.setName('reminders').setDescription('Pick the reminders Airi may DM you (all off by default)'))
+    .addSubcommand((s) => s.setName('privacy').setDescription('What Airi keeps about you, and deleting your data')),
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(false) ?? 'view';
@@ -91,6 +145,10 @@ module.exports = {
     if (sub === 'passport') return require('../cafe/passport').execute(interaction);
     if (sub === 'loyalty') return require('../cafe/loyalty').execute(interaction);
     if (sub === 'achievements') return achievements(interaction);
+    if (sub === 'wrapped') return wrapped(interaction);
+    if (sub === 'moments') return moments(interaction);
+    if (sub === 'reminders') return reminders(interaction);
+    if (sub === 'privacy') return require('../../lib/privacy').view(interaction);
     if (sub === 'bio') {
       const now = (await query('SELECT bio FROM users WHERE user_id = $1', [interaction.user.id])).rows[0]?.bio ?? '';
       return interaction.showModal(new ModalBuilder().setCustomId('profile:bio').setTitle('About you').addComponents(
@@ -113,7 +171,21 @@ module.exports = {
   },
 
   components: {
-    profile: async (interaction, [action]) => {
+    privacy: (interaction, args) => require('../../lib/privacy').onButton(interaction, args),
+    profile: async (interaction, [action, arg]) => {
+      if (action === 'moment') return moments(interaction, interaction.values[0]);
+      if (action === 'share') {
+        const M = require('../../lib/moments'); const m = await M.get(arg);
+        if (!m || m.user_id !== interaction.user.id) return interaction.reply({ content: '💌 That postcard is gone.', flags: MessageFlags.Ephemeral });
+        const pic = await M.postcard(m, interaction.user.globalName ?? interaction.user.username);
+        if (!interaction.channel?.send || !require('../../lib/install').here(interaction)) return interaction.reply({ content: '📮 Save the picture and share it anywhere!', files: pic ? [pic] : [], flags: MessageFlags.Ephemeral });
+        await interaction.channel.send({ content: `💌 <@${m.user_id}>'s moment: **${m.title}**`, files: pic ? [pic] : [], allowedMentions: { parse: [] } });
+        return interaction.reply({ content: '📮 Shared!', flags: MessageFlags.Ephemeral });
+      }
+      if (action === 'remind') {
+        const list = await require('../../lib/reminders').set(interaction.user.id, interaction.values);
+        return interaction.update({ content: list.length ? `⏰ **Reminders on:** ${list.map((k) => require('../../lib/reminders').KINDS[k].name.toLowerCase()).join(', ')}` : '⏰ **All reminders off.** Airi won\'t DM you.', components: [] });
+      }
       if (action !== 'bio') return;
       const bio = interaction.fields.getTextInputValue('bio').replace(/\s+/g, ' ').trim();
       if (bio && wordfilter.isBad(bio)) return interaction.reply({ content: '✏️ Let\'s keep the bio friendly. Try other words!', flags: MessageFlags.Ephemeral });

@@ -116,6 +116,7 @@ function stepsFor(item) {
 // server) until an admin opens the real one with /cafe open; closing a café turns it back into a pop-up.
 let clientRef = null;
 const setClient = (c) => { clientRef = c; };
+const getClient = () => clientRef;
 async function getCafe(guildId) {
   const r = await query('SELECT * FROM cafes WHERE guild_id = $1', [guildId]);
   if (r.rows[0]) return r.rows[0];
@@ -177,6 +178,7 @@ const priceFor = (item, guildId) => (item.id === dailySpecial(guildId) ? Math.ma
 const closedText = '☕ The Coffee Shop isn\'t open in this server yet. An admin can open it with **/cafe open**.';
 
 module.exports = {
+  getClient,
   setClient,
   ITEMS, ITEM, CUSTOM, stepsFor, FRESH_HOURS, TRAY_MAX, SPLIT, RECIPES, getCafe, saveCafe, getWallet, closedText,
   dailySpecial, priceFor, season, SEASON, itemBanner,
