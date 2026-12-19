@@ -34,7 +34,7 @@ const FAM = Object.keys(C.FAMILY);
 const btn = (id, label, emoji, style = ButtonStyle.Secondary, disabled = false) => new ButtonBuilder().setCustomId(id).setLabel(label).setEmoji(emoji).setStyle(style).setDisabled(disabled);
 function navRow(here) {
   return new ActionRowBuilder().addComponents(
-    btn('col:book:cup:0', 'Book', '📖', here === 'book' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    btn('col:book:cup:0:nav', 'Book', '📖', here === 'book' ? ButtonStyle.Primary : ButtonStyle.Secondary), // own id: Discord refuses two buttons with one id (the ⬅️ on page 2 is col:book:cup:0)
     btn('col:sets', 'Sets', '🧩', here === 'sets' ? ButtonStyle.Primary : ButtonStyle.Secondary),
     btn('col:crates', 'Crates', '📦', here === 'crates' ? ButtonStyle.Primary : ButtonStyle.Secondary),
     btn('col:show', 'Showcase', '🖼️', here === 'show' ? ButtonStyle.Primary : ButtonStyle.Secondary),
@@ -122,6 +122,7 @@ async function showView(uid, note = '') {
 }
 
 module.exports = {
+  _bookView: bookView,
   data: require('../../lib/install').anywhere(new SlashCommandBuilder()
     .setName('collection')
     .setDescription('Your collection: 166 things to find, sets, crates and your own mug 📖')
