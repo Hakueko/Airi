@@ -5,8 +5,9 @@
 //              Support team when she isn't sure
 //   guard      spam guard: deletes scam links, mass pings, floods, slurs and invite spam from brand-new members,
 //              a 10-minute timeout for a second strike, every action logged in the staff log. Staff are never touched.
-//   liven      a chat starter when the chat has been quiet for a while (max 4 a day, 09:00–23:00 Irish time)
-//   games      2–3 pop-up games a day at random times (trivia, word scramble, guess the number, fastest click)
+//   liven      a chat starter when the chat has been quiet for a while (max 3 a day, 09:00–23:00 Irish time)
+//   games      2 pop-up games a day at random times, 3 hours apart (trivia, word scramble, guess the number, fastest click)
+//   pace       at least an hour between anything she starts herself (starters, games, the event)
 //   events     an evening event every day at 20:15 (Trivia Night, Word Race or Number Hunt), announced at 20:00
 //              with the opt-in "Event ping" role (people pick it themselves with the button)
 // Owner lines (typed in the home server): airi home setup | status | pause | resume | starter | game [kind] |
@@ -18,7 +19,8 @@ const config = require('../config');
 const HOME = () => process.env.HOME_GUILD_ID || config.homeGuildId;
 const isHome = (gid) => !!gid && gid === HOME();
 const TZ = 'Europe/Dublin';
-const DAY = { starters: 4, games: 3 };
+const DAY = { starters: 3, games: 2 };
+const GAP_MIN = 60; // at least an hour between anything Airi starts herself (chat starter, game, event)
 const QUIET_MIN = 75; // minutes without messages before a chat starter
 const EVENT_AT = { announce: 20 * 60, start: 20 * 60 + 15 }; // minutes after midnight, Irish time
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -35,7 +37,8 @@ function local(d = new Date()) {
 async function row() {
   const gid = HOME();
   await query('INSERT INTO airi_home (guild_id) VALUES ($1) ON CONFLICT DO NOTHING', [gid]);
-  return (await query('SELECT * FROM airi_home WHERE guild_id = $1', [gid])).rows[0];
+  // dates as plain text ("2026-12-19"): Postgres hands DATE back as a JS Date, which never equals today's string
+  return (await query(`SELECT *, to_char(day, 'YYYY-MM-DD') AS day, to_char(last_event, 'YYYY-MM-DD') AS last_event FROM airi_home WHERE guild_id = $1`, [gid])).rows[0];
 }
 const save = (fields) => {
   const keys = Object.keys(fields);
@@ -203,6 +206,9 @@ async function guard(message) {
   return true;
 }
 
+// less than an hour since Airi last started something herself?
+const quietGap = (r) => r.last_action && Date.now() - new Date(r.last_action).getTime() < GAP_MIN * 60e3;
+
 // ---------- liven: chat starters ----------
 const STARTERS = [
   'what\'s everyone drinking right now? be honest, even if it\'s the third coffee',
@@ -217,7 +223,8 @@ async function starter(client, { force = false } = {}) {
   const guild = client.guilds.cache.get(HOME()); if (!guild) return 'not in the home server';
   const r = await row(); const { day, min } = local();
   if (!force && (r.paused || min < 9 * 60 || min > 23 * 60)) return 'resting';
-  const starters = r.day === day || String(r.day).slice(0, 10) === day ? r.starters : 0;
+  const starters = r.day === day ? r.starters : 0;
+  if (!force && quietGap(r)) return 'too soon after the last thing I started';
   if (!force && starters >= DAY.starters) return 'enough for today';
   const ch = (await channels(guild)).chat; if (!ch) return 'no chat channel';
   const last = (await ch.messages.fetch({ limit: 1 }).catch(() => null))?.first();
@@ -225,7 +232,7 @@ async function starter(client, { force = false } = {}) {
   if (!force && last?.author.id === client.user.id) return 'my message is the last one';
   const text = await say('The café chat has been quiet for a while. Start a conversation: one short, fun, easy question anyone can answer, from behind the counter. Don\'t say it\'s been quiet. Something different from "how is your day".', pick(STARTERS));
   await ch.send({ content: text.slice(0, 600), allowedMentions: { parse: [] } });
-  await query('UPDATE airi_home SET day = $2, starters = $3, games = CASE WHEN day = $2 THEN games ELSE 0 END, last_starter = now() WHERE guild_id = $1', [HOME(), day, starters + 1]);
+  await query('UPDATE airi_home SET day = $2, starters = $3, games = CASE WHEN day = $2 THEN games ELSE 0 END, last_starter = now(), last_action = now() WHERE guild_id = $1', [HOME(), day, starters + 1]);
   return 'sent';
 }
 
@@ -304,10 +311,7 @@ async function popup(client, kind = pick(POPUPS), { force = false } = {}) {
   } else {
     await ch.send({ content: `⏳ time's up${answer ? ` · it was ${answer}` : ''}. next time!`, allowedMentions: { parse: [] } }).catch(() => {});
   }
-  if (!force) {
-    const { day } = local();
-    await query('UPDATE airi_home SET games = games + 1 WHERE guild_id = $1 AND day = $2', [HOME(), day]);
-  }
+  await query('UPDATE airi_home SET last_action = now() WHERE guild_id = $1', [HOME()]);
   return r.who ? 'won' : 'nobody won';
 }
 
@@ -340,17 +344,17 @@ async function tick(client) {
   const guild = client.guilds.cache.get(HOME()); if (!guild) return;
   const r = await row(); if (r.paused) return;
   const { day, min } = local();
-  if (String(r.day ?? '').slice(0, 10) !== day) { // a new day: plan 3 pop-up games between 11:00 and 22:00 (not near the event)
+  if (r.day !== day) { // a new day: plan the pop-up games between 12:00 and 22:00, 3 hours apart, away from the event
     const plan = [];
-    while (plan.length < DAY.games) { const m = 11 * 60 + Math.floor(Math.random() * 11 * 60); if (Math.abs(m - EVENT_AT.start) > 45 && plan.every((p) => Math.abs(p - m) > 90)) plan.push(m); }
+    for (let tries = 0; plan.length < DAY.games && tries < 500; tries += 1) { const m = 12 * 60 + Math.floor(Math.random() * 10 * 60); if (Math.abs(m - EVENT_AT.start) > 90 && plan.every((p) => Math.abs(p - m) >= 180)) plan.push(m); }
     await query('UPDATE airi_home SET day = $2, starters = 0, games = 0, plan = $3::jsonb WHERE guild_id = $1', [HOME(), day, JSON.stringify(plan.sort((a, b) => a - b))]);
     Object.assign(r, { day, starters: 0, games: 0, plan });
   }
   // the evening event: announce at 20:00, start at 20:15
-  const lastEv = String(r.last_event ?? '').slice(0, 10);
+  const lastEv = r.last_event;
   if (lastEv !== day && min >= EVENT_AT.announce && min < EVENT_AT.start + 30) {
     const kinds = Object.keys(EVENTS); const kind = kinds[(Number(day.replace(/-/g, '')) % kinds.length)];
-    await save({ last_event: day });
+    await save({ last_event: day, last_action: new Date() });
     const ch = (await channels(guild)).chat; const role = await eventRole(guild); const ev = EVENTS[kind];
     const at = Math.max(Date.now() + 60e3, Date.now() + (EVENT_AT.start - min) * 60e3);
     if (ch) {
@@ -363,11 +367,12 @@ async function tick(client) {
   // a pop-up game when its planned time came (and people were around in the last 3 hours)
   const plan = r.plan ?? [];
   const due = plan.filter((m) => m <= min).length;
-  if (!game && r.games < Math.min(due, DAY.games) && min >= 11 * 60 && min <= 22 * 60 + 30) {
+  if (!game && r.games < Math.min(due, DAY.games) && min >= 12 * 60 && min <= 22 * 60 + 30) {
+    if (quietGap(r)) return; // something else happened less than an hour ago: this game waits for a later tick
+    await query('UPDATE airi_home SET games = games + 1 WHERE guild_id = $1', [HOME()]); // counted before it starts, so a tick never starts two
     const ch = (await channels(guild)).chat;
     const last = ch && (await ch.messages.fetch({ limit: 10 }).catch(() => null))?.find((m) => !m.author.bot);
-    if (last && Date.now() - last.createdTimestamp < 3 * 3600e3) popup(client).catch((e) => console.warn('[home] popup', e.message));
-    else await query('UPDATE airi_home SET games = games + 1 WHERE guild_id = $1', [HOME()]); // nobody around: skip this one
+    if (last && Date.now() - last.createdTimestamp < 3 * 3600e3) popup(client).catch((e) => console.warn('[home] popup', e.message)); // else nobody's around: skip it
     return;
   }
   await starter(client).catch((e) => console.warn('[home] starter', e.message));
@@ -440,7 +445,7 @@ async function owner(message) {
   const r = await row(); const c = await channels(g); const { min } = local();
   const next = (r.plan ?? []).filter((x) => x > min).map((x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`);
   return reply([`🏡 **Airi's home** · ${r.paused ? 'resting' : 'on duty'}`,
-    `-# today: ${r.starters ?? 0}/${DAY.starters} chat starters · ${r.games ?? 0}/${DAY.games} pop-up games${next.length ? ` (next at ${next.join(', ')})` : ''} · evening event ${String(r.last_event ?? '').slice(0, 10) === local().day ? 'done' : 'at 20:15'}`,
+    `-# today: ${r.day === local().day ? r.starters : 0}/${DAY.starters} chat starters · ${r.day === local().day ? r.games : 0}/${DAY.games} pop-up games${next.length ? ` (next at ${next.join(', ')})` : ''} · evening event ${r.last_event === local().day ? 'done' : 'at 20:15'} · at least ${GAP_MIN} min between them`,
     `-# ${Object.keys(SLOTS).map((s) => `${s}: ${c[s] ? `${c[s]}` : '—'}`).join(' · ')}`].join('\n'));
 }
 
