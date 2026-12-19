@@ -25,7 +25,7 @@ function tracks() {
 }
 function stations() {
   const out = {};
-  if (tracks().length) out.music = { name: 'Lo-fi music', emoji: '🎧', about: 'chill lo-fi tracks, credited as they play' };
+  if (tracks().length) out.music = { name: 'Lo-fi music', emoji: '🎧', about: `${tracks().length} chill lo-fi tracks, shuffled` };
   return Object.assign(out, AMBIENT);
 }
 const LEVELS = { 1: 'quiet', 2: 'medium', 3: 'normal' };
@@ -62,7 +62,7 @@ async function panel(guild, s, note = '') {
   const st = stations()[s.station] ?? AMBIENT.cozy;
   const ch = guild.channels.cache.get(s.channelId);
   const pic = await require('../../lib/radiocard').radioCard({ station: s.station, name: st.name, level: s.level, paused: s.paused, channel: ch?.name }).catch(() => null);
-  const credit = s.track ? `-# 🎵 **${s.track.title}** · ${s.track.artist} · ${s.track.license}${s.track.link ? ` · <${s.track.link}>` : ''}` : '';
+  const credit = s.track ? (s.track.artist === 'Airi' ? `-# 🎵 **${s.track.title}** · an Airi original` : `-# 🎵 **${s.track.title}** · ${s.track.artist} · ${s.track.license}${s.track.link ? ` · <${s.track.link}>` : ''}`) : '';
   const all = stations();
   return {
     content: [
