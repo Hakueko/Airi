@@ -41,6 +41,7 @@ module.exports = {
   supportGuildId: '1032306365026287666',
   // v1.3.2: Airi's home, "Airi | Cafe": she's part of the staff there (lib/airihome.js). HOME_GUILD_ID in Render overrides it.
   homeGuildId: '1581814046334918830',
+  homeChannels: { chat: '1581815181829214382' }, // fixed channels there ("airi home set …" can still change them)
   // Besides the bot owner, these people can use the /dev test tools (Airi Dev only)
   devUsers: ['1579949700725866597', '468399576097751042'],
   // Where /rate notes arrive (a channel in the support server). FEEDBACK_CHANNEL_ID in Render overrides it.

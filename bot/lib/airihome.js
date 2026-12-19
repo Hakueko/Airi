@@ -51,13 +51,15 @@ const SLOTS = {
 };
 function find(guild, slot) {
   const { words } = require('./chatchannels');
-  const list = [...guild.channels.cache.values()].filter((c) => [ChannelType.GuildText, ChannelType.GuildForum, ChannelType.GuildAnnouncement].includes(c.type));
+  const everyone = guild.roles?.everyone;
+  const open = (c) => slot === 'log' || !everyone || c.permissionsFor?.(everyone)?.has(P.ViewChannel) !== false; // never a staff-only channel for the public slots
+  const list = [...guild.channels.cache.values()].filter((c) => [ChannelType.GuildText, ChannelType.GuildForum, ChannelType.GuildAnnouncement].includes(c.type) && open(c));
   return list.find((c) => words(c.name).some((w) => SLOTS[slot].test(w)) && (slot !== 'support' || c.type !== ChannelType.GuildAnnouncement)) ?? null;
 }
 async function channels(guild) {
   const r = await row(); const out = {};
   for (const slot of Object.keys(SLOTS)) {
-    const id = r.channels?.[slot]; out[slot] = (id && guild.channels.cache.get(id)) || find(guild, slot);
+    const id = r.channels?.[slot] || config.homeChannels?.[slot]; out[slot] = (id && guild.channels.cache.get(id)) || find(guild, slot);
   }
   if (!out.chat) out.chat = guild.systemChannel ?? null;
   return out;
