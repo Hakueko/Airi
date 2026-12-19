@@ -130,8 +130,21 @@ async function loadGuests() {
   const cv = (() => { try { return require('@napi-rs/canvas'); } catch { return null; } })();
   for (const g of r.rows) {
     if (cv) guestImg.set(g.id, await cv.loadImage(g.png).catch(() => null));
-    add(g.id, { family: 'keep', name: g.name, artist: g.artist, png: g.png, rarity: 'legendary', keep: true, guest: true, why: `designed by ${g.artist}` });
+    add(g.id, { family: 'season', name: g.name, artist: g.artist, rarity: 'epic', guest: true, why: `designed by ${g.artist}` });
   }
+}
+// The owner line "airi guest cup <name> by <artist>" with a picture: downloads it, keeps it, adds the item
+async function addGuest(name, artist, url) {
+  const r = await fetch(url).catch(() => null);
+  if (!r?.ok) return { error: 'I couldn\'t download the picture.' };
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > 512e3) return { error: 'That picture is too big (keep it under 500 KB).' };
+  const id = `guest_${name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20)}`;
+  if (ITEMS[id]) return { error: 'There\'s already a cup with that name.' };
+  await query('INSERT INTO guest_items (id, name, artist, png) VALUES ($1, $2, $3, $4)', [id, name, artist, buf]);
+  await loadGuests();
+  await require('./plaza').add('event', `a new cup joined the collection: ${name}, designed by ${artist}! Find it in Season Crates`).catch(() => {});
+  return { item: ITEMS[id] };
 }
 
 const byRarity = (r, family = null) => Object.values(ITEMS).filter((i) => !i.keep && i.rarity === r && (!family || i.family === family) && (!i.season || i.season === require('./cafe').season()));
@@ -407,4 +420,4 @@ async function bookPage(family, page, have, title) {
   }, `book_${family}_${page + 1}.png`);
 }
 
-module.exports = { KEEP, loadGuests, guestImg, RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, completedSets, warmArts, artsOf, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };
+module.exports = { KEEP, loadGuests, addGuest, guestImg, RARITY, ORDER, FAMILY, ITEMS, SETS, CRATES, roll, give, take, owned, completedSets, warmArts, artsOf, openCrate, grantCrate, cratesOf, useCrate, maybeDrop, drawItem, itemCard, bookPage, paper };

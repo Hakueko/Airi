@@ -107,6 +107,8 @@ module.exports = {
     .addSubcommand((s) => s.setName('emojis').setDescription('Add Airi\'s pixel emoji to this server (staff)')
       .addStringOption((o) => o.setName('pack').setDescription('Which pack').setRequired(true).addChoices(
         { name: '☕ Airi & lattes (6)', value: 'airi' }, { name: '🐾 Café pets (20)', value: 'pets' })))
+    .addSubcommand((s) => s.setName('streamer').setDescription('Streamer mode: a live overlay of your café\'s orders for OBS (staff)')
+      .addBooleanOption((o) => o.setName('on').setDescription('On (a new secret link) or off').setRequired(true)))
     .addSubcommand((s) => s.setName('dashboard').setDescription('The staff dashboard: players, visitors, the Airi world (staff)'))
     .addSubcommandGroup((g) => g.setName('events').setDescription('Server events (staff)')
       .addSubcommand((s) => s.setName('counting').setDescription('Pick the counting channel (leave empty to turn counting off)')
@@ -130,6 +132,12 @@ module.exports = {
     const group = interaction.options.getSubcommandGroup?.(false);
     const staff = interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
     // v1.3: /start, /events and the dashboard live here now
+    if (sub === 'streamer') {
+      if (!staff) return interaction.reply({ content: '☕ That\'s for the server staff (Manage Server).', flags: MessageFlags.Ephemeral });
+      const r = await require('../../lib/overlay').toggle(interaction.guildId, interaction.options.getBoolean('on'));
+      return interaction.reply({ content: r.off ? '📺 Streamer mode is **off** (the old link stops working).'
+        : ['📺 **Streamer mode is on!**', `-# add this as a **Browser source** in OBS (400×420, transparent): ${r.url}`, '-# viewers order with **/order** in this server and see their drink on stream · keep the link private (turn it off and on for a new one)'].join('\n'), flags: MessageFlags.Ephemeral });
+    }
     if (sub === 'emojis') {
       if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuildExpressions)) return interaction.reply({ content: '😊 Adding emoji is for staff who can manage expressions.', flags: MessageFlags.Ephemeral });
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });

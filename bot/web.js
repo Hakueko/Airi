@@ -433,6 +433,8 @@ function start(port = process.env.PORT) {
     const url = new URL(req.url, 'http://local');
     try {
       if (url.pathname === '/health') return send(res, 200, 'ok', 'text/plain');
+      if (url.pathname === '/overlay') return send(res, 200, require('./lib/overlay').PAGE, 'text/html; charset=utf-8'); // v1.3 streamer mode
+      if (url.pathname === '/overlay/data') { const d = await require('./lib/overlay').data(url.searchParams.get('guild'), url.searchParams.get('key')); return d ? send(res, 200, d) : send(res, 404, { error: 'off' }); }
       if (url.pathname === '/topgg' && req.method === 'POST') return await require('./lib/topgg').webhook(req, res, { send, client });
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       const rel = FILES[url.pathname] ?? (url.pathname.startsWith('/assets/') ? url.pathname.slice(1) : null);
