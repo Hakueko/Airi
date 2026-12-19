@@ -7,7 +7,7 @@ bought that says so). Each track is credited on the radio panel while it plays.
      file,title,artist,license,link
      rainy_day.mp3,Rainy Day,Some Artist,CC BY 4.0,https://example.org/rainy-day
 3. python3 add_music.py tools/radio/incoming
-   → bot/assets/radio/music/<id>_{1,2,3}.ogg (3 volume levels) and bot/assets/radio/music/tracks.json
+   → bot/assets/radio/music/<id>.ogg (Opus 192 kbps, 48 kHz; the bot sets the volume live) and tracks.json
 Run it again with more files to add more; tracks already there are kept."""
 import csv, json, os, re, subprocess, sys
 
@@ -32,9 +32,12 @@ def main(folder):
         if tid in have:
             print('already there:', r['title']); continue
         src = os.path.join(folder, r['file'])
-        for lvl, db in ((1, -12), (2, -6), (3, 0)):
-            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vn', '-af', f'loudnorm=I=-20:TP=-2:LRA=9,volume={db}dB',
-                            '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '2', '-f', 'ogg', os.path.join(OUT, f'{tid}_{lvl}.ogg')], check=True)
+        out = os.path.join(OUT, f'{tid}.ogg')
+        # same loudness for every track (two-pass loudnorm keeps the music's dynamics), then one clean high-bitrate encode
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vn', '-af', 'aresample=48000:resampler=soxr:precision=28,loudnorm=I=-18:TP=-1.5:LRA=11',
+                        '-c:a', 'libopus', '-b:a', '192k', '-vbr', 'on', '-compression_level', '10', '-application', 'audio',
+                        '-ar', '48000', '-ac', '2', '-f', 'ogg', out + '.tmp'], check=True)
+        os.replace(out + '.tmp', out)
         tracks.append({'id': tid, 'title': r['title'].strip(), 'artist': r['artist'].strip(), 'license': r['license'].strip(), 'link': (r.get('link') or '').strip()})
         have.add(tid); print('added:', r['title'], '·', r['artist'])
     json.dump(tracks, open(index, 'w'), indent=2, ensure_ascii=False)

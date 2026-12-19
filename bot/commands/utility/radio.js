@@ -1,7 +1,8 @@
 // v1.3.1 (#106): the café radio in a voice channel, with a control panel (picture, station menu, volume, pause, stop).
 // Stations: "Lo-fi music" (licensed tracks added with tools/radio/add_music.py, credited on the panel) and Airi's own
-// ambient loops (tools/radio/make_radio.py). Every station is stored at 3 volume levels as Ogg/Opus, so the bot
-// streams files as they are: no encoder, no CPU cost. Airi leaves by herself when only bots are left in the channel.
+// ambient loops (tools/radio/make_radio.py). Each station or track is one high-quality Ogg/Opus file (192 kbps);
+// the volume is changed live (inlineVolume with @discordjs/opus), so it never restarts the sound.
+// Airi leaves by herself when only bots are left in the channel.
 const path = require('node:path');
 const fs = require('node:fs');
 const {
@@ -12,16 +13,16 @@ const { query } = require('../../db');
 
 const DIR = path.join(__dirname, '..', '..', 'assets', 'radio');
 const AMBIENT = {
-  cozy: { name: 'Cozy mix', emoji: '☕', about: 'Airi\'s piano, rain and a quiet café, all together' },
-  lofi: { name: 'Airi\'s piano', emoji: '🎹', about: 'soft keys and a lazy beat, made by Airi' },
+  cozy: { name: 'Cozy mix', emoji: '☕', about: 'Airi\'s piano with soft rain and a little fire' },
+  lofi: { name: 'Airi\'s piano', emoji: '🎹', about: 'a gentle solo piano, made by Airi' },
   rain: { name: 'Rain on the window', emoji: '🌧️', about: 'rain and little drops on the glass' },
-  cafe: { name: 'Café murmur', emoji: '🫖', about: 'soft talk, cups and the espresso machine' },
+  cafe: { name: 'Café corner', emoji: '🫖', about: 'cups, spoons, the espresso machine and a far piano' },
   fire: { name: 'Fireplace', emoji: '🔥', about: 'a crackling fire on a cold evening' },
   night: { name: 'Quiet night', emoji: '🌙', about: 'crickets, a soft breeze and a faraway owl' },
 };
 // the licensed lo-fi tracks (bot/assets/radio/music/tracks.json); the station only shows when there are some
 function tracks() {
-  try { return JSON.parse(fs.readFileSync(path.join(DIR, 'music', 'tracks.json'), 'utf8')).filter((t) => fs.existsSync(path.join(DIR, 'music', `${t.id}_2.ogg`))); } catch { return []; }
+  try { return JSON.parse(fs.readFileSync(path.join(DIR, 'music', 'tracks.json'), 'utf8')).filter((t) => fs.existsSync(path.join(DIR, 'music', `${t.id}.ogg`))); } catch { return []; }
 }
 function stations() {
   const out = {};
@@ -29,6 +30,7 @@ function stations() {
   return Object.assign(out, AMBIENT);
 }
 const LEVELS = { 1: 'quiet', 2: 'medium', 3: 'normal' };
+const GAIN = { 1: 0.3, 2: 0.6, 3: 1 }; // live volume for each level
 const now = new Map(); // guildId -> { player, station, level, paused, channelId, by, panel: {channelId, messageId}, track }
 
 let V = null;
@@ -44,9 +46,12 @@ function resource(s, { advance = false } = {}) {
   let file;
   if (s.station === 'music') {
     if (advance || !s.track) s.track = nextTrack(s);
-    file = path.join(DIR, 'music', `${s.track.id}_${s.level}.ogg`);
-  } else { s.track = null; file = path.join(DIR, `${s.station}_${s.level}.ogg`); }
-  return v.createAudioResource(fs.createReadStream(file), { inputType: v.StreamType.OggOpus });
+    file = path.join(DIR, 'music', `${s.track.id}.ogg`);
+  } else { s.track = null; file = path.join(DIR, `${s.station}.ogg`); }
+  const r = v.createAudioResource(fs.createReadStream(file), { inputType: v.StreamType.OggOpus, inlineVolume: true });
+  r.volume.setVolume(GAIN[s.level] ?? 0.6);
+  s.resource = r;
+  return r;
 }
 
 function stop(guildId) {
@@ -214,7 +219,7 @@ module.exports = {
         if (s.paused) s.player.pause(); else s.player.unpause();
       } else if (action === 'up' || action === 'down') {
         s.level = Math.min(3, Math.max(1, s.level + (action === 'up' ? 1 : -1)));
-        s.paused = false; s.player.play(resource(s)); note = s.station === 'music' ? 'the track starts again at the new volume' : '';
+        s.resource?.volume?.setVolume(GAIN[s.level]);
       } else if (action === 'skip' && s.station === 'music') {
         s.paused = false; s.player.play(resource(s, { advance: true }));
       } else if (action === 'station') {
