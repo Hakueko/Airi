@@ -3,14 +3,14 @@
 const path = require('node:path');
 const { render } = require('./pixgrid');
 
-const COLORS = { cozy: 'rgb(214, 128, 84)', lofi: 'rgb(128, 96, 186)', rain: 'rgb(92, 146, 222)', cafe: 'rgb(190, 110, 60)' };
+const COLORS = { cozy: 'rgb(214, 128, 84)', lofi: 'rgb(128, 96, 186)', rain: 'rgb(92, 146, 222)', cafe: 'rgb(190, 110, 60)', fire: 'rgb(232, 120, 60)', night: 'rgb(70, 80, 150)', music: 'rgb(226, 150, 170)' };
 let icon = null;
 async function airi() {
   if (icon === null) icon = await require('@napi-rs/canvas').loadImage(path.join(__dirname, '..', 'assets', 'airi', 'barista.png')).catch(() => false);
   return icon || null;
 }
 
-async function radioCard({ station, name, about, level, paused, channel }) {
+async function radioCard({ station, name, level, paused, channel, layer }) {
   const ic = await airi();
   return render(140, 56, async (p) => {
     // the table and the wall
@@ -30,13 +30,18 @@ async function radioCard({ station, name, about, level, paused, channel }) {
     p.text(41, 22, paused ? 'paused' : 'on air', 4, glow, 44);
     p.text(41, 28, name, 4, glow, 46);
     p.rect(40, 17, 2, 2, paused ? 'rgb(150, 70, 70)' : 'rgb(255, 110, 110)'); // the little "on" light
-    // volume meter: 3 steps
+    // volume meter: 5 steps
     p.text(39, 37, 'vol', 4, 'rgb(250, 230, 200)', 12);
-    for (let i = 0; i < 3; i += 1) p.rect(52 + i * 7, 39 - i * 2, 5, 4 + i * 2, i < level ? 'rgb(250, 206, 90)' : 'rgb(110, 76, 54)');
+    for (let i = 0; i < 5; i += 1) p.rect(51 + i * 4, 41 - i, 3, 2 + i, i < level ? 'rgb(250, 206, 90)' : 'rgb(110, 76, 54)');
     // two knobs
     for (const x of [78, 86]) { p.rect(x - 3, 35, 6, 6, 'rgb(60, 40, 30)'); p.rect(x - 2, 36, 4, 4, 'rgb(220, 190, 150)'); p.px(x, 36, 'rgb(60, 40, 30)'); }
     // the station colour strip
     p.rect(8, 47, 84, 1, COLORS[station] ?? 'rgb(214, 128, 84)');
+    // the little sound playing underneath, on the table in front of the radio
+    if (layer === 'rain') { for (const [x, y] of [[66, 49], [70, 52], [74, 49], [78, 53], [62, 53]]) p.rect(x, y, 1, 2, 'rgb(140, 190, 240)'); }
+    if (layer === 'fire') { p.rect(64, 53, 8, 2, 'rgb(90, 56, 36)'); p.rect(66, 49, 4, 4, 'rgb(240, 130, 60)'); p.rect(67, 47, 2, 2, 'rgb(255, 210, 110)'); }
+    if (layer === 'cafe') { p.rect(64, 50, 6, 5, 'rgb(240, 232, 220)'); p.rect(70, 51, 2, 2, 'rgb(240, 232, 220)'); p.rect(65, 50, 4, 1, 'rgb(120, 76, 50)'); p.rect(66, 47, 1, 2, 'rgb(220, 210, 200)'); }
+    if (layer === 'night') { p.rect(66, 48, 3, 3, 'rgb(250, 236, 170)'); p.rect(67, 48, 2, 2, 'rgb(74, 50, 38)'); p.px(72, 50, 'rgb(250, 236, 170)'); p.px(62, 52, 'rgb(250, 236, 170)'); }
     // music notes floating out (only while playing)
     if (!paused) { p.rect(36, 6, 1, 4, 'rgb(250, 236, 214)'); p.rect(34, 9, 2, 2, 'rgb(250, 236, 214)'); p.rect(42, 3, 1, 4, 'rgb(250, 236, 214)'); p.rect(40, 6, 2, 2, 'rgb(250, 236, 214)'); }
     // Airi listening, and the words
