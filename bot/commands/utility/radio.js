@@ -1,6 +1,6 @@
 // v1.3.1 (#106): the café radio in a voice channel, with a control panel (picture, station menu, volume, pause, stop).
 // Stations: "Lo-fi music" (licensed tracks added with tools/radio/add_music.py, credited on the panel) and Airi's own
-// ambient loops (tools/radio/make_radio.py). Each station or track is one high-quality Ogg/Opus file (192 kbps);
+// ambient stations: real recordings (tools/radio/real_ambience.py) and Airi's piano (tools/radio/make_radio.py). Each station or track is one high-quality Ogg/Opus file (192 kbps);
 // the volume is changed live (inlineVolume with @discordjs/opus), so it never restarts the sound.
 // Airi leaves by herself when only bots are left in the channel.
 const path = require('node:path');
@@ -15,10 +15,10 @@ const DIR = path.join(__dirname, '..', '..', 'assets', 'radio');
 const AMBIENT = {
   cozy: { name: 'Cozy mix', emoji: '☕', about: 'Airi\'s piano with soft rain and a little fire' },
   lofi: { name: 'Airi\'s piano', emoji: '🎹', about: 'a gentle solo piano, made by Airi' },
-  rain: { name: 'Rain on the window', emoji: '🌧️', about: 'rain and little drops on the glass' },
-  cafe: { name: 'Café corner', emoji: '🫖', about: 'cups, spoons, the espresso machine and a far piano' },
+  rain: { name: 'Rain on the window', emoji: '🌧️', about: 'light rain and drops on the window' },
+  cafe: { name: 'Café murmur', emoji: '🫖', about: 'soft chatter, cups and plates in a busy café' },
   fire: { name: 'Fireplace', emoji: '🔥', about: 'a crackling fire on a cold evening' },
-  night: { name: 'Quiet night', emoji: '🌙', about: 'crickets, a soft breeze and a faraway owl' },
+  night: { name: 'Quiet night', emoji: '🌙', about: 'crickets, wind in the trees and a faraway owl' },
 };
 // the licensed lo-fi tracks (bot/assets/radio/music/tracks.json); the station only shows when there are some
 function tracks() {
