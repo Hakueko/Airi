@@ -506,7 +506,7 @@ async function place(client, guild, uid, opts = {}) {
     `INSERT INTO orders (guild_id, user_id, item, price, note, channel_id, special, rush, for_user, free, critic)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
     [gid, uid, it.id, price, (cafe.notes_off ? null : opts.note ?? null), ch.id, !useFree && it.id === dailySpecial(gid), Boolean(rushOn),
-      forUser?.id ?? null, useFree, Math.random() < CRITIC_CHANCE || require('../../lib/devflags').critic.delete(`${gid}:${uid}`)],
+      forUser?.id ?? null, useFree, Math.random() < await require('../../lib/critictour').chance(CRITIC_CHANCE) || require('../../lib/devflags').critic.delete(`${gid}:${uid}`)],
   );
   const o = r.rows[0];
   o.regular = (await servedCount(gid, uid)) >= 5;

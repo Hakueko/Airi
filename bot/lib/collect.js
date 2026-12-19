@@ -87,9 +87,16 @@ const SEASON_GLAZE = {
   golden: { name: 'Golden', c: [240, 200, 90], deco: 'sparkle', season: null },
 };
 for (const [gk, gl] of Object.entries(SEASON_GLAZE)) {
+  if (gl.event) continue;
   for (const sk of ['teacup', 'mug', 'bowl']) {
-    add(`season_${gk}_${sk}`, { family: 'season', name: `${gl.name} ${SHAPES[sk]}`, shape: sk, glaze: gk, season: gl.season, rarity: gk === 'golden' ? 'golden' : sk === 'bowl' ? 'epic' : 'rare' });
+    add(`season_${gk}_${sk}`, { family: 'season', name: `${gl.name} ${SHAPES[sk]}`, short: `${gl.name} ${sk === 'bowl' ? 'Bowl' : SHAPES[sk]}`, shape: sk, glaze: gk, season: gl.season, rarity: gk === 'golden' ? 'golden' : sk === 'bowl' ? 'epic' : 'rare' });
   }
+}
+
+// v1.3 #55: art-led events bring three cups in a new look that only drop while the event is on
+for (const [ek, a] of Object.entries(require('./worldgoal').ART)) {
+  SEASON_GLAZE[`ev_${ek}`] = { ...a.glaze, season: null, event: ek };
+  for (const sk of ['teacup', 'mug', 'bowl']) add(`event_${ek}_${sk}`, { family: 'season', name: `${a.glaze.name} ${SHAPES[sk]}`, shape: sk, glaze: `ev_${ek}`, event: ek, rarity: sk === 'bowl' ? 'epic' : 'rare', why: `from ${a.name}`, short: `${a.glaze.name} ${sk === 'bowl' ? 'Bowl' : SHAPES[sk]}` });
 }
 
 // ---------- sets ----------
@@ -166,7 +173,7 @@ async function addGuest(name, artist, url) {
   return { item: ITEMS[id] };
 }
 
-const byRarity = (r, family = null) => Object.values(ITEMS).filter((i) => !i.keep && i.rarity === r && (!family || i.family === family) && (!i.season || i.season === require('./cafe').season()));
+const byRarity = (r, family = null) => Object.values(ITEMS).filter((i) => !i.keep && i.rarity === r && (!family || i.family === family) && (!i.season || i.season === require('./cafe').season()) && (!i.event || i.event === require('./worldgoal').artNow()?.key));
 
 // ---------- crates ----------
 const CRATES = {

@@ -108,11 +108,10 @@ module.exports = {
       }
       if (v13) { const ok = await require('../../lib/updatelog13').dmOwner(client, { force: true }); return message.react(ok ? '📬' : '✅').catch(() => {}); }
       if (wev) { // v1.3: world events
-        if (wev[1].toLowerCase() === 'stop') { await query("DELETE FROM bot_state WHERE key = 'world_event'"); return say('🎉 World event stopped.'); }
-        const ev = { name: wev[2].trim(), mult: Number(wev[4] ?? 2), until: Date.now() + Number(wev[3]) * 3600e3 };
-        await query("INSERT INTO bot_state (key, value) VALUES ('world_event', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [JSON.stringify(ev)]);
-        await require('../../lib/plaza').add('event', `${ev.name} is on in the whole Airi world: ×${ev.mult} season points for ${wev[3]} hours!`);
-        return say(`🎉 **${ev.name}** · ×${ev.mult} season points until <t:${Math.floor(ev.until / 1000)}:f>`);
+        const WG = require('../../lib/worldgoal');
+        if (wev[1].toLowerCase() === 'stop') { await WG.check().catch(() => {}); await query("DELETE FROM bot_state WHERE key = 'world_event'"); return say('🎉 World event stopped (reached tiers were paid).'); }
+        const ev = await WG.start({ name: wev[2].trim(), hours: Number(wev[3]), mult: Number(wev[4] ?? 2) });
+        return say(`🎉 **${ev.name}** · goal ${ev.goal} drinks · ×${ev.mult} season points until <t:${Math.floor(ev.until / 1000)}:f>`);
       }
       if (se) {
         await query('UPDATE seasons SET ends = now() WHERE starts <= now() AND ends > now()');

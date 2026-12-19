@@ -120,8 +120,11 @@ async function eventView(interaction) {
   return {
     content: ['🎉 **In the Airi world right now**',
       on ? `-# 🎉 **${e.name}** · ×${e.mult} season points · until <t:${Math.floor(e.until / 1000)}:R>` : '-# no world event right now · they come with festivals and special days',
+      on ? await require('../../lib/worldgoal').line().then((l) => (l ? `-# ${l}` : '')) : '', // v1.3 #50
+      ((a) => (a ? `-# ${a.emoji} art event **${a.name}**: three ${a.glaze.name} cups drop only now (crates and brewing)` : ''))(require('../../lib/worldgoal').artNow()), // v1.3 #55
       fest ? `-# 🎪 festival in every café: **${fest.name}** · **/world festival**` : '',
       W.isBoss(r.level) ? '-# 🐉 a World Road boss is here! **/world road**' : `-# 🐉 next World Road boss in ${toBoss} level${toBoss === 1 ? '' : 's'}`,
+      await require('../../lib/critictour').line().then((l) => (l ? `-# ${l}` : '')), // v1.3 #53
       '-# 🕵️ the weekly mystery regular visits every café · solve the clues first'].filter(Boolean).join('\n'),
     components: [tabs('event')], files: [], allowedMentions: { parse: [] },
   };
@@ -260,6 +263,8 @@ module.exports = {
     require('../../lib/cafenews').setup(client); // v1.3 #103, #107
     require('../../lib/community').setup(client);
     require('../../lib/hqleague').setup(client); // v1.3 #18: HQ league, mini events
+    { const go = require('../../lib/worldgoal').setup(); client.once('ready', () => go().catch(() => {})); } // v1.3 #50 #55
+    { const go = require('../../lib/critictour').setup(); client.once('ready', () => go().catch(() => {})); } // v1.3 #53
     require('../../lib/club').setup(client); // v1.3 #69 story club, #70 recipe ideas // v1.3: Plaza digest, hub events, gazette, member/barista of the week/month, founders
     client.once('ready', () => require('../../lib/collect').loadGuests().catch(() => {})); // v1.3 #119 guest cups
     scheduler.on('world.month', async (c) => {

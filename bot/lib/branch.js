@@ -3,7 +3,7 @@
 // Sister cafés share a weekly goal; reaching it gives both a trophy and their members a little bonus.
 const { query } = require('../db');
 
-const T = { league1: '🥇', league2: '🥈', league3: '🥉', cotw: '🌟', mystery: '🕵️', sisters: '🤝', hq: '🏛️', hqleague: '🏆' };
+const T = { league1: '🥇', league2: '🥈', league3: '🥉', cotw: '🌟', mystery: '🕵️', sisters: '🤝', hq: '🏛️', hqleague: '🏆', critic: '🧐' };
 async function give(gid, key, label) {
   await query('INSERT INTO cafe_trophies (guild_id, key, label) VALUES ($1, $2, $3)', [gid, key, label]).catch(() => {});
 }
