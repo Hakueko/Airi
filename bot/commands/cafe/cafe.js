@@ -23,8 +23,8 @@ async function popupView(guild, cafe) {
       `🏪 **${cafe.name}** · pop-up café`,
       '-# a little stand run by Airi until the staff open the real café',
       `-# today: ${today.n} drink${today.n === 1 ? '' : 's'} served${today.b ? ` · ${today.b} barista${today.b === 1 ? '' : 's'} helped` : ''}${road ? ` · road level ${road.level}` : ''}`,
-      '-# ✅ open now: **/order**, brewing, **/errand**, **/daily**, your profile, gifts, pets and the first chapter of **/road**',
-      '-# 🔒 when an admin opens the café: its own name, look and channel, café news, the town, more road chapters, role rewards and events',
+      '-# ✅ open now: **/order** (licensed baristas from the Airi HQs brew it, or Airi), **/errand**, **/daily**, **/collection**, **/market**, pets, **/home**, **/world** and the first chapter of **/road**',
+      '-# 🔒 when an admin opens the café (**/cafe open**): its own name, look and channel, café news, the town, more road chapters, sister cafés, visitors, role rewards and events',
     ].join('\n'),
     embeds: [], files: [],
     components: [new ActionRowBuilder().addComponents(
@@ -81,10 +81,31 @@ async function view(guild, cafe) {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('cafe')
-    .setDescription("See how your server's café is doing: level, till and unlocks ☕")
-    .setDMPermission(false),
+    .setDescription("This server's café: how it's doing, opening it, staff tools ☕")
+    .setDMPermission(false)
+    .addSubcommand((s) => s.setName('view').setDescription('How the café is doing: level, till and unlocks'))
+    .addSubcommand((s) => s.setName('open').setDescription('Open and set up the café (admins)'))
+    .addSubcommand((s) => s.setName('dashboard').setDescription('The staff dashboard: players, visitors, the Airi world (staff)'))
+    .addSubcommandGroup((g) => g.setName('events').setDescription('Server events (staff)')
+      .addSubcommand((s) => s.setName('counting').setDescription('Pick the counting channel (leave empty to turn counting off)')
+        .addChannelOption((o) => o.setName('channel').setDescription('Where people count 1, 2, 3…').addChannelTypes(require('discord.js').ChannelType.GuildText)))
+      .addSubcommand((s) => s.setName('drops').setDescription('Bean drops during rush hour: first three to grab win credits')
+        .addBooleanOption((o) => o.setName('on').setDescription('On or off').setRequired(true)))
+      .addSubcommand((s) => s.setName('tournament').setDescription('The weekly game tournament (every game win counts)')
+        .addBooleanOption((o) => o.setName('on').setDescription('On or off').setRequired(true)))
+      .addSubcommand((s) => s.setName('status').setDescription('What\'s on in this server'))),
 
   async execute(interaction) {
+    const sub = interaction.options.getSubcommand(false) ?? 'view';
+    const group = interaction.options.getSubcommandGroup?.(false);
+    const staff = interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
+    // v1.3: /start, /events and the dashboard live here now
+    if (group === 'events' || sub === 'open' || sub === 'dashboard') {
+      if (!staff) return interaction.reply({ content: '☕ That\'s for the server staff (Manage Server).', flags: MessageFlags.Ephemeral });
+      if (group === 'events') return require('./events').execute(interaction);
+      if (sub === 'open') return require('./start').execute(interaction);
+      return interaction.reply({ ...(await require('../../lib/dashboard').dashboard(interaction.client, interaction.guild)), flags: MessageFlags.Ephemeral });
+    }
     const cafe = await getCafe(interaction.guildId);
     if (!cafe.is_open) return interaction.reply({ content: closedText, flags: MessageFlags.Ephemeral });
     await interaction.deferReply();

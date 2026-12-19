@@ -1,4 +1,4 @@
-const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { MessageFlags } = require('discord.js');
 const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const { card, bar } = require('../../lib/ui');
@@ -10,11 +10,7 @@ const badges = require('../../lib/badges');
 const { walletCard } = require('../../lib/walletcard');
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName('wallet')
-    .setDescription('Check your café credits and how much you earned today 👛')
-    .setDMPermission(false)
-    .addUserOption((o) => o.setName('user').setDescription('Whose wallet? (yours if empty)')),
+  _was: '/wallet', // v1.3: now /profile wallet
 
   async execute(interaction) {
     const cafe = await getCafe(interaction.guildId);

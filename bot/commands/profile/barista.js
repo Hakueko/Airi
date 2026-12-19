@@ -24,11 +24,7 @@ async function view(gid, user, self, note = '') {
 }
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName('barista')
-    .setDescription('Your barista rank and skills 🫖')
-    .setDMPermission(false)
-    .addUserOption((o) => o.setName('user').setDescription('Someone else (optional)')),
+  _was: '/barista', // v1.3: now /academy skills
 
   async execute(interaction) {
     const user = interaction.options.getUser('user') ?? interaction.user;

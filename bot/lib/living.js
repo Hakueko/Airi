@@ -126,7 +126,7 @@ async function closeLeague(client) {
   for (const t of top) await query('INSERT INTO league_results (week, guild_id, rank, cups) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [week, t.guild_id, t.rank, t.cups]);
   for (const t of top.slice(0, 3)) {
     const ch = await require('./cafelog').logChannel(client, t.guild_id).catch(() => null);
-    await ch?.send({ content: `🏆 **${['🥇 First', '🥈 Second', '🥉 Third'][t.rank - 1] ?? `#${t.rank}`} place in the café league!**\n-# ${t.cups} cups served last week, out of ${top.length} cafés · see **/league**`, allowedMentions: { parse: [] } }).catch(() => {});
+    await ch?.send({ content: `🏆 **${['🥇 First', '🥈 Second', '🥉 Third'][t.rank - 1] ?? `#${t.rank}`} place in the café league!**\n-# ${t.cups} cups served last week, out of ${top.length} cafés · see **/world league**`, allowedMentions: { parse: [] } }).catch(() => {});
   }
 }
 

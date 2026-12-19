@@ -84,7 +84,7 @@ async function autoSetup(g, cafe) {
   if (!role) {
     role = g.roles.cache.find((r) => /^baristas?$/i.test(r.name) && !r.managed) ?? null;
     if (!role) {
-      role = await g.roles.create({ name: 'Barista', color: colors.main, mentionable: true, reason: 'Airi café setup (/start)' }).catch((e) => { failed.push(`the Barista role (${e.message})`); return null; });
+      role = await g.roles.create({ name: 'Barista', color: colors.main, mentionable: true, reason: 'Airi café setup (/cafe open)' }).catch((e) => { failed.push(`the Barista role (${e.message})`); return null; });
       if (role) made.push(`the ${role} role`);
     }
     if (role) patch.barista_role = role.id;
@@ -92,12 +92,12 @@ async function autoSetup(g, cafe) {
   const needCafe = !(await have(cafe.channel_id)); const needNews = !(await have(cafe.log_channel_id)); const needStaff = !(await have(cafe.staff_channel_id));
   let parent = null;
   if (needCafe || needNews || needStaff) {
-    parent = await g.channels.create({ name: '☕ Café', type: ChannelType.GuildCategory, reason: 'Airi café setup (/start)' }).catch(() => null);
+    parent = await g.channels.create({ name: '☕ Café', type: ChannelType.GuildCategory, reason: 'Airi café setup (/cafe open)' }).catch(() => null);
   }
   if (needCafe) {
     const ch = await g.channels.create({
       name: '☕・café', type: ChannelType.GuildText, parent: parent?.id, topic: 'Order drinks with /order, see the menu with /menu and pick up your tray with /tray ☕',
-      permissionOverwrites: [{ id: me.id, allow: mine }], reason: 'Airi café setup (/start)',
+      permissionOverwrites: [{ id: me.id, allow: mine }], reason: 'Airi café setup (/cafe open)',
     }).catch((e) => { failed.push(`the café channel (${e.message})`); return null; });
     if (ch) { made.push(`${ch}`); patch.channel_id = ch.id; }
   }
@@ -105,7 +105,7 @@ async function autoSetup(g, cafe) {
     const ch = await g.channels.create({
       name: '📰・café-news', type: ChannelType.GuildText, parent: parent?.id, topic: 'Café news from Airi: new badges, seats, upgrades and level ups',
       permissionOverwrites: [{ id: g.roles.everyone.id, deny: [P.SendMessages, P.CreatePublicThreads, P.CreatePrivateThreads] }, { id: me.id, allow: mine }],
-      reason: 'Airi café setup (/start)',
+      reason: 'Airi café setup (/cafe open)',
     }).catch((e) => { failed.push(`the café news channel (${e.message})`); return null; });
     if (ch) { made.push(`${ch}`); patch.log_channel_id = ch.id; }
   }
@@ -114,7 +114,7 @@ async function autoSetup(g, cafe) {
       name: '📋・barista-news', type: ChannelType.GuildText, parent: parent?.id, topic: 'For baristas: sold-out orders, the pantry, the morning report and the travelling merchant',
       permissionOverwrites: [{ id: g.roles.everyone.id, deny: [P.ViewChannel] }, { id: me.id, allow: mine },
         ...(role ?? (patch.barista_role || cafe.barista_role) ? [{ id: (role?.id ?? patch.barista_role ?? cafe.barista_role), allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory] }] : [])],
-      reason: 'Airi café setup (/start)',
+      reason: 'Airi café setup (/cafe open)',
     }).catch((e) => { failed.push(`the barista news channel (${e.message})`); return null; });
     if (ch) { made.push(`${ch}`); patch.staff_channel_id = ch.id; }
   }
@@ -149,11 +149,7 @@ function grandOpening(cafe) {
 
 module.exports = {
   autoSetup, panel, grandOpening,
-  data: new SlashCommandBuilder()
-    .setName('start')
-    .setDescription('Open and manage your server\'s Coffee Shop ☕')
-    .setDMPermission(false)
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  _was: '/start', // v1.3: now /cafe open
 
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });

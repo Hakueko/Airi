@@ -103,7 +103,7 @@ async function eventView(interaction) {
   return {
     content: ['🎉 **In the Airi world right now**',
       on ? `-# 🎉 **${e.name}** · ×${e.mult} season points · until <t:${Math.floor(e.until / 1000)}:R>` : '-# no world event right now · they come with festivals and special days',
-      fest ? `-# 🎪 festival in every café: **${fest.name}** · **/festival**` : '',
+      fest ? `-# 🎪 festival in every café: **${fest.name}** · **/world festival**` : '',
       W.isBoss(r.level) ? '-# 🐉 a World Road boss is here! **/world road**' : `-# 🐉 next World Road boss in ${toBoss} level${toBoss === 1 ? '' : 's'}`,
       '-# 🕵️ the weekly mystery regular visits every café · solve the clues first'].filter(Boolean).join('\n'),
     components: [tabs('event')], files: [], allowedMentions: { parse: [] },
@@ -160,12 +160,17 @@ module.exports = {
     .addSubcommand((s) => s.setName('road').setDescription('The World Road: one road for everyone, every server'))
     .addSubcommand((s) => s.setName('season').setDescription('This season and your free season pass'))
     .addSubcommand((s) => s.setName('league').setDescription('The leagues: cafés and baristas this week'))
-    .addSubcommand((s) => s.setName('event').setDescription('What\'s on in the Airi world right now'))),
+    .addSubcommand((s) => s.setName('event').setDescription('What\'s on in the Airi world right now'))
+    .addSubcommand((s) => s.setName('festival').setDescription('The seasonal festival in this café: drinks, goal and badge'))),
 
   plazaView, pickCafeOfWeek, championship, roadView, seasonView, leagueView, eventView,
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(false) ?? 'plaza';
+    if (sub === 'festival') {
+      if (!require('../../lib/install').here(interaction)) return interaction.reply({ content: '🎪 Festivals happen in server cafés ☕', flags: eph });
+      return require('./festival').execute(interaction); // v1.3: was /festival
+    }
     if (sub === 'road') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await roadView(interaction)); }
     if (sub === 'season') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await seasonView(interaction)); }
     if (sub === 'league') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await leagueView(interaction)); }

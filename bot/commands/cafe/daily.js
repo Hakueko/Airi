@@ -1,9 +1,7 @@
-const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
-const { card } = require('../../lib/ui');
 const { stamp } = require('../../lib/time');
-const { colors, emoji } = require('../../config');
 const { getCafe, closedText } = require('../../lib/cafe');
 const { RULES, touchWallet } = require('../../lib/economy');
 
@@ -40,12 +38,9 @@ module.exports = {
 
     if (now - last < DAY) {
       return interaction.editReply({
-        embeds: [card(colors.dark).setTitle('💰 Already collected').setDescription([
-          'The tip jar is empty for you today.',
-          `${emoji.arrow} Next tip ${stamp(last + DAY)}`,
-          `${emoji.arrow} Streak: **${w.daily_streak} day${w.daily_streak === 1 ? '' : 's'}** 🔥`,
-          `-# Come back within ${D.graceHours} hours of your last tip to keep the streak.`,
-        ].join('\n'))],
+        content: [`💰 **Already collected today**`,
+          `-# next tip ${stamp(last + DAY)} · 🔥 ${w.daily_streak}-day streak · come back within ${D.graceHours} hours of your last tip to keep it`].join('\n'),
+        components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('dailyg:show').setLabel('Today\'s goals').setEmoji('🎯').setStyle(ButtonStyle.Secondary))],
       });
     }
 
@@ -84,8 +79,14 @@ module.exports = {
         `-# ${parts.join(' · ')} · wallet ${r.rows[0].credits} · next tip ${stamp(now + DAY)}`,
         vote,
       ].filter(Boolean).join('\n'),
+      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('dailyg:show').setLabel('Today\'s goals').setEmoji('🎯').setStyle(ButtonStyle.Secondary))],
       allowedMentions: { parse: [] },
     });
+  },
+
+  // v1.3: /goals moved here, behind the "Today's goals" button
+  components: {
+    dailyg: async (interaction) => require('../profile/goals').execute(interaction),
   },
 
   setup() {

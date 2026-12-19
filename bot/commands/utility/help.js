@@ -35,6 +35,7 @@ function listFor(client, page) {
     .filter((c) => (page.id === 'setup' ? c.category !== 'dev' : page.from.includes(c.category)) && !HIDDEN.has(c.data.name))
     .filter((c) => !c.release || require('../../lib/release').isOnSync(null)) // v1.2 commands show once v1.2 is out
     .map((c) => c.data.toJSON())
+    .filter((j) => !j.type || j.type === 1) // right-click apps aren't slash commands
     .filter((j) => (page.id === 'setup' ? isAdmin(j) : !isAdmin(j)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -46,7 +47,7 @@ const SUB = 1; const GROUP = 2;
 const plainDesc = (d) => String(d ?? '').replace(/(\s*(\p{Extended_Pictographic}|\p{Regional_Indicator})[\uFE0F\u200D\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*)+\s*$/u, '').trim();
 
 const STEPS = (map) => [
-  `**1.** ${mention(map, 'start')} · Open your Coffee Shop: press **Set up for me** and Airi makes the café channel, café news channel and Barista role (or pick your own), then press **Open the café**`,
+  `**1.** ${mention(map, 'cafe', 'open')} · Open your Coffee Shop: press **Set up for me** and Airi makes the café channel, café news channel and Barista role (or pick your own), then press **Open the café**`,
   `**2.** ${mention(map, 'settings')} · Welcome cards, birthday wishes, suggestions and the café favourites wall`,
   `**3.** ${mention(map, 'airi', 'mode')} · How chatty Airi is (she starts shy: she answers when mentioned)`,
 ];

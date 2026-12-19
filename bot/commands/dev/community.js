@@ -267,7 +267,7 @@ function texts({ guild, ch, role, m, links }) {
     `-# The café uses a pantry. Baristas restock with ${m('pantry')}, or switch the pantry to **auto** in ${m('settings')} and Airi buys and bakes what's missing.`,
     '',
     '**How do I become a barista?**',
-    '-# Your server\'s admins choose the Barista role in /start. Baristas brew orders and earn credits and XP for it.',
+    '-# Your server\'s admins choose the Barista role in /cafe open. Baristas brew orders and earn credits and XP for it.',
     '',
     '**Can I move my café or progress to another server?**',
     '-# Credits and your profile follow you everywhere. The café itself (level, pantry, menu) belongs to each server.',

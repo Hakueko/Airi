@@ -35,7 +35,40 @@ async function gather(guild, user) {
     position: guild ? await levels.position(gid, uid) : null, bio: bio.rows[0]?.bio ?? '',
     pet: p && PETS[p.type] ? { file: `${p.type}${p.wearing ? `-${p.wearing}` : ''}`, name: p.name, species: PETS[p.type].name } : null,
     buddy: friend?.displayName ?? null, married: Boolean(partner), rankEmoji: levels.rankOf(lv.level).emoji,
+    // v1.3: the Airi world on the card
+    ...(await (async () => {
+      const [show, col, lic] = await Promise.all([
+        query("SELECT showcase FROM wallets WHERE guild_id = '0' AND user_id = $1", [uid]),
+        query('SELECT count(*)::int AS n FROM collection WHERE user_id = $1', [uid]),
+        require('../../lib/licence').get(uid),
+      ]);
+      return { showcase: show.rows[0]?.showcase ?? [], collected: col.rows[0].n, licence: lic && !lic.revoked ? require('../../lib/licence').label(lic).replace(/^\S+ /, '') : null };
+    })()),
   };
+}
+
+// v1.3: achievements, newest first, and the closest ones still to get
+async function achievements(interaction) {
+  const A = require('../../lib/achieve'); const B = require('../../lib/badges');
+  const who = interaction.options.getUser('user') ?? interaction.user;
+  const got = (await query("SELECT badge, earned_at FROM badges WHERE guild_id = '0' AND user_id = $1 ORDER BY earned_at DESC", [who.id])).rows;
+  const have = new Set(got.map((g) => g.badge));
+  const stats = new Map((await query('SELECT stat, n FROM player_stats WHERE user_id = $1', [who.id])).rows.map((r) => [r.stat, Number(r.n)]));
+  const next = [];
+  for (const [stat, tiers] of Object.entries(A.STAT_TIERS)) {
+    const t = tiers.find((x) => !have.has(x.key));
+    if (t) next.push({ ...A.ACH[t.key], n: stats.get(stat) ?? 0, need: t.n, frac: (stats.get(stat) ?? 0) / t.n });
+  }
+  next.sort((a, b) => b.frac - a.frac);
+  const total = A.COUNT() + Object.keys(B.BADGES).filter((k) => !A.ACH[k]).length;
+  return interaction.reply({
+    content: [`🏆 **${who.id === interaction.user.id ? 'Your' : `${who.globalName ?? who.username}'s`} achievements** · ${got.length} of ${total}`,
+      ...got.slice(0, 8).map((g) => { const i = B.info(g.badge); return i ? `-# ${i.emoji} **${i.name}** · ${i.about}` : null; }).filter(Boolean),
+      got.length > 8 ? `-# …and ${got.length - 8} more` : '',
+      next.length ? '**Almost there**' : '',
+      ...next.slice(0, 4).map((x) => `-# ${x.emoji} ${x.name} · ${x.about} · ${Math.min(x.n, x.need)}/${x.need} · +${x.reward} credits`)].filter(Boolean).join('\n'),
+    flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },
+  });
 }
 
 module.exports = {
@@ -45,10 +78,20 @@ module.exports = {
     .setDescription('Your café profile card: one profile in every server 🪪')
     .addSubcommand((s) => s.setName('view').setDescription("See your profile (or someone else's)")
       .addUserOption((o) => o.setName('user').setDescription('Whose profile? (yours if empty)')))
-    .addSubcommand((s) => s.setName('bio').setDescription('Write a short line about yourself for your profile')),
+    .addSubcommand((s) => s.setName('bio').setDescription('Write a short line about yourself for your profile'))
+    .addSubcommand((s) => s.setName('wallet').setDescription('Your credits and what you earned today').addUserOption((o) => o.setName('user').setDescription('Whose wallet? (yours if empty)')))
+    .addSubcommand((s) => s.setName('achievements').setDescription('Your achievements, and what\'s next').addUserOption((o) => o.setName('user').setDescription('Someone else\'s')))
+    .addSubcommand((s) => s.setName('passport').setDescription('A stamp for every café you\'ve visited').addBooleanOption((o) => o.setName('share').setDescription('Show it to the channel (it lists the café names)')))
+    .addSubcommand((s) => s.setName('loyalty').setDescription('Your loyalty card: 10 stamps = a free drink')),
 
   async execute(interaction) {
-    if (interaction.options.getSubcommand() === 'bio') {
+    const sub = interaction.options.getSubcommand(false) ?? 'view';
+    // v1.3: /wallet, /passport and /loyalty live here now
+    if (sub === 'wallet') return require('../cafe/wallet').execute(interaction);
+    if (sub === 'passport') return require('../cafe/passport').execute(interaction);
+    if (sub === 'loyalty') return require('../cafe/loyalty').execute(interaction);
+    if (sub === 'achievements') return achievements(interaction);
+    if (sub === 'bio') {
       const now = (await query('SELECT bio FROM users WHERE user_id = $1', [interaction.user.id])).rows[0]?.bio ?? '';
       return interaction.showModal(new ModalBuilder().setCustomId('profile:bio').setTitle('About you').addComponents(
         new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('bio').setLabel('Your bio (shown on /profile)')

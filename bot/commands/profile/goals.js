@@ -1,15 +1,12 @@
-// /goals (v1.1): three small goals a day, and your collections in this café
-const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+// Today's goals (v1.1): three small goals a day, and your collections. v1.3: shown from /daily ("Today's goals")
+const { MessageFlags } = require('discord.js');
 const { WORLD } = require('../../lib/world'); // v1.3: players, pets, badges… are global
 const { query } = require('../../db');
 const goals = require('../../lib/goals');
 const { ITEMS } = require('../../lib/cafe');
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName('goals')
-    .setDescription('Today\'s cozy goals and your collections 🎯')
-    .setDMPermission(false),
+  _was: '/goals', // merged into /daily in v1.3
 
   async execute(interaction) {
     const gid = interaction.guildId; const uid = interaction.user.id;

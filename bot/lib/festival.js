@@ -149,7 +149,7 @@ async function announceStart(client) {
        ON CONFLICT (guild_id, festival) DO UPDATE SET announced = true WHERE NOT festival_cafes.announced RETURNING 1`, [g, f.key]);
     if (!r.rowCount) continue;
     await require('./cafelog').log(client, g, {
-      content: `${f.emoji} **The ${f.name} festival has started!** ${f.intro}\n-# ${f.items.map((i) => `${i.emoji} ${i.name}`).join(' · ')} · see **/festival**`,
+      content: `${f.emoji} **The ${f.name} festival has started!** ${f.intro}\n-# ${f.items.map((i) => `${i.emoji} ${i.name}`).join(' · ')} · see **/world festival**`,
       allowedMentions: { parse: [] },
       airi: `The ${f.name} festival just started in your café. Festival drinks: ${f.items.map((i) => i.name).join(', ')}.`,
     }).catch(() => {});

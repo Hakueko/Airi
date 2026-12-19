@@ -366,7 +366,7 @@ async function serveRegular(client, o, quality, baristaId, cafeNow) {
     if (o.art) require('../../lib/road').track(o.guild_id, baristaId, 'art', 1).catch(() => {});
     const now = barista.rankFor(before + 1);
     if (now !== rank) {
-      await require('../../lib/cafelog').log(client, o.guild_id, { content: `${now.emoji} <@${baristaId}> is now a **${now.name}**!${now.bonus ? ` They earn **+${Math.round(now.bonus * 100)}%** on every brew.` : ''}\n-# a new skill point is waiting in **/barista**`, allowedMentions: { parse: [] } }).catch(() => {});
+      await require('../../lib/cafelog').log(client, o.guild_id, { content: `${now.emoji} <@${baristaId}> is now a **${now.name}**!${now.bonus ? ` They earn **+${Math.round(now.bonus * 100)}%** on every brew.` : ''}\n-# a new skill point is waiting in **/academy skills**`, allowedMentions: { parse: [] } }).catch(() => {});
     }
   }
   const toTill = baristaId ? o.price - Math.round(o.price * SPLIT.barista) : o.price;
@@ -438,7 +438,7 @@ async function place(client, guild, uid, opts = {}) {
   if (!paid.rowCount) {
     await pantry.putBack(gid, it).catch(() => {});
     return fail(useFree
-      ? `🎟️ You don't have a free drink yet. Every order adds a stamp to your card; **${STAMPS}** stamps = one free drink (see **/loyalty**).`
+      ? `🎟️ You don't have a free drink yet. Every order adds a stamp to your card; **${STAMPS}** stamps = one free drink (see **/profile loyalty**).`
       : `${emoji.coins} You need **${price}** credits for a ${it.name}. Try **/daily**, or chat and hang out in voice to earn more!`);
   }
   const refund = () => query(useFree ? 'UPDATE wallets SET free_drinks = free_drinks + 1 WHERE guild_id = $1 AND user_id = $2'

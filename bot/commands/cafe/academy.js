@@ -233,10 +233,12 @@ module.exports = {
     .setName('academy')
     .setDescription('The Barista Academy: train with Airi for your barista licence 🎓')
     .addSubcommand((s) => s.setName('start').setDescription('Start (or continue) your training (in an Airi HQ)'))
-    .addSubcommand((s) => s.setName('licence').setDescription('Your barista licence').addUserOption((o) => o.setName('user').setDescription('Someone else\'s licence')))),
+    .addSubcommand((s) => s.setName('licence').setDescription('Your barista licence').addUserOption((o) => o.setName('user').setDescription('Someone else\'s licence')))
+    .addSubcommand((s) => s.setName('skills').setDescription('Your barista rank and skills').addUserOption((o) => o.setName('user').setDescription('Someone else (optional)')))),
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(false) ?? 'start';
+    if (sub === 'skills') return require('../profile/barista').execute(interaction); // v1.3: was /barista
     const uid = interaction.user.id;
     const eph = MessageFlags.Ephemeral;
     if (sub === 'licence') {

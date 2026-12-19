@@ -109,14 +109,14 @@ async function onButton(interaction, action) {
   if (action === 'setup') {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const r = await setupNow(interaction);
-    if (!r.ok) return interaction.editReply({ content: r.note || '⚠️ I couldn\'t set it up. Try **/start** to pick the channels by hand.' });
+    if (!r.ok) return interaction.editReply({ content: r.note || '⚠️ I couldn\'t set it up. Try **/cafe open** to pick the channels by hand.' });
     await query(`INSERT INTO onboarding (guild_id, done_at, done_by, done_how) VALUES ($1, now(), $2, 'button')
       ON CONFLICT (guild_id) DO UPDATE SET done_at = COALESCE(onboarding.done_at, now()), done_by = COALESCE(onboarding.done_by, $2), done_how = COALESCE(onboarding.done_how, 'button')`, [interaction.guildId, interaction.user.id]);
     // the welcome post: the buttons go grey, with who set it up
     if (interaction.message?.editable !== false && interaction.message?.author?.id === interaction.client.user.id) {
       await interaction.message.edit({ content: `${interaction.message.content.split('\n')[0]}\n-# ✅ set up by ${interaction.user} · the café is open in ${r.ch}`, components: [buttons(true)], allowedMentions: { parse: [] } }).catch(() => {});
     }
-    return interaction.editReply({ content: [`🎉 **${r.cafe.name} is open!**`, `-# the Grand Opening is in ${r.ch} · give the **Barista** role to the people who should brew · change anything with /start`].join('\n') });
+    return interaction.editReply({ content: [`🎉 **${r.cafe.name} is open!**`, `-# the Grand Opening is in ${r.ch} · give the **Barista** role to the people who should brew · change anything with /cafe open`].join('\n') });
   }
 }
 

@@ -46,7 +46,7 @@ async function strike(client, { trayId, test = false }) {
   if (today.rowCount && !test) return 'Already had a mishap today.'; // one mishap per person per day is plenty
   const cafe = await getCafe(t.guild_id);
   if (!cafe.is_open) return 'The café is closed.';
-  if (!cafe.mischief) return 'Pet mischief is turned off for this café (turn it on in **/start**).';
+  if (!cafe.mischief) return 'Pet mischief is turned off for this café (turn it on in **/cafe open**).';
 
   // Pets of people who were around recently (their own pet included); hungrier pets are more likely
   const pets = (await query(

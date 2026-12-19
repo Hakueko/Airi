@@ -42,7 +42,7 @@ const status = (ch) => (ch ? `🟢 On in <#${ch}>` : '🔴 Off');
 function home(guild, s, cafe = {}) {
   const lines = [
     "⚙️ **Airi's settings**",
-    `-# ${cafe.is_open ? `☕ ${cafe.name} is open in <#${cafe.channel_id}> · manage it with /start` : '☕ the café is closed · open it with /start'} · only staff see this`,
+    `-# ${cafe.is_open ? `☕ ${cafe.name} is open in <#${cafe.channel_id}> · manage it with /cafe open` : '☕ the café is closed · open it with /cafe open'} · only staff see this`,
     ...Object.values(SECTIONS).map((x) => `${x.emoji} **${x.label}** · ${status(s[x.key])}`),
     `🧺 **Pantry & regulars** · ${cafe.pantry_mode === 'managed' ? 'baristas manage the pantry' : 'Airi restocks'} · regulars ${cafe.regulars_on === false ? 'off' : 'walk in'} · barista news ${cafe.staff_channel_id ? `<#${cafe.staff_channel_id}>` : 'off'}`,
     '-# always on: polls · AFK · reminders · study café · pick a feature below to change it',

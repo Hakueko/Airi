@@ -81,7 +81,7 @@ async function boardCard(bg, write, name) {
     const writes = [];
     const say = (s, x, y, size, color) => writes.push({ s, x, y, size, color });
     const b = {
-      LEFT, C,
+      LEFT, C, grid: g,
       // returns the x where the text ends
       text(x, y, s, size, color, maxw) {
         let px = size;

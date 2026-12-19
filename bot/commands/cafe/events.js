@@ -4,18 +4,7 @@ const { getSettings, setSettings } = require('../../db');
 const events = require('../../lib/events');
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName('events')
-    .setDescription('Server events: counting channel, rush-hour bean drops, weekly tournament')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .setDMPermission(false)
-    .addSubcommand((s) => s.setName('counting').setDescription('Pick the counting channel (leave empty to turn counting off)')
-      .addChannelOption((o) => o.setName('channel').setDescription('Where people count 1, 2, 3…').addChannelTypes(ChannelType.GuildText)))
-    .addSubcommand((s) => s.setName('drops').setDescription('Bean drops during rush hour: first three to grab win credits')
-      .addBooleanOption((o) => o.setName('on').setDescription('On or off').setRequired(true)))
-    .addSubcommand((s) => s.setName('tournament').setDescription('The weekly game tournament (every game win counts)')
-      .addBooleanOption((o) => o.setName('on').setDescription('On or off').setRequired(true)))
-    .addSubcommand((s) => s.setName('status').setDescription('What\'s on in this server')),
+  _was: '/events', // v1.3: now /cafe events …
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(); const gid = interaction.guildId;

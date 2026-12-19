@@ -20,10 +20,7 @@ function upcoming(now = new Date()) {
 }
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName('festival')
-    .setDescription('The seasonal festival: special drinks, a café goal and a badge 🎄')
-    .setDMPermission(false),
+  _was: '/festival', // v1.3: now /world festival
 
   async execute(interaction) {
     const cafe = await getCafe(interaction.guildId);

@@ -23,8 +23,8 @@ async function maybeWelcome(interaction) {
     await interaction.followUp({
       content: [
         `☕ **Welcome to the Airi world, ${interaction.member?.displayName ?? interaction.user.globalName ?? interaction.user.username}!**`,
-        `-# here's **${GIFT} credits** to start · your wallet, pets and badges follow you to every server with Airi`,
-        `-# try ${m('order')} for your first drink · ${m('daily')} for a tip every day · ${m('errand')} for a one-minute errand`,
+        `-# here's **${GIFT} credits** to start · your wallet, pets, collection and achievements follow you to every server with Airi`,
+        `-# try ${m('order')} for your first drink · ${m('daily')} for a tip every day · ${m('collection')} for things to find · ${m('world')} to see the whole Airi world`,
       ].join('\n'),
       flags: MessageFlags.Ephemeral,
       allowedMentions: { parse: [] },

@@ -1,14 +1,11 @@
-const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { MessageFlags } = require('discord.js');
 const { getCafe, getWallet, closedText } = require('../../lib/cafe');
 const { loyaltyCard } = require('../../lib/loyaltycard');
 
 const MAX = 10;
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName('loyalty')
-    .setDescription('Your loyalty card: 10 stamps = a free drink 🎟️')
-    .setDMPermission(false),
+  _was: '/loyalty', // v1.3: now /profile loyalty
 
   async execute(interaction) {
     const cafe = await getCafe(interaction.guildId);

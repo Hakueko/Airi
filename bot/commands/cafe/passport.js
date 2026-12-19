@@ -1,12 +1,9 @@
 // /passport: the cafés you've visited, across every server with Airi
-const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { MessageFlags } = require('discord.js');
 const passport = require('../../lib/passport');
 
 module.exports = {
-  data: new SlashCommandBuilder()
-    .setName('passport')
-    .setDescription('Your café passport: a stamp for every café you\'ve ordered at 🛂')
-    .addBooleanOption((o) => o.setName('share').setDescription('Show it to the channel (it lists the café names)')),
+  _was: '/passport', // v1.3: now /profile passport
 
   async execute(interaction) {
     const share = interaction.options.getBoolean('share') === true;

@@ -24,12 +24,21 @@ function profileCard(o) {
     b.text(L + 100, 54, `${o.into}/${o.need} XP`, 7, C.dim, 52);
     b.icon(L, 62, 'coin', 'rgb(240, 196, 90)'); b.text(L + 10, 66, `${o.credits} credits`, 8, C.chalk, 64);
     b.icon(L + 80, 62, 'cup', 'rgb(236, 232, 220)'); b.text(L + 90, 66, `${o.orders} orders`, 8, C.chalk, 60);
-    b.icon(L, 73, 'star', 'rgb(240, 196, 90)'); b.text(L + 10, 77, `${o.badges} badges`, 8, C.chalk, 64);
+    b.icon(L, 73, 'star', 'rgb(240, 196, 90)'); b.text(L + 10, 77, `${o.badges} achievements`, 8, C.chalk, 66);
     b.icon(L + 80, 73, 'flame', 'rgb(240, 150, 90)'); b.text(L + 90, 77, o.position ? `#${o.position} here` : 'the Airi world', 8, C.chalk, 60);
-    const bio = wrap(clean(o.bio || 'No bio yet · /profile bio', 90), 38).slice(0, 2);
-    bio.forEach((l, i) => b.text(L, 90 + i * 8, l, 7, o.bio ? C.chalk : C.dim, 152));
+    // v1.3: licence and collection, and the three showcase pieces drawn on the board
+    b.icon(L, 84, 'cup', 'rgb(214, 160, 110)'); b.text(L + 10, 88, o.licence ?? 'no licence yet', 8, o.licence ? C.warm : C.dim, 66);
+    b.icon(L + 80, 84, 'dice', 'rgb(150, 190, 230)'); b.text(L + 90, 88, `${o.collected ?? 0}/150 found`, 8, C.chalk, 60);
+    const bio = wrap(clean(o.bio || 'No bio yet · /profile bio', 90), 26).slice(0, 2);
+    bio.forEach((l, i) => b.text(L, 98 + i * 8, l, 7, o.bio ? C.chalk : C.dim, 84));
+    if (o.showcase?.length && b.grid) {
+      const Cl = require('./collect');
+      const P = { g: b.grid, rect: (x, y, w, h, c) => b.rect(x, y, w, h, c), px: (x, y, c) => b.rect(x, y, 1, 1, c),
+        disc: (cx, cy, r, c) => b.circle(cx, cy, r, c), ring: (cx, cy, r, c) => b.circle(cx, cy, r, null, c) };
+      o.showcase.slice(0, 3).forEach((id, i) => { if (Cl.ITEMS[id]) Cl.drawItem(P, Cl.ITEMS[id], L + 88 + i * 21, 90); });
+    }
     const foot = [o.pet && `${clean(o.pet.name, 14)} the ${o.pet.species}`, o.buddy && `${o.married ? 'married to' : 'buddy:'} ${clean(o.buddy, 12)}`].filter(Boolean).join(' · ');
-    if (foot) { b.icon(L, 104, 'heart', 'rgb(240, 130, 150)'); b.text(L + 10, 108, foot, 7, C.warm, 142); }
+    if (foot) { b.icon(L, 112, 'heart', 'rgb(240, 130, 150)'); b.text(L + 10, 116, foot, 7, C.warm, 142); }
   }, 'profile.png');
 }
 

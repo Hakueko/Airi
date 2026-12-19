@@ -20,7 +20,7 @@ async function maybeTip(interaction) {
     const id = (name) => interaction.client.application.commands.cache.find((c) => c.name === name)?.id;
     const m = (name) => (id(name) ? `</${name}:${id(name)}>` : `/${name}`);
     await interaction.followUp({
-      content: `🏪 **Your server has a pop-up café** · everyone can already order and play\n-# open the real café (its own name, channel, news, town and role rewards) with ${m('cafe')} → **Open this café** · you'll only see this note once`,
+      content: `🏪 **Your server has a pop-up café** · everyone can already order and play\n-# open the real café (its own name, channel, news, town and role rewards) with ${m('cafe')} open · you'll only see this note once`,
       flags: MessageFlags.Ephemeral,
     });
   } catch { /* a tip is never worth an error */ }

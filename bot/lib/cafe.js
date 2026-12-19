@@ -174,7 +174,7 @@ function dailySpecial(guildId, date = new Date()) {
 const priceFor = (item, guildId) => (item.id === dailySpecial(guildId) ? Math.max(1, Math.round(item.price * SPECIAL_OFF)) : item.price);
 
 // Message for café commands when the café isn't open yet
-const closedText = '☕ The Coffee Shop isn\'t open in this server yet. An admin can open it with **/start**.';
+const closedText = '☕ The Coffee Shop isn\'t open in this server yet. An admin can open it with **/cafe open**.';
 
 module.exports = {
   setClient,
