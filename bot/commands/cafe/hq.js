@@ -84,13 +84,20 @@ async function infoPage(interaction) {
   const ch = h.channels ?? {};
   return {
     content: [
-      `🏛️ **${h.name}** · ${STATUS[h.status] ?? h.status}${h.status === 'trial' && h.trial_until ? ` until <t:${Math.floor(new Date(h.trial_until).getTime() / 1000)}:D>` : ''}`,
+      `🏛️ **${h.name}** · ${require('../../lib/hqleague').badge(h) ?? STATUS[h.status] ?? h.status}${h.status === 'trial' && h.trial_until ? ` until <t:${Math.floor(new Date(h.trial_until).getTime() / 1000)}:D>` : ''}`,
       `-# 🎓 ${pl(st.grads, 'graduate')} (${st.week} this week) · ${st.training} in training · 🫖 ${pl(st.brews, 'global order')} brewed from here`,
       `-# ${ch.academy ? `<#${ch.academy}>` : 'academy'} · ${ch.board ? `<#${ch.board}>` : 'order board'} · ${ch.events ? `<#${ch.events}>` : 'events'}`,
+      await leagueLine(h),
       h.staff_role ? `-# staff: <@&${h.staff_role}> · **/hq staff**` : '-# admins look after baristas with **/hq staff** · **/hq role** adds a staff role',
-    ].join('\n'),
+    ].filter(Boolean).join('\n'),
     allowedMentions: { parse: [] },
   };
+}
+// v1.3 #18: the monthly HQ league
+async function leagueLine(h) {
+  if (h.status === 'main') return '';
+  const s = await require('../../lib/hqleague').standings(); const i = s.findIndex((r) => r.guild_id === h.guild_id);
+  return `-# 🏆 HQ League this month: ${i >= 0 ? `#${i + 1} with ${s[i].n} global orders` : 'not placed yet'} · the winner on the 1st gets a trophy · 🎉 a café party every Saturday evening, paid by Airi`;
 }
 
 const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;

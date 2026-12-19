@@ -66,7 +66,8 @@ async function publish(client, orderId) {
   const fav = o.npc ? null : await favouriteOf(o.for_user ?? o.user_id);
   const posted = [];
   const pic = await require('./decor').itemPicture(o.guild_id, o.item, o.for_user ?? o.user_id).catch(() => null);
-  for (const h of await require('./hq').list({ live: true })) {
+  const locale = client.guilds.cache.get(o.guild_id)?.preferredLocale; const HL = require('./hqleague'); // v1.3 #18: guest's language first
+  for (const h of HL.byLanguage(await require('./hq').list({ live: true }), locale)) {
     const ch = h.channels?.board ? await client.channels.fetch(h.channels.board).catch(() => null) : null;
     if (!ch) continue;
     // ping the baristas on shift who are in this HQ (and the guest's favourite barista, if they're on shift)
@@ -74,7 +75,7 @@ async function publish(client, orderId) {
     for (const uid of shift) if (await ch.guild.members.fetch(uid).catch(() => null)) here.push(uid);
     const ping = here.length ? `-# 🔔 ${here.slice(0, 10).map((u) => `<@${u}>`).join(' ')}${fav && here.includes(fav) ? ' · 💗 a guest of yours' : ''}` : '';
     const msg = await ch.send({
-      content: [card(o, cafe, ITEM[o.item], guestName), ping].filter(Boolean).join('\n'),
+      content: [card(o, cafe, ITEM[o.item], guestName), HL.speaks(h.lang, locale) && h.status !== 'main' ? '-# 🗣️ the guest speaks your HQ\'s language' : '', ping].filter(Boolean).join('\n'),
       components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`order:claim:${o.id}`).setLabel('Claim & brew').setEmoji('🫖').setStyle(ButtonStyle.Success))],
       files: pic ? [pic] : [],
       allowedMentions: { users: here.slice(0, 10) },

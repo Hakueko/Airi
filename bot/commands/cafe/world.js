@@ -259,6 +259,7 @@ module.exports = {
     require('../../lib/worldroad').setClient(client);
     require('../../lib/cafenews').setup(client); // v1.3 #103, #107
     require('../../lib/community').setup(client);
+    require('../../lib/hqleague').setup(client); // v1.3 #18: HQ league, mini events
     require('../../lib/club').setup(client); // v1.3 #69 story club, #70 recipe ideas // v1.3: Plaza digest, hub events, gazette, member/barista of the week/month, founders
     client.once('ready', () => require('../../lib/collect').loadGuests().catch(() => {})); // v1.3 #119 guest cups
     scheduler.on('world.month', async (c) => {

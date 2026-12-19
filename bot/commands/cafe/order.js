@@ -66,6 +66,7 @@ async function startRush(guildId, channel, party) {
 const AUTO_MS = 3 * 60_000; // Airi brews it herself if no barista claims it
 const AUTO_NO_ROLE_MS = 45_000; // faster when the café has no baristas at all
 const LIMITS = { sameGuestPerDay: 10, tipsPerPair: 3, brewsPerDay: 30 }; // v1.3 fair play
+const REGULAR_GLOBAL_MS = 120_000; // v1.3 #27
 const GLOBAL_AUTO_MS = 90_000; // on the global board with licensed baristas on shift: a bit longer for them to claim it
 const BREW_LIMIT_MS = 90_000; // a barista has this long to finish
 
@@ -381,6 +382,8 @@ async function placeRegular(client, guild, ch, cafe, npcKey, it, w) {
   });
   await query('UPDATE orders SET message_id = $1 WHERE id = $2', [msg.id, o.id]);
   await scheduler.schedule('order.auto', new Date(Date.now() + wait), { id: o.id });
+  // v1.3 #27: regulars' orders go on the global board too, if nobody here took them after 2 minutes (not in "local only" cafés)
+  if ((cafe.order_mode ?? 'overflow') !== 'local') await scheduler.schedule('order.global', new Date(Date.now() + REGULAR_GLOBAL_MS), { id: o.id });
   return { npc: npcKey, order: o };
 }
 

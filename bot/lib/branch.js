@@ -3,7 +3,7 @@
 // Sister cafés share a weekly goal; reaching it gives both a trophy and their members a little bonus.
 const { query } = require('../db');
 
-const T = { league1: '🥇', league2: '🥈', league3: '🥉', cotw: '🌟', mystery: '🕵️', sisters: '🤝', hq: '🏛️' };
+const T = { league1: '🥇', league2: '🥈', league3: '🥉', cotw: '🌟', mystery: '🕵️', sisters: '🤝', hq: '🏛️', hqleague: '🏆' };
 async function give(gid, key, label) {
   await query('INSERT INTO cafe_trophies (guild_id, key, label) VALUES ($1, $2, $3)', [gid, key, label]).catch(() => {});
 }
@@ -18,7 +18,8 @@ async function line(gid) {
   const t = await trophies(gid);
   const share = await require('./worldroad').shareOf(gid).catch(() => null);
   const bits = Object.entries(t).filter(([k]) => T[k]).map(([k, n]) => `${T[k]}${n > 1 ? `×${n}` : ''}`);
-  return [bits.length ? `trophies ${bits.join(' ')}` : null, share?.mine ? `${share.pct}% of the World Road this season` : null].filter(Boolean).join(' · ');
+  const hqb = require('./hqleague').badge(await require('./hq').get(gid).catch(() => null)); // v1.3 #18
+  return [hqb, bits.length ? `trophies ${bits.join(' ')}` : null, share?.mine ? `${share.pct}% of the World Road this season` : null].filter(Boolean).join(' · ');
 }
 
 // Sister goal: 100 cups between the two cafés in a week (Sunday)
