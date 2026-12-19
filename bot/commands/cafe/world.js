@@ -50,7 +50,20 @@ async function roadView(interaction) {
       `-# everyone in every server moves it: brewing, orders, errands, reviews, latte art · each level pays everyone who helped ${W.PAY.level} credits (top 3: +${W.PAY.top})${boss ? ' · this boss gives everyone who helps a 🌟 Star Crate' : ''}`,
       `-# you: ${me.level} on this level · ${me.season} this season over ${me.levels} level${me.levels === 1 ? '' : 's'}`,
       tops.length ? `-# 🏅 busiest servers: ${tops.map((t, i) => `${['🥇', '🥈', '🥉'][i]} ${interaction.client.guilds.cache.get(t.guild_id)?.name ?? 'a café'} (${t.n})`).join(' · ')}` : ''].filter(Boolean).join('\n'),
-    components: [tabs('road')], files: [], allowedMentions: { parse: [] },
+    components: [tabs('road'), new ActionRowBuilder().addComponents(btn('world:tab:map', 'World map', '🗾'))], files: [], allowedMentions: { parse: [] },
+  };
+}
+// v1.3 #64, #81: the world map (with your passport stamps ringed in gold)
+async function mapView(interaction) {
+  const M = require('../../lib/worldmap');
+  const d = await M.data(interaction.user.id); const sp = M.layout(d);
+  const pic = await M.picture(interaction.user.id);
+  const hqs = sp.filter((s) => s.kind === 'hq');
+  return {
+    content: ['🗾 **The Airi world map**',
+      `-# ✨ the Grand Café is the flagship${d.main ? ` (${d.main.name})` : ''} · 🗼 ${hqs.length} Regional HQ${hqs.length === 1 ? '' : 's'}${hqs.length ? `: ${hqs.slice(0, 6).map((h) => h.name).join(' · ')}` : ''}`,
+      `-# 🏠 every open café is a house · ⭐ = trophies · 🟡 your passport stamps (${d.stamps.size}) · busiest cafés get their name on the map`].join('\n'),
+    files: pic ? [pic] : [], attachments: [], components: [tabs('map')], allowedMentions: { parse: [] },
   };
 }
 
@@ -180,6 +193,7 @@ module.exports = {
     .setDescription('The Airi world: the Plaza, the café of the week, seasons and the world road 🌍')
     .addSubcommand((s) => s.setName('plaza').setDescription('The Plaza: what\'s happening everywhere'))
     .addSubcommand((s) => s.setName('road').setDescription('The World Road: one road for everyone, every server'))
+    .addSubcommand((s) => s.setName('map').setDescription('The world map: every café, the HQs, the Grand Café and your stamps'))
     .addSubcommand((s) => s.setName('season').setDescription('This season and your free season pass'))
     .addSubcommand((s) => s.setName('league').setDescription('The leagues: cafés and baristas this week'))
     .addSubcommand((s) => s.setName('event').setDescription('What\'s on in the Airi world right now'))
@@ -187,7 +201,7 @@ module.exports = {
     .addSubcommand((s) => s.setName('recipe').setDescription('Suggest a new drink: the most-voted idea joins every menu, with your name')
       .addStringOption((o) => o.setName('kind').setDescription('Hot or cold?').setRequired(true).addChoices({ name: '☕ hot', value: 'hot' }, { name: '🧊 cold', value: 'cold' })))),
 
-  plazaView, pickCafeOfWeek, championship, roadView, seasonView, leagueView, eventView,
+  plazaView, pickCafeOfWeek, championship, roadView, mapView, seasonView, leagueView, eventView,
 
   async execute(interaction) {
     const sub = interaction.options.getSubcommand(false) ?? 'plaza';
@@ -200,6 +214,7 @@ module.exports = {
         new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('n').setLabel('The drink\'s name').setStyle(TextInputStyle.Short).setMaxLength(30).setRequired(true)),
         new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('a').setLabel('What\'s in it? (one or two lines)').setStyle(TextInputStyle.Paragraph).setMaxLength(160).setRequired(true))));
     }
+    if (sub === 'map') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await mapView(interaction)); } // v1.3 #81
     if (sub === 'road') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await roadView(interaction)); }
     if (sub === 'season') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await seasonView(interaction)); }
     if (sub === 'league') { await interaction.deferReply({ flags: eph }); return interaction.editReply(await leagueView(interaction)); }
@@ -221,8 +236,8 @@ module.exports = {
       }
       if (action === 'tab') {
         await interaction.deferUpdate();
-        const v = { road: roadView, season: seasonView, league: leagueView, event: eventView, plaza: plazaView }[a] ?? plazaView;
-        return interaction.editReply(await v(interaction));
+        const v = { map: mapView, road: roadView, season: seasonView, league: leagueView, event: eventView, plaza: plazaView }[a] ?? plazaView;
+        return interaction.editReply({ attachments: [], ...(await v(interaction)) });
       }
       if (action === 'rank') return interaction.update(await leagueView(interaction, interaction.values[0]));
       if (action === 'idea') {

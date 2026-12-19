@@ -2,6 +2,7 @@
 // No framework: Node's http module. The page talks to /api/* (through Discord's proxy at /.proxy/api/*).
 // Pictures are cached for a day, so a new picture needs a new file name.
 const http = require('node:http');
+const mapCache = { buf: null, at: 0 }; // v1.3 #81
 const { WORLD } = require('./lib/world'); // v1.3: players, pets, badges… are global
 const fs = require('node:fs');
 const path = require('node:path');
@@ -208,6 +209,13 @@ async function api(req, res, url) {
     return res.end(buf);
   }
   if (url.pathname === '/api/config') return send(res, 200, { clientId: process.env.CLIENT_ID });
+  // v1.3 #81: the world map (no stamps here, those are private: they show in /world map), cached for 10 minutes
+  if (url.pathname === '/api/world/map.png') {
+    if (!mapCache.buf || Date.now() - mapCache.at > 600e3) { const f = await require('./lib/worldmap').picture(null).catch(() => null); if (f) Object.assign(mapCache, { buf: f.attachment, at: Date.now() }); }
+    if (!mapCache.buf) return send(res, 503, 'no picture', 'text/plain');
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=300' });
+    return res.end(mapCache.buf);
+  }
   // v1.3: someone's home café picture (it shows nothing private: their room, showcase and pet)
   if (url.pathname === '/api/home.png') {
     const uid = String(url.searchParams.get('u') ?? '');
@@ -378,6 +386,11 @@ async function api(req, res, url) {
       const r = await require('./commands/cafe/order').apiStep(client, ok.guild, user.id, Number(body.id), String(body.step ?? ''), body.art ? String(body.art) : null);
       if (r.error) return send(res, 409, { error: r.error });
       return send(res, 200, { ok: true, result: r, world: await worldState() });
+    }
+    if (url.pathname === '/api/world/practice' && req.method === 'POST') return send(res, 200, await require('./commands/cafe/academy').apiPractice(user.id)); // v1.3 #82
+    if (url.pathname === '/api/world/pstep' && req.method === 'POST') {
+      const r = await require('./commands/cafe/academy').apiPracticeStep(user.id, String(body.step ?? ''));
+      return send(res, r.error ? 409 : 200, r);
     }
     if (url.pathname === '/api/world/home' && req.method === 'POST') {
       await require('./lib/home').open(user.id, `${ok.m.displayName}'s home café`);

@@ -854,7 +854,7 @@ module.exports = {
     },
   },
 
-  async setup() {
+  async setup(client) {
     require('../../lib/board').setup();
     require('../../lib/mystery').setup(client); // v1.3 #113: the mystery regular of the week
     require('../../lib/reminders').setup(); // v1.3 #116

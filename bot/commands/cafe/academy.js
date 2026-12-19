@@ -233,7 +233,40 @@ async function fail(uid, step, why) {
   return { content: `🌧️ **Not this time** · ${why}\n-# you can try the ${STEP_NAME[step]} again ${stamp(Date.now() + RETRY_MS)} · the steps you passed stay passed`, components: [] };
 }
 
+// v1.3 #82: Academy practice as a mini-game in the Activity. The same brew, checked here step by step; if you're on
+// the practice step of the Academy it counts as one of your 3 practice brews (and the Discord message moves on too).
+const practiceNow = new Map(); // uid -> { item, idx, mistakes, started }
+async function apiPractice(uid) {
+  const it = shuffle(drinks())[0]; const steps = stepsFor(it);
+  practiceNow.set(uid, { item: it.id, idx: 0, mistakes: 0, started: Date.now() });
+  const r = await run(uid);
+  return { item: it.id, name: it.name, emoji: it.emoji, steps: shuffle(steps).map((s) => ({ id: s.id, label: s.label, emoji: s.emoji })), need: steps.length,
+    limit: BREW_SECS * 1000, perfect: PERFECT_SECS, counts: r?.step === 'practice' && !(r.retry_at && new Date(r.retry_at) > new Date()), done: (r?.data?.results ?? []).length, of: PRACTICE };
+}
+async function apiPracticeStep(uid, step) {
+  const p = practiceNow.get(uid); if (!p) return { error: 'Start a practice brew first.' };
+  const it = drinks().find((i) => i.id === p.item); const steps = stepsFor(it);
+  const secs = (Date.now() - p.started) / 1000;
+  if (secs > BREW_SECS) { practiceNow.delete(uid); return { over: true, quality: null, text: '⌛ Too slow! Try another one.' }; }
+  if (steps[p.idx]?.id !== step) { p.mistakes += 1; return { wrong: true, next: steps[p.idx].label, mistakes: p.mistakes }; }
+  p.idx += 1;
+  if (p.idx < steps.length) return { ok: true, idx: p.idx };
+  practiceNow.delete(uid);
+  const q = p.mistakes === 0 && secs <= PERFECT_SECS ? 'perfect' : p.mistakes <= 1 ? 'good' : 'okay';
+  const mark = { perfect: '⭐ perfect', good: '👍 good', okay: '🙂 a bit rushed' }[q];
+  let counted = null;
+  const r = await run(uid);
+  if (r?.step === 'practice' && !(r.retry_at && new Date(r.retry_at) > new Date())) {
+    const results = [...(r.data?.results ?? []), q];
+    if (results.length >= PRACTICE) { await save(uid, { step: 'quiz', data: {} }); counted = 'Practice done! The quiz is next in /academy.'; }
+    else { await save(uid, { data: { ...newBrew(results.length), results } }); counted = `Academy practice ${results.length} of ${PRACTICE}.`; }
+  }
+  require('../../lib/achieve').bump(uid, 'practice', 1).catch(() => {});
+  return { done: true, quality: q, secs: Number(secs.toFixed(1)), text: `${mark} in ${secs.toFixed(1)}s${counted ? ` · ${counted}` : ''}` };
+}
+
 module.exports = {
+  apiPractice, apiPracticeStep,
   data: anywhere(new SlashCommandBuilder()
     .setName('academy')
     .setDescription('The Barista Academy: train with Airi for your barista licence 🎓')

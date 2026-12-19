@@ -16,7 +16,7 @@ export function init(c) {
   b.id = 'worldbtn'; b.textContent = 'World 🌍';
   $('bar').insertBefore(b, $('sithere'));
   b.addEventListener('click', () => open('board'));
-  setInterval(() => { if (brew && tab === 'board' && !$('panel').hidden) { if (Date.now() > brew.started + brew.limit) { brew = null; ctx.toast('Too slow! Airi finished it.'); } render(); } }, 1000);
+  setInterval(() => { if (prac && tab === 'practice' && !$('panel').hidden) render(); if (brew && tab === 'board' && !$('panel').hidden) { if (Date.now() > brew.started + brew.limit) { brew = null; ctx.toast('Too slow! Airi finished it.'); } render(); } }, 1000);
 }
 
 async function load() {
@@ -30,7 +30,7 @@ async function open(t = tab) {
 }
 
 function tabs() {
-  return `<div class="wtabs">${[['board', '🧾 Board'], ['home', '🏡 Home'], ['art', '🎨 Latte art'], ['road', '🗺️ Road']]
+  return `<div class="wtabs">${[['board', '🧾 Board'], ['practice', '🎓 Practice'], ['home', '🏡 Home'], ['art', '🎨 Latte art'], ['road', '🗺️ Road'], ['map', '🗾 Map']]
     .map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 }
 
@@ -42,11 +42,15 @@ function render() {
   if (tab === 'home') html += homeHtml();
   if (tab === 'art') html += artHtml();
   if (tab === 'road') html += roadHtml();
+  if (tab === 'practice') html += practiceHtml();
+  if (tab === 'map') html += mapHtml();
   body.innerHTML = html;
   body.querySelectorAll('[data-tab]').forEach((x) => x.addEventListener('click', () => { tab = x.dataset.tab; render(); }));
   body.querySelectorAll('[data-claim]').forEach((x) => x.addEventListener('click', () => claim(Number(x.dataset.claim))));
   body.querySelectorAll('[data-step]').forEach((x) => x.addEventListener('click', () => step(x.dataset.step, x.dataset.art)));
   $('openhome')?.addEventListener('click', openHome);
+  $('pstart')?.addEventListener('click', practiceStart);
+  body.querySelectorAll('[data-pstep]').forEach((x) => x.addEventListener('click', () => practiceStep(x.dataset.pstep)));
   if (tab === 'art') setupArt();
 }
 
@@ -166,6 +170,44 @@ function roadHtml() {
     <div class="group">🎐 Your season pass · tier ${s.tier} of ${s.of}</div>${bar(s.into / s.per)}
     <div class="stat"><span>${s.into}/${s.per} to the next tier</span><span>${s.unclaimed ? `🎁 ${s.unclaimed} to claim in <b>/world season</b>` : ''}</span></div>
     <div class="group">Everything you do in any café moves the road and your pass ☕</div>`;
+}
+
+// ---------- v1.3 #82: Academy practice (the same brew as /academy; counts as a practice brew while you're on that step) ----------
+let prac = null; // { name, emoji, steps, need, done: [], started, limit, perfect, counts, n, of, note }
+function practiceHtml() {
+  if (!prac) {
+    return `<div class="group">🎓 Practice brewing, just like the Academy: press the steps in the right order, fast and without mistakes.</div>
+      <div class="stat"><span>⭐ perfect: no mistakes, under 20 s · if you're on the Academy's practice step, each brew here counts</span></div>
+      <button class="item" id="pstart"><span>🫖 Start a practice brew</span><span class="p">Go</span></button>`;
+  }
+  const left = Math.max(0, Math.ceil((prac.started + prac.limit - Date.now()) / 1000));
+  return `<div class="group">${prac.emoji} ${esc(prac.name)} · ${prac.done.length}/${prac.need} steps · ⏱️ ${left}s${prac.counts ? ` · Academy practice ${prac.n + 1} of ${prac.of}` : ''}</div>
+    ${prac.note ? `<div class="stat"><span>${esc(prac.note)}</span></div>` : ''}
+    <div class="stations">${prac.steps.map((x) => `<button class="item" data-pstep="${x.id}" ${prac.done.includes(x.id) ? 'disabled' : ''}><span>${x.emoji} ${esc(x.label)}</span></button>`).join('')}</div>`;
+}
+async function practiceStart() {
+  try {
+    const r = await ctx.api('world/practice', {});
+    prac = { ...r, done: [], started: Date.now(), n: r.done, note: '' };
+  } catch (e) { ctx.toast(e.message); }
+  render();
+}
+async function practiceStep(id) {
+  if (!prac) return;
+  try {
+    const r = await ctx.api('world/pstep', { step: id });
+    if (r.wrong) prac.note = `❌ not that one! next is ${r.next}`;
+    else if (r.over) { ctx.toast(r.text); prac = null; }
+    else if (r.done) { ctx.toast(r.text); prac = null; }
+    else { prac.done.push(id); prac.note = ''; }
+  } catch (e) { ctx.toast(e.message); prac = null; }
+  render();
+}
+// ---------- v1.3 #81: the world map ----------
+function mapHtml() {
+  return `<div class="group">🗾 The Airi world · ✨ the Grand Café, 🗼 the HQs and every open café</div>
+    <img class="homepic" src="/api/world/map.png" alt="The Airi world map">
+    <div class="stat"><span>Your passport stamps are on the map in <b>/world map</b></span></div>`;
 }
 
 export const isOpen = () => !$('panel').hidden && tab;

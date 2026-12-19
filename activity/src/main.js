@@ -427,6 +427,7 @@ const DEMO_V12 = {
     { id: 43, item: 'Cinnamon Roll', emoji: '🌀', for: 'Mochi', status: 'waiting', step: 0, steps: [1, 2, 3] },
   ],
 };
+const DEMO_PRAC = { idx: 0 };
 const DEMO_STEPS = [{ id: 'grind', label: 'Grind', emoji: '⚙️' }, { id: 'tamp', label: 'Tamp', emoji: '🔨' }, { id: 'shot', label: 'Pull shot', emoji: '☕' }, { id: 'milk', label: 'Steam milk', emoji: '🥛' }, { id: 'art', label: 'Latte art', emoji: '🎨' }];
 const DEMO_TOWN = {
   level: 16, mats: { planks: 14, bricks: 6, stone: 9, fabric: 3, glass: 5 },
@@ -456,6 +457,11 @@ function demo(path, body) {
   }
   if (path === 'world/state') return DEMO_WORLD;
   if (path === 'world/claim') return { ok: true, steps: DEMO_STEPS, patterns: { heart: '🤍', leaf: '🌿', swan: '🦢', tulip: '🌷', bear: '🐻' }, limit: 90e3, order: body.id, world: DEMO_WORLD };
+  if (path === 'world/practice') { DEMO_PRAC.idx = 0; return { item: 'latte', name: 'Caffè Latte', emoji: '☕', steps: [...DEMO_STEPS].reverse(), need: DEMO_STEPS.length, limit: 45e3, perfect: 20, counts: true, done: 1, of: 3 }; }
+  if (path === 'world/pstep') {
+    if (DEMO_STEPS[DEMO_PRAC.idx].id !== body.step) return { wrong: true, next: DEMO_STEPS[DEMO_PRAC.idx].label };
+    DEMO_PRAC.idx += 1; return DEMO_PRAC.idx < DEMO_STEPS.length ? { ok: true } : { done: true, text: '⭐ perfect in 6.2s · Academy practice 2 of 3.' };
+  }
   if (path === 'world/art') return { ok: true, reward: body.score >= 0.6 ? 10 : 0, text: body.score >= 0.6 ? 'Lovely latte art! 🎨' : 'Almost! Try again 🤍' };
   if (path === 'state' || path === 'sit' || path === 'leave' || path === 'emote') DEMO_V12.outside = DEMO_V12.outside ?? [];
   if (path === 'counter/join') { DEMO_V12.behind.push({ id: 'me', name: 'You', av: dot('Y', 5), me: true }); return { ok: true, v12: DEMO_V12 }; }
