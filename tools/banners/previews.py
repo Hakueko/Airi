@@ -156,5 +156,65 @@ def main():
     save(img, 8)
 
 
+def more():
+    # 9 · pets
+    img = background((150, 110, 70), (70, 48, 30))
+    headline(img, 'A pet to keep you company', '34 cozy pets to adopt, dress up, play with and send on little trips')
+    chat(img, (200, 210, 1400, 880), [('Biscuit is so happy to see you!', False), ('level 7 · learned a new trick: high five · loves warm milk', True)],
+         Image.open(f'{A}/pet.png'), 860, [('Feed', 'primary'), ('Play', 'grey'), ('Send on a trip', 'grey')], avatar='autumn')
+    save(img, 9)
+
+    # 10 · friends
+    img = background((236, 140, 150), (140, 70, 84))
+    headline(img, 'Hugs, cheers and best friends', 'Picture cards with both of you in frames, counted between friends, with a button to answer')
+    chat(img, (200, 210, 1400, 880), [('Mochi hugged Pip', False), ('hug #12 between you · so warm!', True)],
+         Image.open(f'{A}/hug.png'), 860, [('Hug back', 'primary'), ('Send a gift', 'grey'), ('Postcard', 'grey')], avatar='valentine')
+    save(img, 10)
+
+    # 11 · Airi remembers you
+    img = background((214, 128, 84), (110, 60, 44))
+    headline(img, 'Airi remembers you', 'Your favourite drink, your birthday, her stories, and seasonal outfits you vote for')
+    bond = Image.open('/tmp/vid/bond.png').convert('RGBA'); bond = bond.resize((640, round(640 * bond.height / bond.width)), Image.LANCZOS)
+    shadowed(img, (110, 230, 790, 270 + bond.height + 70), 26, (43, 31, 27, 255)); img.alpha_composite(rounded(bond, 14), (130, 250))
+    d = ImageDraw.Draw(img); d.text((134, 262 + bond.height + 14), 'Good morning, Mochi! Your Cinnamon Latte, as always?', font=font(23, True), fill=(250, 226, 190))
+    # the outfit vote: 8 big icons in 2 rows
+    shadowed(img, (840, 230, 1500, 820), 26, (43, 31, 27, 255))
+    d.text((870, 252), 'Vote for Airi\'s next outfit', font=font(28, True), fill=(250, 226, 190))
+    looks = [('barista', 'Barista', 3), ('winter', 'Winter', 12), ('christmas', 'Christmas', 31), ('valentine', 'Valentine', 7), ('spring', 'Spring', 9), ('summer', 'Summer', 5), ('autumn', 'Autumn', 4), ('halloween', 'Halloween', 6)]
+    for k, (o, name, votes) in enumerate(looks):
+        ic = Image.open(f'{ICON}/{o}.png').convert('RGBA').resize((120, 120), Image.NEAREST)
+        x = 880 + (k % 4) * 150; y = 320 + (k // 4) * 245
+        img.alpha_composite(ic, (x, y))
+        d.text((x + 60 - d.textlength(name, font=font(21, True)) / 2, y + 128), name, font=font(21, True), fill=(240, 226, 210))
+        t = f'{votes} votes'; d.text((x + 60 - d.textlength(t, font=font(18)) / 2, y + 156), t, font=font(18), fill=(180, 160, 146))
+    save(img, 11)
+
+    # 12 · study
+    img = background((92, 120, 150), (40, 52, 72))
+    headline(img, 'Study & chill together', '25-minute focus tables with friends, rewards for finishing, and the café radio in voice chat')
+    chat(img, (200, 210, 1400, 880), [('Focus table · 25:00', False), ('Mochi, Pip and 3 more are studying · phones down, Airi keeps the coffee warm', True)],
+         Image.open(f'{A}/../../../home/claude/airi/bot/assets/study_focus.png' if False else '/home/claude/airi/bot/assets/study_focus.png').crop((0, 0, 2000, 800)), 860, [('Join the table', 'primary'), ('Radio', 'grey'), ('Stop', 'grey')], avatar='winter')
+    save(img, 12)
+
+    # 13 · Airi Wrapped
+    img = background((226, 120, 90), (120, 56, 40))
+    headline(img, 'Your year, wrapped', 'Airi Wrapped: your drinks, best day, rarest find and café friends, ready to share')
+    wr = Image.open(f'{A}/wrapped.png').convert('RGBA'); wr = wr.resize((440, round(440 * wr.height / wr.width)), Image.NEAREST)
+    shadowed(img, (580, 200, 1020, 200 + wr.height), 22, (43, 31, 27, 255)); img.alpha_composite(rounded(wr, 14), (580, 200))
+    save(img, 13)
+
+    # 14 · seasons and events
+    img = background((60, 80, 110), (28, 34, 52))
+    headline(img, 'Seasons & events all year', 'Holiday events, seasonal menus and collectibles, a free season pass and world goals')
+    names = ['christmas', 'spring', 'summer', 'halloween']
+    for k, n in enumerate(names):
+        b = Image.open(f'/home/claude/airi/media/banners/airi_banner_{n}.png').convert('RGBA').resize((680, 240), Image.NEAREST)
+        x, y = 100 + (k % 2) * 720, 230 + (k // 2) * 300
+        shadowed(img, (x, y, x + 680, y + 240), 18, (43, 31, 27, 255)); img.alpha_composite(rounded(b, 18), (x, y))
+        d = ImageDraw.Draw(img); d.text((x + 6, y + 248), ['Christmas', 'Spring', 'Summer', 'Halloween'][k], font=font(24, True), fill=(240, 226, 210))
+    save(img, 14)
+
+
 if __name__ == '__main__':
-    main(); print('ok')
+    import sys
+    (more if 'more' in sys.argv else main)(); print('ok')
