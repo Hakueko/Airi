@@ -5,6 +5,7 @@ const { DiscordSDK } = SDK;
 const UNLOCKED = SDK.Common?.OrientationLockStateTypeObject?.UNLOCKED ?? 1;
 import { SCENE } from './scene.js';
 import * as V12 from './v12.js';
+import * as V13 from './v13.js';
 
 const $ = (id) => document.getElementById(id);
 const DEMO = !new URLSearchParams(location.search).has('frame_id');
@@ -437,7 +438,16 @@ const DEMO_TOWN = {
     { slot: 4, key: 'roastery', name: 'Roastery', emoji: '🫘', about: 'the café roasts its own beans', level: 0, building: true, pct: 45, left: { bricks: 11, stone: 6 }, helps: [2, 3], does: ['beans 25% cheaper', 'a house blend', 'two new drinks', 'sell beans', '20 beans every morning'] },
   ],
 };
+const DEMO_WORLD = {
+  board: [{ id: 101, name: 'Flat White', emoji: '🤍', cafe: 'Moonlight Café', since: Date.now() - 40e3 }, { id: 102, name: 'Iced Matcha Latte', emoji: '🍵', cafe: 'The Sleepy Fox', since: Date.now() - 12e3 }],
+  brewing: [], licence: '☕ Barista #0042', why: null, home: true, me: 'demo', artToday: false,
+  road: { level: 7, season: 'Season 1 · First Brew', line: '🫖 412/600 drinks served · 🧺 88/120 errands', pct: 71, boss: false },
+  season: { name: 'Season 1 · First Brew', tier: 6, of: 30, into: 40, per: 100, unclaimed: 2 },
+};
 function demo(path, body) {
+  if (path === 'world/state') return DEMO_WORLD;
+  if (path === 'world/claim') return { ok: true, steps: DEMO_STEPS, patterns: { heart: '🤍', leaf: '🌿', swan: '🦢', tulip: '🌷', bear: '🐻' }, limit: 90e3, order: body.id, world: DEMO_WORLD };
+  if (path === 'world/art') return { ok: true, reward: body.score >= 0.6 ? 10 : 0, text: body.score >= 0.6 ? 'Lovely latte art! 🎨' : 'Almost! Try again 🤍' };
   if (path === 'state' || path === 'sit' || path === 'leave' || path === 'emote') DEMO_V12.outside = DEMO_V12.outside ?? [];
   if (path === 'counter/join') { DEMO_V12.behind.push({ id: 'me', name: 'You', av: dot('Y', 5), me: true }); return { ok: true, v12: DEMO_V12 }; }
   if (path === 'counter/leave') { DEMO_V12.behind = DEMO_V12.behind.filter((b) => !b.me); return { ok: true, v12: DEMO_V12 }; }
@@ -501,6 +511,7 @@ window.addEventListener('resize', () => fit(mySeat()?.x));
 screen.orientation?.addEventListener?.('change', () => setTimeout(() => fit(mySeat()?.x), 200));
 
 V12.init({ api, toast, avatar, refresh: () => refresh(), redraw: () => draw(), get guild() { return guild; }, demo: DEMO });
+V13.init({ api, toast, panel, closePanel, get guild() { return guild; }, demo: DEMO }); // v1.3: the Airi world
 
 (async () => {
   fit(SW / 2);

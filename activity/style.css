@@ -125,3 +125,19 @@ body.portrait #emotes { order: -1; width: 100%; justify-content: center; }
 #bar button { white-space: nowrap; }
 #me { flex: 1 1 auto; min-width: 150px; }
 #townfx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; image-rendering: pixelated; }
+/* v1.3: the Airi world panel */
+.wtabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.wtabs button { font-size: 12px; padding: 4px 8px; box-shadow: 2px 2px 0 #120a07; border-width: 2px; }
+.wtabs button.on { background: #ffd27a; }
+.item small { color: #c7b299; font-size: 11px; }
+.item[disabled] { opacity: .6; cursor: default; }
+.stations { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin: 6px 0; }
+.station { font-size: 12px; padding: 6px 2px; line-height: 1.3; }
+.station[disabled] { opacity: .35; }
+.homepic { width: 100%; image-rendering: pixelated; border: 2px solid #5a4030; }
+.artrow { display: flex; gap: 10px; align-items: flex-start; justify-content: center; }
+#artcup { width: 220px; height: 220px; touch-action: none; cursor: crosshair; image-rendering: pixelated; }
+#arthint { width: 88px; height: 88px; image-rendering: pixelated; border: 2px solid #5a4030; }
+.artbtns { display: flex; gap: 6px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
+.wbar { height: 10px; background: #1e140f; border: 2px solid #5a4030; margin: 4px 0; }
+.wbar div { height: 100%; background: #ffd27a; }

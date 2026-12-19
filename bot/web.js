@@ -48,7 +48,7 @@ async function member(guildId, user) {
   const m = await guild.members.fetch(user.id).catch(() => null);
   if (!m) return { error: [403, "You're not in this server."] };
   const cafe = await getCafe(guild.id);
-  if (!cafe.is_open) return { error: [409, "This server's café isn't open yet. An admin can open it with /start."] };
+  if (!cafe.is_open) return { error: [409, "This server's café isn't open yet. An admin can open it with /cafe."] };
   return { guild, m, cafe };
 }
 
@@ -208,6 +208,18 @@ async function api(req, res, url) {
     return res.end(buf);
   }
   if (url.pathname === '/api/config') return send(res, 200, { clientId: process.env.CLIENT_ID });
+  // v1.3: someone's home café picture (it shows nothing private: their room, showcase and pet)
+  if (url.pathname === '/api/home.png') {
+    const uid = String(url.searchParams.get('u') ?? '');
+    const H = require('./lib/home');
+    const h = /^\d{5,21}$/.test(uid) ? await H.get(uid) : null;
+    if (!h) return send(res, 404, 'no home', 'text/plain');
+    const u = await client?.users.fetch(uid).catch(() => null);
+    const pic = await H.picture(h, { name: u?.globalName ?? u?.username ?? 'Someone' });
+    if (!pic) return send(res, 503, 'no picture', 'text/plain');
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' });
+    return res.end(pic.attachment);
+  }
 
   if (url.pathname === '/api/token' && req.method === 'POST') {
     const { code } = await readJson(req);
@@ -309,6 +321,56 @@ async function api(req, res, url) {
       await town.startLevel(ok.guild.id, b, r.level + 1);
       await require('./lib/cafelog').log(client, ok.guild.id, { content: `🏗️ **Work starts on the ${town.BUILDINGS[b].name}, level ${r.level + 1}!**\n-# ${town.BUILDINGS[b].levels[r.level].does} · bring materials and help in **/town**`, allowedMentions: { parse: [] } }).catch(() => {});
       return send(res, 200, { ok: true, text: `Work starts on the ${town.BUILDINGS[b].name} 🏗️`, town: await townState(ok.guild, user.id) });
+    }
+    return send(res, 404, { error: 'not found' });
+  }
+  // ----- v1.3: the Airi world in the Activity (global order board, home café, latte art, world road and season) -----
+  if (url.pathname.startsWith('/api/world/')) {
+    const W = require('./lib/worldroad'); const S = require('./lib/seasons'); const L = require('./lib/licence'); const { ITEM } = require('./lib/cafe');
+    const worldState = async () => {
+      const open = await require('./lib/board').open(10);
+      const cafes = new Map();
+      for (const o of open) if (!cafes.has(o.guild_id)) cafes.set(o.guild_id, (await getCafe(o.guild_id)).name);
+      const r = await W.get(); const m = await S.mine(user.id); const st = await L.state(client, user.id);
+      const mine = (await query("SELECT id, item FROM orders WHERE barista_id = $1 AND status = 'brewing' AND global_at IS NOT NULL", [user.id])).rows;
+      return {
+        board: open.map((o) => ({ id: o.id, name: ITEM[o.item]?.name ?? o.item, emoji: ITEM[o.item]?.emoji ?? '☕', cafe: cafes.get(o.guild_id), since: new Date(o.global_at).getTime() })),
+        brewing: mine.map((o) => o.id),
+        licence: st.ok ? L.label(st.licence) : null, why: st.ok ? null : L.WHY[st.why].replace(/\*\*/g, ''),
+        road: { level: r.level, season: r.seasonName, line: W.line(r.parts), pct: Math.round(r.parts.reduce((a, p) => a + Math.min(1, p.have / p.need), 0) / r.parts.length * 100), boss: W.isBoss(r.level) },
+        season: { name: m.season.name, tier: m.tier, of: S.TIERS, into: m.into, per: S.PER_TIER, unclaimed: m.tier - m.claimed },
+        home: Boolean(await require('./lib/home').get(user.id)), me: user.id,
+        artToday: (await query("SELECT 1 FROM player_stats WHERE user_id = $1 AND stat = 'art_game_' || CURRENT_DATE::text", [user.id])).rowCount > 0,
+      };
+    };
+    if (url.pathname === '/api/world/state') return send(res, 200, await worldState());
+    if (url.pathname === '/api/world/claim' && req.method === 'POST') {
+      const r = await require('./commands/cafe/order').apiClaim(client, ok.guild, ok.m, Number(body.id));
+      if (r.error) return send(res, 409, { error: r.error });
+      return send(res, 200, { ok: true, steps: r.steps, patterns: r.patterns, limit: r.limit, order: r.order.id, world: await worldState() });
+    }
+    if (url.pathname === '/api/world/step' && req.method === 'POST') {
+      const r = await require('./commands/cafe/order').apiStep(client, ok.guild, user.id, Number(body.id), String(body.step ?? ''), body.art ? String(body.art) : null);
+      if (r.error) return send(res, 409, { error: r.error });
+      return send(res, 200, { ok: true, result: r, world: await worldState() });
+    }
+    if (url.pathname === '/api/world/home' && req.method === 'POST') {
+      await require('./lib/home').open(user.id, `${ok.m.displayName}'s home café`);
+      return send(res, 200, { ok: true, world: await worldState() });
+    }
+    if (url.pathname === '/api/world/art' && req.method === 'POST') {
+      // the latte art game: a small thank-you once a day for a good pour (the score is the player's own drawing)
+      const score = Math.max(0, Math.min(1, Number(body.score) || 0));
+      let reward = 0;
+      if (score >= 0.6) {
+        const first = (await query("INSERT INTO player_stats (user_id, stat, n) VALUES ($1, 'art_game_' || CURRENT_DATE::text, 1) ON CONFLICT DO NOTHING RETURNING 1", [user.id])).rowCount;
+        if (first) {
+          reward = score >= 0.85 ? 15 : 10;
+          await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ('0', $1, $2) ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $2`, [user.id, reward]);
+          S.add(user.id, 'art', 3).catch(() => {});
+        }
+      }
+      return send(res, 200, { ok: true, reward, text: score >= 0.85 ? 'A perfect pour! ⭐' : score >= 0.6 ? 'Lovely latte art! 🎨' : 'Almost! Try again 🤍' });
     }
     return send(res, 404, { error: 'not found' });
   }
