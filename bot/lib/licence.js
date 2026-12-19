@@ -56,6 +56,8 @@ async function issue(client, uid, hqGuild) {
   const r = await query(`INSERT INTO licences (user_id, hq_guild) VALUES ($1, $2)
     ON CONFLICT (user_id) DO UPDATE SET revoked = false, suspended_until = NULL RETURNING *`, [uid, hqGuild]);
   await syncRoles(client, uid).catch(() => {});
+  // v1.3 #96: Founding Barista for graduates in launch week, or among the first 100 licences
+  if (r.rows[0] && (r.rows[0].number <= 100 || await require('../commands/dev/release13').launchOn().catch(() => false))) await require('./achieve').award(uid, 'founding_barista').catch(() => {});
   if (r.rows[0]) require('./moments').add(uid, 'licence', `Barista #${String(r.rows[0].number ?? r.rows[0].id ?? '').padStart(4, '0')}`, 'licensed by the Airi Academy').catch(() => {});
   return r.rows[0];
 }

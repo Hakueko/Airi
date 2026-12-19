@@ -26,10 +26,14 @@ module.exports = {
     client.once('ready', () => setTimeout(async () => {
       try {
         await query("INSERT INTO bot_state (key, value) VALUES ('launch_1_3', $1) ON CONFLICT (key) DO NOTHING", [JSON.stringify({ at: Date.now() })]);
+        const l = (await query("SELECT value FROM bot_state WHERE key = 'launch_1_3'")).rows[0]?.value;
+        require('../../lib/staffevents').setLaunch((l?.at ?? 0) + LAUNCH_DAYS * 86400e3); // v1.3 #96: double XP all launch week
         await U.dmOwner(client);
       } catch (e) { console.warn('[release13]', e.message); }
     }, 10000));
   },
+  LAUNCH_DAYS,
+  async launchOn() { const l = (await query("SELECT value FROM bot_state WHERE key = 'launch_1_3'")).rows[0]?.value; return Boolean(l?.at && Date.now() - l.at < LAUNCH_DAYS * 86400e3); },
   // Founding Player: everyone who plays in the first week of v1.3
   async founder(uid) {
     const l = (await query("SELECT value FROM bot_state WHERE key = 'launch_1_3'")).rows[0]?.value;

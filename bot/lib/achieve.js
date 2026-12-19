@@ -38,6 +38,7 @@ const ONE_OFF = {
   graduate: { emoji: '🎓', name: 'Graduate', about: 'Passed the Barista Academy', reward: 100 },
   senior: { emoji: '⭐', name: 'Senior Barista', about: 'Became a Senior Barista', reward: 200, crate: 'star' },
   mentor: { emoji: '🧑‍🏫', name: 'Mentor', about: 'Chosen as a Mentor by the HQ staff', reward: 200, crate: 'star' },
+  founding_barista: { emoji: '🏅', name: 'Founding Barista', about: 'Graduated in the Academy\'s first week (or among the first 100 licences)', reward: 150, crate: 'star' },
   founder: { emoji: '🌍', name: 'Founding Player', about: 'Played in the first week of the Airi world', reward: 50, crate: 'star' },
   home_open: { emoji: '🏡', name: 'Home sweet home', about: 'Opened your home café', reward: 25 },
   season_pass: { emoji: '🎐', name: 'Season complete', about: 'Finished a season pass', reward: 200, crate: 'season' },

@@ -5,7 +5,9 @@ const { query } = require('../db');
 const { WORLD } = require('./world');
 
 const boosts = new Map(); // gid -> until (double XP)
-const xpX = (gid) => ((boosts.get(gid) ?? 0) > Date.now() ? 2 : 1);
+let launchUntil = 0; // v1.3 #96: double XP everywhere in launch week
+const setLaunch = (t) => { launchUntil = Number(t) || 0; };
+const xpX = (gid) => ((boosts.get(gid) ?? 0) > Date.now() || launchUntil > Date.now() ? 2 : 1);
 
 async function announce(client, gid, payload) {
   return require('./cafelog').log(client, gid, { allowedMentions: { parse: [] }, ...payload }).catch(() => null);
@@ -65,4 +67,4 @@ function setup() {
   sch.on('staff.party', (client, { gid, by, minutes }) => party(client, gid, by, minutes));
 }
 
-module.exports = { xpX, party, doubleXp, raffle, join, draw, setup };
+module.exports = { setLaunch, xpX, party, doubleXp, raffle, join, draw, setup };
