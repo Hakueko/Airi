@@ -9,15 +9,17 @@ function text() {
   return [
     `🌍 **Airi v${VERSION} · Airi World is here!**`,
     '-# every server with Airi is now part of one cozy world · everyone starts fresh, together',
-    '🪪 **One you, everywhere** · your credits, level, pets, collection and achievements follow you to every server · /profile',
+    '🪪 **One you, everywhere** · credits, level, pets, collection and achievements follow you to every server · /profile',
     '🎓 **The Barista Academy** · train with Airi in the Airi HQs and earn a numbered barista licence · /academy · /hq',
     '🧾 **The global order board** · licensed baristas brew orders for cafés everywhere · no barista free? the world helps · /counter',
-    '📖 **Collect, trade & gift** · 150 pixel-art collectibles, 20 sets, crates, a world market, safe trades and gifts · /collection · /market',
-    '🏡 **Home cafés & friends** · decorate your own room, visit friends, send postcards, visit other cafés for passport stamps · /home · /friends · /visit',
-    '🗺️ **Seasons & the World Road** · one road for everyone with bosses, a free 30-tier season pass, leagues and a monthly barista championship · /world',
-    '☕ **A bigger menu** · 21 new drinks and 9 new sweets · 🐾 11 new pets · 🪑 7 new regulars · 🎨 10 new latte art patterns · 🏆 about 110 achievements',
+    '🗾 **The world map** · every café, the HQs and the Grand Café, with your passport stamps · /world map',
+    '📖 **Collect, trade & gift** · 180 pixel-art collectibles, crates, a world market, safe trades and gifts · /collection · /market',
+    '🏡 **Home cafés & friends** · decorate your room, visit friends, send postcards, collect passport stamps · /home · /friends · /visit',
+    '🗺️ **Seasons & world events** · the World Road with bosses, a free season pass, leagues, the Food Critic\'s world tour · /world',
+    '🤍 **Airi remembers you** · your favourite drink, your birthday, her stories and outfits · 📚 study tables · 🎁 your Airi Wrapped · /airi',
+    '☕ **More of everything** · 21 drinks, 9 sweets, 11 pets, 7 regulars, daily quests from them, about 100 achievements',
     '🏪 **A café in every server** · servers without a café get a pop-up café right away · admins open the real one with /cafe open',
-    '-# 🌱 founding players get a badge this week · /help → 🌍 What\'s new in v1.3 · see you at the counter 🤍',
+    '-# 🎉 launch week: double XP everywhere · 🏅 Founding Barista badge for the first graduates · /help → 🌍 What\'s new · see you at the counter 🤍',
   ].join('\n');
 }
 const picture = () => new AttachmentBuilder(path.join(__dirname, '..', 'assets', 'cards', 'update_v1_3.png'), { name: 'airi-v1-3.png' });

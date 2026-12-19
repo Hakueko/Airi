@@ -107,7 +107,7 @@ const GUIDES = {
       `🌍 **What's new in v${VERSION} · Airi World**`,
       '-# one profile everywhere: your credits, pets, collection and achievements follow you to every server · a fresh start for everyone',
       `-# 🎓 ${m('academy', 'start')} in the Airi HQs: train with Airi, get a numbered barista licence, brew for cafés everywhere from the global board · ${m('counter', 'board')} · ${m('hq', 'list')}`,
-      `-# 📖 ${m('collection', 'book')}: 150 pixel-art collectibles, 20 sets, crates · 🧺 ${m('market', 'browse')} · 🤝 ${m('trade')} · 🎁 ${m('gift')} · 🏆 ~110 achievements`,
+      `-# 📖 ${m('collection', 'book')}: 180 pixel-art collectibles, 23 sets, crates · 🧺 ${m('market', 'browse')} · 🤝 ${m('trade')} · 🎁 ${m('gift')} · 🏆 ~100 achievements`,
       `-# 🏡 ${m('home', 'view')}: your own café room · 🫂 ${m('friends', 'list')} and postcards · 🧳 ${m('visit', 'cafe')} other cafés and sister cafés`,
       `-# 🌍 ${m('world', 'plaza')}: the Plaza, the World Road with bosses, seasons with a free 30-tier pass, leagues, the café of the week and a monthly barista championship`,
       '-# ☕ 21 new drinks and 9 new sweets · 🐾 11 new pets · 🪑 7 new regulars (some travel between cafés) · 🎨 10 new latte art patterns · 🧺 7 new errands',
