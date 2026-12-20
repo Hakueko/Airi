@@ -3,24 +3,54 @@
 // Pictures attached to the message still show (attachment://…). /embed keeps real embeds (payload.keepEmbeds).
 const MAX = 2000;
 
+// v1.3.2: minimal and cozy. The section label (author) is a small grey line on top, the title one bold line,
+// "### headings" become plain bold, and detail lines ("»» **Rounds** · …", "☕ **At the table** · …") and short fields
+// become small grey lines under the text, without the decorative arrow. No stray blank lines.
+const ARROW = /^<a?:arrow\w*:\d+>\s*/i;
+const DETAIL = /^(?:<a?:\w+:\d+>\s*|[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}][\uFE0F\u200D\p{Extended_Pictographic}]*\s*)?\*\*[^*\n]{1,48}\*\*\s*·/u;
+function tidyText(text) {
+  return String(text).split('\n').map((line) => {
+    const t = line.trimEnd();
+    const h = /^#{1,3}\s+(.+)$/.exec(t); if (h) return /\*\*/.test(h[1]) ? h[1] : `**${h[1]}**`;
+    if (ARROW.test(t)) return `-# ${t.replace(ARROW, '')}`;
+    if (DETAIL.test(t)) return `-# ${t}`;
+    return t;
+  }).join('\n');
+}
+function squeeze(lines) { // no blank line twice, none at the ends, none right before a small grey line
+  const out = [];
+  for (const l of lines.join('\n').split('\n')) {
+    if (!l.trim()) { if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
+    if (l.startsWith('-# ') && out[out.length - 1] === '') out.pop();
+    out.push(l);
+  }
+  while (out.length && out[out.length - 1] === '') out.pop();
+  return out.join('\n');
+}
+
 function embedToLines(e) {
   const d = typeof e?.toJSON === 'function' ? e.toJSON() : (e?.data ?? e ?? {});
   const out = [];
-  const head = d.title ?? d.author?.name;
+  const label = d.author?.name; const title = d.title;
+  if (label && (title || d.description)) out.push(`-# ${label}`);
+  const head = title ?? (d.description ? null : label);
   if (head) out.push(/\*\*/.test(head) ? head : `**${head}**`);
-  if (d.title && d.author?.name) out.push(`-# ${d.author.name}`);
-  if (d.description) out.push(d.description);
+  if (d.description) out.push(tidyText(d.description));
   const fields = d.fields ?? [];
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i];
-    const name = String(f.name ?? '').trim(); const value = String(f.value ?? '').trim();
-    if (!name || name === '​') { if (value) out.push(value); continue; }
-    out.push(value.includes('\n') ? `**${name}**\n${value}` : `**${name}** · ${value}`);
+    const name = String(f.name ?? '').trim().replace(ARROW, ''); const value = String(f.value ?? '').trim();
+    if (!name || name === '​') { if (value) out.push(tidyText(value)); continue; }
+    if (value.includes('\n') || value.length > 90) { out.push(`**${name}**\n${tidyText(value)}`); continue; }
+    // short side-by-side fields share one small line: "Level 12 · Credits 1,240"
+    const prev = out[out.length - 1];
+    if (f.inline && fields[i - 1]?.inline && prev?.startsWith('-# ') && prev.length < 140) out[out.length - 1] = `${prev} · **${name}** ${value}`;
+    else out.push(`-# **${name}** ${f.inline ? '' : '· '}${value}`);
   }
   if (d.footer?.text) out.push(`-# ${d.footer.text}`);
   const img = d.image?.url;
   if (img && !img.startsWith('attachment://')) out.push(img);
-  return out.join('\n');
+  return squeeze(out);
 }
 
 const ids = (re, s) => [...new Set([...String(s ?? '').matchAll(re)].map((m) => m[1]))];
@@ -66,4 +96,4 @@ function install(discord) {
   wrap(discord.Webhook?.prototype, ['send', 'editMessage']);
 }
 
-module.exports = { convert, embedToLines, install, addHook };
+module.exports = { convert, embedToLines, tidyText, install, addHook };
