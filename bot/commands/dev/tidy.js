@@ -20,6 +20,7 @@ const norm = (n) => String(n ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 const CATS = {
   start: { plain: '📌 Start here', label: 'INFO', title: 'WELCOME', emoji: '🤎', match: ['starthere', 'infowelcome'] },
   cafe: { plain: '☕ The café', label: 'CAFÉ', title: 'THE COUNTER', emoji: '☕', match: ['thecafe', 'cafethecounter'] },
+  academy: { plain: '🎓 The Academy', label: 'ACADEMY', title: 'BARISTA SCHOOL', emoji: '🎓', match: ['theacademy', 'academy', 'academybaristaschool'] },
   help: { plain: '🛠️ Help', label: 'INFO', title: 'HELP DESK', emoji: '🧸', match: ['help', 'helpfeedback', 'infohelpdesk'] },
   team: { plain: '🔒 Team', label: 'STAFF', title: 'BACK ROOM', emoji: '💼', match: ['team', 'staffbackroom'], private: true },
 };
@@ -32,12 +33,15 @@ const LAYOUT = [
   { cat: 'cafe', key: 'cafe', name: 'café', keep: ['cafe'], merge: ['games'] },
   { cat: 'cafe', key: 'cafenews', name: 'café-news', keep: ['cafenews'], merge: ['baristanews', 'baristaboard', 'favorites', 'favourites', 'birthdays', 'events', 'hqevents', 'plaza', 'market', 'halloffame'] },
   { cat: 'cafe', key: 'intros', name: 'intros', keep: ['intros', 'introductions'], merge: [] },
-  { cat: 'cafe', key: 'academy', name: 'barista-academy', keep: ['baristaacademy', 'academy'], merge: [] },
-  { cat: 'cafe', key: 'board', name: 'order-board', keep: ['orderboard'], merge: [] },
   { cat: 'cafe', key: 'ideas', name: 'suggestions', keep: ['suggestions', 'recipeideas'], merge: ['storyclub'] },
   { cat: 'cafe', key: 'partners', name: 'partnerships', keep: ['partners', 'partnerships'], merge: [] },
   { cat: 'cafe', key: 'table', name: 'café table', voice: true, keep: ['table', 'cafetable'], merge: ['lounge'] },
   { cat: 'cafe', key: 'study', name: 'study corner', voice: true, keep: ['study', 'studycorner'], merge: [] },
+  { cat: 'academy', key: 'guide', name: 'academy-guide', keep: ['academyguide'], merge: [] },
+  { cat: 'academy', key: 'academy', name: 'barista-academy', keep: ['baristaacademy', 'academy'], merge: [] },
+  { cat: 'academy', key: 'board', name: 'order-board', keep: ['orderboard'], merge: [] },
+  { cat: 'academy', key: 'students', name: 'student-lounge', keep: ['studentlounge'], merge: [] },
+  { cat: 'academy', key: 'baristas', name: 'barista-lounge', keep: ['baristalounge'], merge: [] },
   { cat: 'help', key: 'support', name: 'support', keep: ['support'], merge: ['help', 'quickhelp', 'bugs', 'bugreports', 'feedback', 'ownerhelp', 'setuphelp'] },
   { cat: 'help', key: 'tickets', name: 'tickets', keep: ['tickets'], merge: [] },
   { cat: 'team', key: 'teamchat', name: 'team-chat', keep: ['teamchat', 'staffchat'], merge: ['teamnews', 'staffnews', 'staffannouncements'] },
@@ -96,7 +100,7 @@ function preview(p) {
     });
     if (l.length) lines.push(`**${p.styled ? catTitle(c) : c.plain}**`, ...l);
   }
-  lines.push(`🗑️ **${p.drop.length} channels go** · ✅ **${p.keep.size} stay** in 4 categories${p.styled ? ', all in your server\'s style' : ''}`);
+  lines.push(`🗑️ **${p.drop.length} channels go** · ✅ **${p.keep.size} stay** in ${Object.keys(CATS).filter((k) => LAYOUT.some((t) => t.cat === k && p.keep.has(t.key))).length} categories${p.styled ? ', all in your server\'s style' : ''}`);
   if (p.other.length) lines.push(`🤍 left as they are: ${p.other.slice(0, 12).map((c) => `#${c.name}`).join(', ')}${p.other.length > 12 ? '…' : ''}`);
   return lines.join('\n').slice(0, 1990);
 }
