@@ -200,7 +200,7 @@ function texts({ guild, ch, role, m, links }) {
     '**4. No advertising.** No server invites, self-promotion or links to sell things, here or in DMs to members. Partnerships go through a ticket.',
     '**5. Use the right channel.** Orders in the café, questions in support, bugs as a support post tagged **Bug**, off-topic in chat.',
     '**6. Don\'t ping the team.** No pinging or DMing the Airi Team, Moderators or Support for help. Post in support or open a ticket: someone will answer.',
-    '**7. Keep it in English in the main channels** so everyone can follow. Any language is welcome in the international channel.',
+    '**7. Keep it in English in the main channels** so everyone can follow.',
     '**8. No abusing Airi.** Don\'t spam her commands, farm with alt accounts, or use bugs on purpose. Found an exploit? Report it in a ticket and you may earn **Bug Hunter**.',
     '**9. Protect privacy.** Never share someone else\'s personal info, and never share your bot tokens or passwords — the team will never ask for them.',
     '**10. No impersonation.** Don\'t pretend to be staff, Airi, or another member.',
@@ -371,11 +371,15 @@ async function build(guild, say) {
     vote: `https://top.gg/bot/${guild.client.user.id}/vote`,
     server: null,
   };
-  // a never-expiring invite to the welcome channel (reused if Airi made one before)
-  const invites = await guild.invites.fetch().catch(() => null);
-  const inv = invites?.find((i) => i.inviter?.id === guild.client.user.id && !i.maxAge && i.channelId === ch.welcome.id)
-    ?? await ch.welcome.createInvite({ maxAge: 0, maxUses: 0, unique: false, reason: 'Airi community invite' }).catch(() => null);
-  if (inv) links.server = `https://discord.gg/${inv.code}`;
+  // Airi's home always uses the one official invite (config.supportUrl); other servers get a never-expiring invite
+  const config = require('../../config');
+  if (require('../../lib/airihome').isHome(guild.id) && config.supportUrl) links.server = config.supportUrl;
+  if (!links.server && ch.welcome) {
+    const invites = await guild.invites.fetch().catch(() => null);
+    const inv = invites?.find((i) => i.inviter?.id === guild.client.user.id && !i.maxAge && i.channelId === ch.welcome.id)
+      ?? await ch.welcome.createInvite({ maxAge: 0, maxUses: 0, unique: false, reason: 'Airi community invite' }).catch(() => null);
+    if (inv) links.server = `https://discord.gg/${inv.code}`;
+  }
 
   const t = texts({ guild, ch, role, m, links });
   await upsert(ch.welcome, { content: t.welcome });
@@ -482,6 +486,7 @@ async function closeTicket(interaction) {
 }
 
 module.exports = {
+  texts, upsert, ticketButton,
   components: {
     cr: async (interaction, args) => {
       if (args[0] === 'pick') return pick(interaction, args);

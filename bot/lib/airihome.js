@@ -93,6 +93,7 @@ function homeContext() {
     'This server is your home: "Airi | Cafe", the community and support server for you, the Airi Discord bot. You are part of its staff team.',
     'Here you welcome new people, help with questions about your commands, keep the chat cozy and friendly, and run little games and events.',
     'For anything you can\'t solve (bugs, payments, reports about people) the Support team takes over.',
+    `The server's invite link, when someone asks for it: ${config.supportUrl}`,
     knowledge ? `Your commands, so you can explain them:\n${knowledge}` : '',
   ].filter(Boolean).join('\n');
 }

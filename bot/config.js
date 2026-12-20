@@ -4,7 +4,7 @@ module.exports = {
   news: 'Airi World: one world for every server, the Barista Academy, a global order board, collections, home cafés, seasons and the café radio. See /help → What\'s new.',
   // v1.2 (shown where v1.2 is on: the test servers until it's released)
   news12: 'The Café Road: 300 levels climbed together, a town to build, errands and roles for everyone, and baristas behind the counter in the Activity. See /help → What\'s new.',
-  supportUrl: 'https://discord.gg/pp95VXdS8T',
+  supportUrl: 'https://discord.gg/H4h7S6w3uA', // Airi | Cafe, the only invite to use everywhere
   colors: {
     main: 0xc7b299,
     dark: 0xa78a73,
