@@ -438,6 +438,19 @@ async function soldOut(gid, it, missing) {
 
 // Places an order (used by /order and by the café Activity). opts: { item, note, forUser, useFree }.
 // Returns { ok, order, text } or { text } when it couldn't.
+// Orders whose ticket never got posted (Airi restarted mid-order, Discord failed): after 2 minutes they're cancelled
+// and refunded, so they don't sit on the board forever and block the next order
+async function unstick(gid, uid) {
+  const stuck = (await query(`UPDATE orders SET status = 'cancelled' WHERE guild_id = $1 AND user_id = $2 AND status = 'waiting'
+    AND message_id IS NULL AND created_at < now() - interval '2 minutes' RETURNING *`, [gid, uid])).rows;
+  for (const o of stuck) {
+    await query(o.free ? 'UPDATE wallets SET free_drinks = free_drinks + 1 WHERE guild_id = $1 AND user_id = $2'
+      : 'UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', o.free ? [WORLD, o.user_id] : [WORLD, o.user_id, o.price]);
+    const it = ITEM[o.item]; if (it) await require('../../lib/pantry').putBack(gid, it).catch(() => {});
+  }
+  return stuck.length;
+}
+
 async function place(client, guild, uid, opts = {}) {
   const fail = (text) => ({ text });
   const gid = guild.id;
@@ -467,6 +480,7 @@ async function place(client, guild, uid, opts = {}) {
   if (useFree && it.type !== 'drink') return fail('🎟️ Loyalty cards are for drinks. Pick a drink to use it!');
   const price = useFree ? 0 : priceFor(it, gid);
 
+  await unstick(gid, uid).catch((e) => console.warn('[order] unstick', e.message)); // an order whose ticket never got posted doesn't block a new one
   const open = await query("SELECT id FROM orders WHERE guild_id = $1 AND user_id = $2 AND status IN ('waiting', 'brewing')", [gid, uid]);
   if (open.rowCount) return fail('🔔 You already have an order on the board. Let the barista finish that one first!');
   const held = await query('SELECT count(*)::int AS n FROM tray WHERE guild_id = $1 AND user_id = $2 AND expires_at > now()', [gid, forUser?.id ?? uid]);
@@ -524,12 +538,29 @@ async function place(client, guild, uid, opts = {}) {
       : `⏳ Airi brews it ${stamp(Date.now() + wait)}`;
   const duty = cafe.barista_role ? await barista.onDuty(gid) : [];
   o.ping = duty.length ? duty.map((u) => `<@${u}>`).join(' ') : cafe.barista_role ? `<@&${cafe.barista_role}>` : '';
-  const msg = await ch.send({
-    content: ticket(o, cafe, status),
-    files: [await require('../../lib/decor').itemPicture(gid, o.item, o.for_user ?? uid)],
-    components: ticketButtons(o),
-    allowedMentions: duty.length ? { users: duty } : { roles: cafe.barista_role ? [cafe.barista_role] : [] },
-  });
+  // the ticket: if it can't be posted, the order is undone right away (refund, ingredients back) instead of
+  // staying "waiting" with no ticket, where nobody could brew it and it would block the next order
+  let msg;
+  try {
+    msg = await Promise.race([
+      (async () => ch.send({
+        content: ticket(o, cafe, status),
+        files: [await require('../../lib/decor').itemPicture(gid, o.item, o.for_user ?? uid)],
+        components: ticketButtons(o),
+        allowedMentions: duty.length ? { users: duty } : { roles: cafe.barista_role ? [cafe.barista_role] : [] },
+      }))(),
+      new Promise((_, no) => { setTimeout(() => no(new Error('the ticket took too long to post')), 25e3).unref?.(); }),
+    ]);
+  } catch (e) {
+    console.warn('[order] ticket', e.code ?? '', e.message);
+    await query("UPDATE orders SET status = 'cancelled' WHERE id = $1", [o.id]);
+    await refund().catch(() => {});
+    await pantry.putBack(gid, it).catch(() => {});
+    const perms = e.code === 50013 || e.code === 50001;
+    return fail(perms
+      ? `☕ I can't post the ticket in ${ch}: I need **Send Messages**, **Attach Files** and **Embed Links** there. Ask an admin to check my permissions. (You were not charged.)`
+      : '☕ Something went wrong posting your ticket, so I cancelled it. Try again in a moment! (You were not charged.)');
+  }
   await query('UPDATE orders SET message_id = $1 WHERE id = $2', [msg.id, o.id]);
   await scheduler.schedule('order.auto', new Date(Date.now() + wait), { id: o.id });
   if (globalNow) await board.publish(client, o.id).catch((e) => console.warn('[board] publish', e.message));
