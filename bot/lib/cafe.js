@@ -76,6 +76,16 @@ const TAGS = {
   Cheesecake: ['baked', 'creamy', 'fruity'], Madeleines: ['baked', 'warm', 'citrus'], LemonTart: ['baked', 'citrus', 'fruity'], CroissantTwist: ['baked', 'warm', 'chocolate'], Donuts: ['baked', 'sweet', 'chocolate'],
 };
 for (const it of ITEMS) it.tags = TAGS[it.id] ?? [];
+// v1.3.2: every menu item has its own pixel emoji (bot/assets/menu/emoji, uploaded by Airi as her app emoji, see
+// lib/appemoji.js). item.emoji is that custom emoji once it's uploaded, else the plain one; item.uni is always the
+// plain one (for places that can't show custom emoji: the café Activity, pictures, slash command choices).
+const menuSlug = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+for (const it of ITEMS) {
+  const uni = it.emoji; const key = `menu_${menuSlug(it.name)}`;
+  Object.defineProperty(it, 'uni', { value: uni, enumerable: false });
+  Object.defineProperty(it, 'emojiKey', { value: key, enumerable: false });
+  Object.defineProperty(it, 'emoji', { get: () => require('./appemoji').get(key) ?? uni, enumerable: true });
+}
 const BASE_ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
 // House drinks (custom drinks a café designed, ids like "c12"). Filled by lib/housedrinks.js.

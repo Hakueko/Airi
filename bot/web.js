@@ -78,7 +78,7 @@ function menu(guildId) {
   const { ITEMS, priceFor, dailySpecial } = require('./lib/cafe');
   const fest = require('./lib/festival').current();
   const special = dailySpecial(guildId);
-  const row = (i, tag) => ({ id: i.id, name: i.name, emoji: i.emoji, price: priceFor(i, guildId), type: i.type, tag: i.id === special ? 'special' : tag });
+  const row = (i, tag) => ({ id: i.id, name: i.name, emoji: i.uni ?? i.emoji, price: priceFor(i, guildId), type: i.type, tag: i.id === special ? 'special' : tag });
   return [
     ...(fest?.items ?? []).map((i) => row(i, fest.id)),
     ...require('./lib/housedrinks').listFor(guildId).map((i) => row(i, 'house')),
@@ -117,7 +117,7 @@ async function state(guild, me) {
     const { ITEM } = require('./lib/cafe');
     const drinks = await query(`SELECT DISTINCT ON (user_id) user_id, item FROM tray WHERE guild_id = $1 AND user_id = ANY($2) AND expires_at > now()
       ORDER BY user_id, created_at DESC`, [guild.id, people.map((p) => p.id)]).catch(() => ({ rows: [] }));
-    for (const d of drinks.rows) { const p = people.find((x) => x.id === d.user_id); if (p) p.drink = ITEM[d.item]?.emoji ?? '☕'; }
+    for (const d of drinks.rows) { const p = people.find((x) => x.id === d.user_id); if (p) p.drink = (ITEM[d.item]?.uni ?? ITEM[d.item]?.emoji ?? '☕'); }
     for (const p of people) { const e = emotes.get(`${guild.id}:${p.id}`); if (e && Date.now() - e.at < 7000) p.emote = e.e; }
   }
   return { people, mySeat: people.find((p) => p.me)?.seat ?? null, areas: seats.AREAS.map((a) => a.name) };
@@ -159,17 +159,17 @@ async function v12(guild, m, cafe) {
   const npcs = require('./lib/npcs');
   const board = C.size || brewer ? await require('./commands/cafe/order').counterBoard(guild.id) : [];
   const nameOf = (id) => (id?.startsWith('npc:') ? npcs.NPC[id.slice(4)]?.name : guild.members.cache.get(id)?.displayName) ?? 'a guest';
-  const orders = board.map((o) => ({ id: o.id, item: ITEM[o.item]?.name ?? o.item, emoji: ITEM[o.item]?.emoji ?? '☕', for: o.npc ? `${npcs.NPC[o.npc]?.emoji ?? ''} ${npcs.NPC[o.npc]?.name ?? 'a regular'}` : nameOf(o.for_user ?? o.user_id),
+  const orders = board.map((o) => ({ id: o.id, item: ITEM[o.item]?.name ?? o.item, emoji: (ITEM[o.item]?.uni ?? ITEM[o.item]?.emoji ?? '☕'), for: o.npc ? `${npcs.NPC[o.npc]?.emoji ?? ''} ${npcs.NPC[o.npc]?.name ?? 'a regular'}` : nameOf(o.for_user ?? o.user_id),
     status: o.status, barista: o.barista_id, baristaName: o.barista_id ? nameOf(o.barista_id) : null, step: o.brew_step, steps: o.steps, mine: o.barista_id === uid }));
   const behind = [...C.entries()].map(([id, v]) => {
     const o = board.find((x) => x.barista_id === id && x.status === 'brewing');
-    return { id, name: v.name, av: v.av, me: id === uid, brewing: o ? { emoji: ITEM[o.item]?.emoji ?? '☕', station: o.steps[o.brew_step]?.emoji ?? '✨', step: o.brew_step, of: o.steps.length } : null };
+    return { id, name: v.name, av: v.av, me: id === uid, brewing: o ? { emoji: (ITEM[o.item]?.uni ?? ITEM[o.item]?.emoji ?? '☕'), station: o.steps[o.brew_step]?.emoji ?? '✨', step: o.brew_step, of: o.steps.length } : null };
   });
   const last = (await query(`SELECT item, barista_id, quality, served_at FROM orders WHERE guild_id = $1 AND (user_id = $2 OR for_user = $2) AND status = 'served'
     AND served_at > now() - interval '3 minutes' ORDER BY served_at DESC LIMIT 1`, [guild.id, uid])).rows[0];
   return {
     brewer, staff, behind, orders, spots: COUNTER_SPOTS,
-    served: last ? { key: `${last.item}:${new Date(last.served_at).getTime()}`, name: ITEM[last.item]?.name ?? 'your order', emoji: ITEM[last.item]?.emoji ?? '☕', by: last.barista_id ? nameOf(last.barista_id) : 'Airi' } : null,
+    served: last ? { key: `${last.item}:${new Date(last.served_at).getTime()}`, name: ITEM[last.item]?.name ?? 'your order', emoji: (ITEM[last.item]?.uni ?? ITEM[last.item]?.emoji ?? '☕'), by: last.barista_id ? nameOf(last.barista_id) : 'Airi' } : null,
     outside: [...O.entries()].map(([id, v]) => ({ id, name: v.name, av: v.av, x: v.x, y: v.y, me: id === uid })),
   };
 }
@@ -367,7 +367,7 @@ async function api(req, res, url) {
       const r = await W.get(); const m = await S.mine(user.id); const st = await L.state(client, user.id);
       const mine = (await query("SELECT id, item FROM orders WHERE barista_id = $1 AND status = 'brewing' AND global_at IS NOT NULL", [user.id])).rows;
       return {
-        board: open.map((o) => ({ id: o.id, name: ITEM[o.item]?.name ?? o.item, emoji: ITEM[o.item]?.emoji ?? '☕', cafe: cafes.get(o.guild_id), since: new Date(o.global_at).getTime() })),
+        board: open.map((o) => ({ id: o.id, name: ITEM[o.item]?.name ?? o.item, emoji: (ITEM[o.item]?.uni ?? ITEM[o.item]?.emoji ?? '☕'), cafe: cafes.get(o.guild_id), since: new Date(o.global_at).getTime() })),
         brewing: mine.map((o) => o.id),
         licence: st.ok ? L.label(st.licence) : null, why: st.ok ? null : L.WHY[st.why].replace(/\*\*/g, ''),
         road: { level: r.level, season: r.seasonName, line: W.line(r.parts), pct: Math.round(r.parts.reduce((a, p) => a + Math.min(1, p.have / p.need), 0) / r.parts.length * 100), boss: W.isBoss(r.level) },
