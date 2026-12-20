@@ -1,7 +1,7 @@
 // Server-count milestones: every 100 servers from 200 on, Airi thanks every café.
 // Nothing goes out by itself: when a milestone is reached the owner gets a preview in DMs with
 // "Send to every café" / "Not now" (or types "airi send milestone"). Each milestone is sent once.
-// The gift: a fixed 150 credits and the 🎂 <n> Club badge per person per café (7 days),
+// The gift: a fixed 150 credits once per person (credits are global) and the 🎂 <n> Club badge per café (7 days),
 // and a free crate in the café's pantry (a large pack of every ingredient on sale).
 const path = require('node:path');
 const { WORLD } = require('./world'); // v1.3: players, pets, badges… are global
@@ -74,7 +74,7 @@ async function ownerAsk(n) {
     first: {
       content: [`🎂 **Airi just reached ${n.toLocaleString('en-US')} servers!**`,
         '-# here\'s the thank-you for every café\'s news · nothing goes out until you press **Send to every café**',
-        `-# the gift: ${GIFT} credits and a badge per person, a free pantry crate per café · open for ${DAYS} days from sending`].join('\n'),
+        `-# the gift: ${GIFT} credits once per person, a badge in each café, a free pantry crate per café · open for ${DAYS} days from sending`].join('\n'),
       components: [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`ms:send:${n}`).setLabel('Send to every café').setEmoji('📣').setStyle(ButtonStyle.Success),
         new ButtonBuilder().setCustomId(`ms:later:${n}`).setLabel('Not now').setStyle(ButtonStyle.Secondary))],
@@ -132,10 +132,13 @@ async function claim(interaction, n) {
   if (!row?.until) return eph('🎁 **Not open yet**\n-# this is the preview: the gift opens when it\'s sent to the cafés');
   if (new Date(row.until) < new Date()) return eph(`🎁 **This gift has been put away**\n-# it was open until ${fmtDate(new Date(row.until))} · see you at ${(n + STEP).toLocaleString('en-US')} servers!`);
   const got = await query('INSERT INTO milestone_claims (guild_id, user_id, n) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING n', [interaction.guildId, interaction.user.id, n]);
-  if (!got.rowCount) return eph('🎁 **You already opened yours**\n-# one gift per person in each café');
+  if (!got.rowCount) return eph('🎁 **You already opened yours here**\n-# one gift per person in each café');
+  await require('./badges').award(interaction.guildId, interaction.user.id, `club_${n}`).catch(() => null);
+  // credits are global: they come with the first gift only, wherever it was opened
+  const first = await query('INSERT INTO milestone_gifts (user_id, n, guild_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING n', [interaction.user.id, n, interaction.guildId]);
+  if (!first.rowCount) return eph(`🎂 **${n.toLocaleString('en-US')} Club badge added for this café!**\n-# your ${GIFT} credits came with the first gift you opened · they're the same everywhere`);
   const w = await query(`INSERT INTO wallets (guild_id, user_id, credits) VALUES ($1, $2, $3::int)
     ON CONFLICT (guild_id, user_id) DO UPDATE SET credits = wallets.credits + $3::int RETURNING credits`, [WORLD, interaction.user.id, GIFT]);
-  await require('./badges').award(interaction.guildId, interaction.user.id, `club_${n}`).catch(() => null);
   return eph(`🎁 **Gift opened!**\n-# +${GIFT} credits · 🎂 ${n.toLocaleString('en-US')} Club badge · you now have ${w.rows[0].credits.toLocaleString('en-US')} credits`);
 }
 
