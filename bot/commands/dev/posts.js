@@ -18,6 +18,7 @@ function about({ ch, m, links }) {
     ch.cafe && `☕ ${ch.cafe} · try her: ${m('daily')}, then ${m('order')} a drink`,
     ch.intros && `👋 ${ch.intros} · say hi, Airi will answer`,
     ch.guide && `🎓 ${ch.guide} · the Barista Academy, step by step`,
+    ch.perksguide && `🌷 ${ch.perksguide} · levels, perks and the picture channels`,
     ch.support && `🆘 ${ch.support} · questions and bugs`,
     ch.tickets && `🎫 ${ch.tickets} · something private`,
   ].filter(Boolean);

@@ -210,6 +210,22 @@ async function guard(message) {
 // less than an hour since Airi last started something herself?
 const quietGap = (r) => r.last_action && Date.now() - new Date(r.last_action).getTime() < GAP_MIN * 60e3;
 
+// ---------- boosts ----------
+async function thankBooster(message) {
+  const c = await channels(message.guild); const ch = c.chat ?? message.channel;
+  const name = message.member?.displayName ?? 'someone';
+  const text = await say(`${name} just boosted the server! Thank them warmly in one or two short sentences, from behind the counter. Mention that boosters get every perk up to level 15 and +50% credits from /daily.`,
+    'thank you for boosting! every perk up to level 15 is yours now, and /daily pays you 50% more 💜');
+  await ch.send({ content: `💜 ${message.author} ${text}`.slice(0, 1900), allowedMentions: { users: [message.author.id] } }).catch(() => {});
+  require('./bond').add(message.author.id, 10).catch(() => {});
+}
+// is this user boosting Airi's home? (for the +50% /daily, in every server)
+async function isBooster(client, uid) {
+  const g = client.guilds.cache.get(HOME()); if (!g) return false;
+  const m = g.members.cache.get(uid) ?? await g.members.fetch(uid).catch(() => null);
+  return !!m?.premiumSinceTimestamp;
+}
+
 // ---------- liven: chat starters ----------
 const STARTERS = [
   'what\'s everyone drinking right now? be honest, even if it\'s the third coffee',
@@ -383,10 +399,15 @@ async function tick(client) {
 async function onMessage(message) {
   if (!message.guild || !isHome(message.guild.id) || message.author.bot) return;
   if (message.type === 7 && message.member) { greet(message.member).catch(() => {}); return; } // "joined the server" system message (works without the members intent)
+  if ([8, 9, 10, 11].includes(message.type)) { thankBooster(message).catch((e) => console.warn('[home] boost', e.message)); return; } // a boost (and a new boost level)
   if (!message.content && !message.attachments.size) return;
   const r = await row().catch(() => null); if (!r || r.paused) return;
   if (await guard(message).catch((e) => { console.warn('[home] guard', e.message); return false; })) return;
   if (game?.check && message.channel.id === game.channelId) { try { game.check(message); } catch { /* ignore */ } return; }
+  // the gallery channels: a 🤎 on every picture
+  if ((r.channels?.gallery ?? []).includes(message.channel.id) && (message.attachments.some((a) => /^(image|video)\//.test(a.contentType ?? '')) || /https?:\/\/\S+\.(png|jpe?g|gif|webp)/i.test(message.content))) {
+    message.react('🤎').catch(() => {}); return;
+  }
   const c = await channels(message.guild);
   const base = message.channel.isThread?.() ? message.channel.parent : message.channel;
   if (c.intros && base?.id === c.intros.id && message.content.length >= 15) return onIntro(message).catch((e) => console.warn('[home] intro', e.message));
@@ -450,4 +471,4 @@ async function owner(message) {
     `-# ${Object.keys(SLOTS).map((s) => `${s}: ${c[s] ? `${c[s]}` : '—'}`).join(' · ')}`].join('\n'));
 }
 
-module.exports = { HOME, isHome, homeContext, learn, greet, onMessage, onButton, owner, tick, popup, event, starter, verdict, guard, LINE, _state: () => ({ game }) };
+module.exports = { isBooster, HOME, isHome, homeContext, learn, greet, onMessage, onButton, owner, tick, popup, event, starter, verdict, guard, LINE, _state: () => ({ game }) };

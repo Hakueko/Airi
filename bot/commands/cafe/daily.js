@@ -52,7 +52,8 @@ module.exports = {
     const earnFreeze = streak % 7 === 0 && (w.streak_freezes - (frozen ? 1 : 0)) < FREEZE_MAX;
     const bonus = Math.min((streak - 1) * D.perStreak, D.maxStreakBonus);
     const weekly = streak % 7 === 0 ? D.weekBonus : 0;
-    const total = D.base + bonus + weekly;
+    const boost = await require('../../lib/airihome').isBooster(interaction.client, interaction.user.id).catch(() => false) ? Math.round((D.base + bonus + weekly) / 2) : 0; // v1.3.2: boosters of Airi's home get +50%
+    const total = D.base + bonus + weekly + boost;
     const r = await query(
       `UPDATE wallets SET credits = credits + $3, daily_last = now(), daily_streak = $4, streak_freezes = streak_freezes + $5
        WHERE guild_id = $1 AND user_id = $2 AND (daily_last IS NULL OR daily_last <= now() - interval '1 day')
@@ -69,6 +70,7 @@ module.exports = {
     const parts = [`${D.base} tip`];
     if (bonus) parts.push(`+${bonus} streak`);
     if (weekly) parts.push(`+${weekly} weekly bonus 🎁`);
+    if (boost) parts.push(`+${boost} booster thanks 💜`);
     if (earnFreeze) parts.push('+1 streak freeze 🧊');
     else if (r.rows[0].streak_freezes) parts.push(`🧊 ${r.rows[0].streak_freezes} freeze${r.rows[0].streak_freezes === 1 ? '' : 's'}`);
     const vote = await require('../../lib/votenudge').voteLine(interaction.client, interaction.user.id);
