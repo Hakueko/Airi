@@ -290,6 +290,7 @@ async function starter(client, { force = false } = {}) {
 
 // ---------- games ----------
 let game = null; // the one running game: { kind, channelId, check(message), ... }
+let gameNote = ''; // why the last planned pop-up game did or didn't start (shown by "airi home status")
 const WORDS = ['LATTE', 'MOCHA', 'CREMA', 'BEANS', 'ROAST', 'SCONE', 'HONEY', 'SYRUP', 'TOAST', 'MATCHA', 'CROISSANT', 'ESPRESSO', 'CAPPUCCINO', 'BISCOTTI', 'CINNAMON',
   'MUFFIN', 'KETTLE', 'BARISTA', 'CARAMEL', 'VANILLA', 'PASTRY', 'TEAPOT', 'SAUCER', 'BLANKET', 'RAINDROP', 'CANDLE', 'COOKIE', 'WAFFLE', 'PANCAKE', 'MARSHMALLOW', 'HAZELNUT', 'AFFOGATO', 'MACARON', 'CHAI', 'COCOA'];
 function scramble(w) { let s; do { s = shuffle([...w]).join(''); } while (s === w && w.length > 2); return s; }
@@ -462,15 +463,21 @@ async function tick(client) {
     }
     await require('./scheduler').schedule('home.event', at, { kind });
   }
-  // a pop-up game when its planned time came (and people were around in the last 3 hours)
+  // a pop-up game when its planned time came. If it can't start yet it WAITS (it's only counted once it really
+  // starts), so a quiet afternoon delays a game instead of quietly using it up; the window closes at 22:30.
   const plan = r.plan ?? [];
   const due = plan.filter((m) => m <= min).length;
   if (!game && r.games < Math.min(due, DAY.games) && min >= 12 * 60 && min <= 22 * 60 + 30) {
-    if (quietGap(r)) return; // something else happened less than an hour ago: this game waits for a later tick
-    await query('UPDATE airi_home SET games = games + 1 WHERE guild_id = $1', [HOME()]); // counted before it starts, so a tick never starts two
+    if (quietGap(r)) { gameNote = 'waiting: I started something less than an hour ago'; return; }
     const ch = (await channels(guild)).chat;
-    const last = ch && (await ch.messages.fetch({ limit: 10 }).catch(() => null))?.find((m) => !m.author.bot);
-    if (last && Date.now() - last.createdTimestamp < 3 * 3600e3) popup(client).catch((e) => console.warn('[home] popup', e.message)); // else nobody's around: skip it
+    if (!ch) { gameNote = 'no chat channel (`airi home setup`)'; return; }
+    // someone chatted in the last 12 hours (Airi's own starters and other bots don't count)
+    const recent = await ch.messages.fetch({ limit: 50 }).catch(() => null);
+    const human = recent?.find((m) => !m.author.bot);
+    if (!human || Date.now() - human.createdTimestamp > 12 * 3600e3) { gameNote = 'waiting: nobody has chatted in the last 12 hours'; return; }
+    await query('UPDATE airi_home SET games = games + 1 WHERE guild_id = $1', [HOME()]); // counted as it starts, so a tick never starts two
+    gameNote = `started at ${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+    popup(client).catch((e) => { gameNote = `failed: ${e.message}`; console.warn('[home] popup', e.message); });
     return;
   }
   await starter(client).catch((e) => console.warn('[home] starter', e.message));
@@ -550,7 +557,9 @@ async function owner(message) {
   const next = (r.plan ?? []).filter((x) => x > min).map((x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`);
   return reply([`🏡 **Airi's home** · ${r.paused ? 'resting' : 'on duty'}`,
     `-# today: ${r.day === local().day ? r.starters : 0}/${DAY.starters} chat starters · ${r.day === local().day ? r.games : 0}/${DAY.games} pop-up games${next.length ? ` (next at ${next.join(', ')})` : ''} · evening event ${r.last_event === local().day ? 'done' : 'at 20:15'} · at least ${GAP_MIN} min between them`,
-    `-# ${Object.keys(SLOTS).map((s) => `${s}: ${c[s] ? `${c[s]}` : '—'}`).join(' · ')}`].join('\n'));
+    gameNote ? `-# last pop-up game: ${gameNote}` : '',
+    `-# ${Object.keys(SLOTS).map((s) => `${s}: ${c[s] ? `${c[s]}` : '—'}`).join(' · ')}`,
+    process.env.MESSAGE_CONTENT_INTENT === 'true' ? '' : '⚠️ MESSAGE_CONTENT_INTENT is off on Render: typed games (scramble, numbers) can\'t be answered'].filter(Boolean).join('\n'));
 }
 
 module.exports = { season, decorate, cafeOfTheMonth, isBooster, HOME, isHome, homeContext, learn, greet, onMessage, onButton, owner, tick, popup, event, starter, verdict, guard, LINE, _state: () => ({ game }) };
