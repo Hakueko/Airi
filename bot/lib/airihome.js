@@ -16,7 +16,7 @@
 // Owner lines (typed in the home server): airi home setup | status | pause | resume | starter | game [kind] |
 //   event [kind] | set chat|welcome|intros|support|log|events #channel
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits: P, ChannelType } = require('discord.js');
-const { query } = require('../db');
+const { query, getSettings } = require('../db');
 const config = require('../config');
 
 const HOME = () => process.env.HOME_GUILD_ID || config.homeGuildId;
@@ -144,13 +144,33 @@ function learn(client) { // every command and its subcommands, one line each
 
 // ---------- greet ----------
 const joins = []; // recent joins, to calm down during a raid
+// ---------- the Guest role: everyone who joins gets it ----------
+async function joinRole(guild, { create = false } = {}) {
+  const style = require('./serverstyle');
+  let role = style.findRole(guild, 'Guest');
+  if (role || !create || !guild.members.me?.permissions.has(P.ManageRoles)) return role;
+  const reg = style.findRole(guild, 'Regular'); // a styled server gets a styled name too
+  const name = reg && reg.name !== 'Regular' ? style.ROLE_STYLE.get('Guest') : 'Guest';
+  role = await guild.roles.create({ name, color: 0xD7C2A8, reason: 'Airi home: the role everyone gets when they join' }).catch(() => null);
+  return role;
+}
+async function giveJoinRole(member) {
+  if (!isHome(member.guild.id) || member.user.bot || member.pending) return false; // pending: after the rules screen (guildMemberUpdate)
+  const role = await joinRole(member.guild, { create: true });
+  if (!role || member.roles.cache.has(role.id)) return false;
+  return Boolean(await member.roles.add(role, 'Airi home: welcome!').catch(() => null));
+}
+
 async function greet(member) {
   if (!isHome(member.guild.id) || member.user.bot) return;
+  await giveJoinRole(member).catch((e) => console.warn('[home] join role', e.message));
   const r = await row(); if (r.paused) return;
   const once = await query('INSERT INTO airi_home_seen (guild_id, user_id, what) VALUES ($1, $2, \'welcome\') ON CONFLICT DO NOTHING RETURNING 1', [member.guild.id, member.id]);
   if (!once.rowCount) return; // the join event and the join message both arrive: greet once (and not again if they rejoin)
   const now = Date.now(); joins.push(now); while (joins.length && now - joins[0] > 60e3) joins.shift();
   if (joins.length > 5) return; // lots of joins at once: the welcome card is enough
+  // the café's welcome card is on: it already says hello (with one ping and the introductions line), so no second one
+  if ((await getSettings(member.guild.id).catch(() => ({}))).welcomeCh) return;
   const ch = (await channels(member.guild)).chat; if (!ch) return;
   const intros = (await channels(member.guild)).intros;
   const text = await say(`${member.displayName} just joined the server for the first time. Welcome them in one or two warm, short sentences, like a barista seeing a new face walk in. Maybe offer them a drink.${intros ? ' Gently invite them to say hi in the introductions channel.' : ''} Don't use their name more than once.`,
@@ -546,7 +566,17 @@ async function owner(message) {
       await c.chat.send({ content: '🔔 **Want a ping when I start a game or tonight\'s event?** Press the button (press again to stop).', allowedMentions: { parse: [] },
         components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ahome:role').setEmoji('🔔').setLabel('Ping me for Airi\'s games').setStyle(ButtonStyle.Secondary))] }).catch(() => {});
     }
-    const need = [[P.ManageMessages, 'Manage Messages (spam guard)'], [P.ModerateMembers, 'Timeout Members (spam guard)'], [P.ManageRoles, 'Manage Roles (the ping role)']].filter(([p]) => !me.permissions.has(p)).map(([, n]) => n);
+    // the Guest role: made if missing, and given to everyone already here (new people get it when they join)
+    const guest = await joinRole(g, { create: true }); let given = 0;
+    if (guest) {
+      const all = await g.members.fetch().catch(() => null);
+      for (const m of all?.values() ?? []) {
+        if (m.user.bot || m.pending || m.roles.cache.has(guest.id)) continue;
+        if (await m.roles.add(guest, 'Airi home: the Guest role').catch(() => null)) given += 1;
+      }
+    }
+    out.push(guest ? `join role: ${guest} · everyone gets it when they join${given ? ` · just given to ${given} people already here` : ''}` : 'join role: — (I need **Manage Roles**)');
+    const need = [[P.ManageMessages, 'Manage Messages (spam guard)'], [P.ModerateMembers, 'Timeout Members (spam guard)'], [P.ManageRoles, 'Manage Roles (the ping and Guest roles)']].filter(([p]) => !me.permissions.has(p)).map(([, n]) => n);
     for (const slot of Object.keys(SLOTS)) out.push(`${slot}: ${c[slot] ? `${c[slot]}` : '— (use `airi home set ' + slot + ' #channel`)'}`);
     return reply([`🏡 **Airi's home is set up** · chat mode: chatty · ping role: ${role ? `<@&${role.id}>` : 'none'}`, ...out.map((x) => `-# ${x}`),
       need.length ? `⚠️ I still need: ${need.join(', ')}` : '-# permissions: all good',
@@ -562,4 +592,4 @@ async function owner(message) {
     process.env.MESSAGE_CONTENT_INTENT === 'true' ? '' : '⚠️ MESSAGE_CONTENT_INTENT is off on Render: typed games (scramble, numbers) can\'t be answered'].filter(Boolean).join('\n'));
 }
 
-module.exports = { season, decorate, cafeOfTheMonth, isBooster, HOME, isHome, homeContext, learn, greet, onMessage, onButton, owner, tick, popup, event, starter, verdict, guard, LINE, _state: () => ({ game }) };
+module.exports = { channels, joinRole, giveJoinRole, season, decorate, cafeOfTheMonth, isBooster, HOME, isHome, homeContext, learn, greet, onMessage, onButton, owner, tick, popup, event, starter, verdict, guard, LINE, _state: () => ({ game }) };

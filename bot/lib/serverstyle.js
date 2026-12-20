@@ -119,7 +119,7 @@ const R = {
 };
 const ROLE_STYLE = new Map([
   ['Airi Team', R.staff('airi team', '💼')], ['Moderator', R.staff('moderator', '🛡️')], ['Support', R.staff('support', '🧸')], ['Helper', R.staff('helper', '🌱')],
-  ['Barista', R.cafe('barista', '☕')], ['Café Owner', R.cafe('café owner', '🏪')],
+  ['Barista', R.cafe('barista', '☕')], ['Café Owner', R.cafe('café owner', '🏪')], ['Guest', R.cafe('guest', '🫖')],
   ['Partner', R.special('partner', '🤝')], ['Contributor', R.special('contributor', '🪵')], ['Translator', R.special('translator', '🌍')],
   ['Bug Hunter', R.special('bug hunter', '🐞')], ['Event Winner', R.special('event winner', '🏆')], ['Supporter', R.special('supporter', '🤎')],
   ['Café royalty', R.level('café royalty', '👑')], ['Café legend', R.level('café legend', '🌟')], ['Coffee connoisseur', R.level('coffee connoisseur', '☕')],

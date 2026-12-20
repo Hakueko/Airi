@@ -33,5 +33,7 @@ module.exports = {
       } catch (e) { console.warn('[home]', e.message); }
     });
     client.on(Events.GuildMemberAdd, (member) => { home.greet(member).catch((e) => console.warn('[home] greet', e.message)); });
+    // servers with a rules screen: the Guest role comes once they've accepted the rules
+    client.on(Events.GuildMemberUpdate, (before, after) => { if (before.pending && !after.pending) home.giveJoinRole(after).catch((e) => console.warn('[home] join role', e.message)); });
   },
 };
