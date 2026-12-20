@@ -8,6 +8,9 @@
 //   liven      a chat starter when the chat has been quiet for a while (max 3 a day, 09:00–23:00 Irish time)
 //   games      2 pop-up games a day at random times, 3 hours apart (trivia, word scramble, guess the number, fastest click)
 //   pace       at least an hour between anything she starts herself (starters, games, the event)
+//   month      on the 1st: café of the month, the gallery picture with the most love last month, with a prize
+//   seasons    a seasonal emoji on the café category (🎄 December, 🎃 Halloween…) and a seasonal touch in her
+//              messages; it switches back by itself
 //   events     an evening event every day at 20:15 (Trivia Night, Word Race or Number Hunt), announced at 20:00
 //              with the opt-in "Event ping" role (people pick it themselves with the button)
 // Owner lines (typed in the home server): airi home setup | status | pause | resume | starter | game [kind] |
@@ -87,9 +90,41 @@ async function say(instruction, fallback, { tokens = 220 } = {}) {
     return out || fallback;
   } catch (e) { console.warn('[home] say', e.message); return fallback; }
 }
+// ---------- seasons ----------
+const SEASONS = [ // [from MM-DD, to MM-DD, key, emoji, about]
+  ['01-01', '01-06', 'newyear', '✨', 'the first days of the new year'],
+  ['02-07', '02-14', 'valentine', '💝', 'Valentine\'s week'],
+  ['03-20', '04-20', 'spring', '🌸', 'spring, with cherry blossoms'],
+  ['06-21', '08-31', 'summer', '☀️', 'summer, iced drinks weather'],
+  ['10-15', '10-31', 'halloween', '🎃', 'Halloween season, spooky but cozy'],
+  ['12-01', '12-31', 'winter', '🎄', 'the winter holidays, snow and hot chocolate'],
+];
+function season(d = new Date()) {
+  const md = local(d).day.slice(5);
+  const x = SEASONS.find(([a, b]) => md >= a && md <= b);
+  return x ? { key: x[2], emoji: x[3], about: x[4] } : null;
+}
+const SEASON_MARKS = SEASONS.map((x) => x[3]);
+// the café category wears the season's emoji at the end of its name
+async function decorate(guild) {
+  const r = await row(); const s = season(); const want = s?.key ?? null;
+  if ((r.season ?? null) === want) return 'same';
+  const plainName = (n) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const cat = [...guild.channels.cache.values()].find((c) => c.type === ChannelType.GuildCategory && ['cafethecounter', 'thecafe'].includes(plainName(c.name)));
+  if (cat && guild.members.me.permissions.has(P.ManageChannels)) {
+    let base = cat.name; for (const m of SEASON_MARKS) base = base.replace(new RegExp(`\\s*${m}\\s*$`, 'u'), '');
+    const name = s ? `${base} ${s.emoji}` : base;
+    if (name !== cat.name) await cat.setName(name, 'Airi: seasonal decor').catch(() => {});
+  }
+  await save({ season: want });
+  return want ?? 'plain';
+}
+
 let knowledge = '';
 function homeContext() {
+  const s = season();
   return [
+    s ? `It's ${s.about} right now: let a little of it show in what you say, without overdoing it.` : '',
     'This server is your home: "Airi | Cafe", the community and support server for you, the Airi Discord bot. You are part of its staff team.',
     'Here you welcome new people, help with questions about your commands, keep the chat cozy and friendly, and run little games and events.',
     'For anything you can\'t solve (bugs, payments, reports about people) the Support team takes over.',
@@ -356,11 +391,57 @@ async function event(client, kind = pick(Object.keys(EVENTS))) {
   return lines.length ? 'done' : 'nobody played';
 }
 
+// ---------- café of the month ----------
+// The gallery picture of last month with the most reactions (Airi's own 🤎 not counted) wins credits and a shout-out.
+const MONTH_PRIZE = 300;
+async function cafeOfTheMonth(client, { force = false } = {}) {
+  const guild = client.guilds.cache.get(HOME()); if (!guild) return 'not in the home server';
+  const r = await row();
+  const { day } = local(); const [y, mo] = day.split('-').map(Number);
+  const prev = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
+  if (!force && r.last_gallery === prev) return 'already picked';
+  const from = new Date(`${prev}-01T00:00:00Z`).getTime(); const to = new Date(`${day.slice(0, 7)}-01T00:00:00Z`).getTime();
+  let best = null;
+  for (const id of r.channels?.gallery ?? []) {
+    const ch = guild.channels.cache.get(id); if (!ch?.messages) continue;
+    let before; let done = false;
+    for (let page = 0; page < 10 && !done; page += 1) {
+      const batch = await ch.messages.fetch({ limit: 100, ...(before ? { before } : {}) }).catch(() => null);
+      if (!batch?.size) break;
+      for (const m of batch.values()) {
+        if (m.createdTimestamp < from) { done = true; break; }
+        if (m.createdTimestamp >= to || m.author.bot) continue;
+        const pic = m.attachments.some((a) => /^(image|video)\//.test(a.contentType ?? ''));
+        if (!pic) continue;
+        const love = [...m.reactions.cache.values()].reduce((n, x) => n + x.count - (x.me ? 1 : 0), 0);
+        if (!best || love > best.love) best = { m, love, ch };
+      }
+      before = batch.last()?.id;
+    }
+  }
+  await save({ last_gallery: prev });
+  if (!best || best.love < 2) return 'not enough love last month';
+  const { WORLD } = require('./world');
+  await query('UPDATE wallets SET credits = credits + $3 WHERE guild_id = $1 AND user_id = $2', [WORLD, best.m.author.id, MONTH_PRIZE]).catch(() => {});
+  require('./bond').add(best.m.author.id, 10).catch(() => {});
+  const chat = (await channels(guild)).chat;
+  const month = new Date(`${prev}-15T12:00:00Z`).toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
+  const text = await say(`${best.m.member?.displayName ?? 'Someone'}'s picture in the ${best.ch.name} channel got the most love in ${month} (${best.love} reactions). Announce them as the café's picture of the month in one or two short, warm sentences.`,
+    `the café's picture of the month for ${month}!`);
+  await chat?.send({ content: `📸 **picture of the month** · ${best.m.author} ${text}
+-# ${best.love} reactions in ${best.ch} · +${MONTH_PRIZE} credits · ${best.m.url}`.slice(0, 1990), allowedMentions: { users: [best.m.author.id] } }).catch(() => {});
+  await best.m.react('🏆').catch(() => {});
+  await save({ last_action: new Date() });
+  return 'picked';
+}
+
 // ---------- the clock: every 10 minutes ----------
 async function tick(client) {
   const guild = client.guilds.cache.get(HOME()); if (!guild) return;
   const r = await row(); if (r.paused) return;
   const { day, min } = local();
+  await decorate(guild).catch((e) => console.warn('[home] season', e.message));
+  if (day.endsWith('-01') && min >= 12 * 60 && min < 20 * 60 && !game) { const x = await cafeOfTheMonth(client).catch((e) => { console.warn('[home] month', e.message); return null; }); if (x === 'picked') return; }
   if (r.day !== day) { // a new day: plan the pop-up games between 12:00 and 22:00, 3 hours apart, away from the event
     const plan = [];
     for (let tries = 0; plan.length < DAY.games && tries < 500; tries += 1) { const m = 12 * 60 + Math.floor(Math.random() * 10 * 60); if (Math.abs(m - EVENT_AT.start) > 90 && plan.every((p) => Math.abs(p - m) >= 180)) plan.push(m); }
@@ -427,7 +508,7 @@ async function onButton(interaction, [kind, id, i]) {
   if (res) return interaction.reply({ content: res, ephemeral: true });
   return interaction.deferUpdate().catch(() => {});
 }
-const LINE = /^airi,?\s+home\s+(setup|status|pause|resume|starter|game|event|set)\b\s*(.*)$/i;
+const LINE = /^airi,?\s+home\s+(setup|status|pause|resume|starter|game|event|set|month)\b\s*(.*)$/i;
 async function owner(message) {
   const m = LINE.exec(message.content.trim()); if (!m) return false;
   if (!isHome(message.guild?.id)) { await message.reply({ content: '🏡 That only works in my home server.', allowedMentions: { parse: [] } }).catch(() => {}); return true; }
@@ -443,6 +524,7 @@ async function owner(message) {
   }
   if (what === 'pause' || what === 'resume') { await row(); await save({ paused: what === 'pause' }); return reply(what === 'pause' ? '🏡 Resting: no greetings, games, help or spam guard until `airi home resume`.' : '🏡 I\'m back at the counter!'); }
   if (what === 'starter') return reply(`🏡 chat starter: ${await starter(client, { force: true })}`);
+  if (what === 'month') return reply(`🏡 picture of the month: ${await cafeOfTheMonth(client, { force: true })}`);
   if (what === 'game') { const k = POPUPS.includes(rest.trim()) ? rest.trim() : undefined; popup(client, k, { force: true }).then((x) => reply(`🏡 pop-up: ${x}`)); return true; }
   if (what === 'event') { const k = EVENTS[rest.trim()] ? rest.trim() : undefined; event(client, k).then((x) => reply(`🏡 event: ${x}`)); return true; }
   if (what === 'setup') {
@@ -471,4 +553,4 @@ async function owner(message) {
     `-# ${Object.keys(SLOTS).map((s) => `${s}: ${c[s] ? `${c[s]}` : '—'}`).join(' · ')}`].join('\n'));
 }
 
-module.exports = { isBooster, HOME, isHome, homeContext, learn, greet, onMessage, onButton, owner, tick, popup, event, starter, verdict, guard, LINE, _state: () => ({ game }) };
+module.exports = { season, decorate, cafeOfTheMonth, isBooster, HOME, isHome, homeContext, learn, greet, onMessage, onButton, owner, tick, popup, event, starter, verdict, guard, LINE, _state: () => ({ game }) };

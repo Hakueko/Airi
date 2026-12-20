@@ -105,6 +105,7 @@ const GUIDES = {
     name: `What's new in v${VERSION}`, emoji: '🌍', about: 'Airi World: one world, every server',
     text: (m) => [
       `🌍 **What's new in v${VERSION} · Airi World**`,
+      `-# 🆕 **v1.3.2** · 📻 ${m('radio', 'play')}: a cozy panel, 38 lo-fi tracks, real rain, fire, night and café sounds, a sound underneath and a sleep timer · ☕ every drink and sweet has its own pixel emoji`,
       '-# one profile everywhere: your credits, pets, collection and achievements follow you to every server · a fresh start for everyone',
       `-# 🎓 ${m('academy', 'start')} in the Airi HQs: train with Airi, get a numbered barista licence, brew for cafés everywhere from the global board · ${m('counter', 'board')} · ${m('hq', 'list')}`,
       `-# 📖 ${m('collection', 'book')}: 180 pixel-art collectibles, 23 sets, crates · 🧺 ${m('market', 'browse')} · 🤝 ${m('trade')} · 🎁 ${m('gift')} · 🏆 ~100 achievements`,
