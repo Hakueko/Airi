@@ -77,6 +77,11 @@ function loadDrinks() {
         id: `f_${d.key}`, name: d.name, emoji: d.emoji, price: d.price, type: 'drink', recipe: d.recipe,
         hot: describe(d.recipe).hot, festival: id, bg: `drinks/festival/${id}.png`, tags: [describe(d.recipe).hot ? 'hot' : 'cold', 'festive'],
       };
+      // a pixel emoji like the rest of the menu, when bot/assets/menu/emoji has one (made with tools/emoji/festive_emoji.py)
+      const key = `menu_${d.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`;
+      Object.defineProperty(it, 'uni', { value: d.emoji, enumerable: false });
+      Object.defineProperty(it, 'emojiKey', { value: key, enumerable: false });
+      Object.defineProperty(it, 'emoji', { get: () => require('./appemoji').get(key) ?? d.emoji, enumerable: true });
       CUSTOM.set(it.id, it);
       if (current()?.id === id) house.renderItem(it).catch((e) => console.warn('[festival] picture', it.id, e.message));
     }
