@@ -28,7 +28,8 @@ const CATS = {
 const LAYOUT = [
   { cat: 'start', key: 'rules', name: 'rules', keep: ['rules'], merge: ['baristacode'] },
   { cat: 'start', key: 'info', name: 'about-airi', keep: ['info', 'information', 'aboutairi'], merge: ['welcome', 'faq', 'readme', 'starthere'] },
-  { cat: 'start', key: 'news', name: 'news', keep: ['news', 'announcements'], merge: ['status', 'ownernews', 'behindthecounter', 'devlog', 'updates', 'changelog'] },
+  { cat: 'start', key: 'news', name: 'news', keep: ['news'], merge: ['status', 'ownernews', 'behindthecounter', 'devlog', 'updates', 'changelog'] },
+  { cat: 'start', key: 'announce', name: 'announcements', keep: ['announcements', 'announce'], merge: [] }, // the owner's: votes, movie nights…
   { cat: 'start', key: 'giveaway', name: 'giveaway', keep: ['giveaway', 'giveaways'], merge: [] },
   { cat: 'start', key: 'roles', name: 'roles', keep: ['roles', 'selfroles'], merge: [] },
   { cat: 'cafe', key: 'chat', name: 'chit-chat', id: () => config.homeChannels?.chat, keep: ['chat', 'chitchat', 'general', 'cafechat'], merge: ['intl', 'international', 'showcase', 'pets', 'petcorner', 'ownerchat', 'ownerslounge'] },
