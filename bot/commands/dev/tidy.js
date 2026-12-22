@@ -87,6 +87,21 @@ function plan(guild) {
   return { keep, drop, other, styled };
 }
 
+// Where a channel Airi wants to make (by its usual name, "🧺・market") belongs in a tidy server: the channel that
+// already does that job (the market feed lives in #café-news), else the category it would go in
+function spotFor(guild, name) {
+  const n = norm(name);
+  const t = LAYOUT.find((x) => !x.voice && (x.keep.includes(n) || x.merge.includes(n)));
+  if (!t) return {};
+  const all = [...guild.channels.cache.values()].filter((c) => c.type !== ChannelType.GuildCategory && !c.isThread?.() && !isVoice(c));
+  const fixed = t.id?.() && guild.channels.cache.get(t.id());
+  const channel = fixed ?? all.find((c) => ids(c).some((x) => t.keep.includes(x)));
+  if (channel) return { channel };
+  const c = CATS[t.cat]; const want = [norm(c.plain), norm(catTitle(c)), ...c.match];
+  const category = [...guild.channels.cache.values()].find((x) => x.type === ChannelType.GuildCategory && want.includes(norm(x.name))) ?? null;
+  return { category };
+}
+
 // Point everything Airi remembers about a channel at another one (channel IDs are unique, so this is safe everywhere)
 async function repoint(from, to) {
   const cols = (await query(`SELECT table_name AS t, column_name AS c, data_type AS d FROM information_schema.columns
@@ -164,7 +179,7 @@ async function run(guild, p, say) {
 }
 
 module.exports = {
-  LINE, norm, plan, repoint, LAYOUT, CATS, _run: run,
+  LINE, norm, plan, repoint, spotFor, LAYOUT, CATS, _run: run,
   components: {
     tidy: async (interaction, [action, id]) => {
       const p = plans.get(id);

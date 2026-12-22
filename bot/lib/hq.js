@@ -21,11 +21,15 @@ async function get(gid) {
 const isLive = (h) => Boolean(h && LIVE.includes(h.status));
 async function liveHere(gid) { return isLive(await get(gid)); }
 
-// The main HQ is always there (the support server)
+// The main HQ is always there (the support server). There's only one: when it moves to another server, the old
+// one stops being an HQ.
 async function ensureMain(client) {
   const id = config.supportGuildId;
   if (!id) return;
   const g = client.guilds.cache.get(id);
+  const old = await query("UPDATE hqs SET status = 'revoked' WHERE status = 'main' AND guild_id <> $1 RETURNING guild_id, name", [id]);
+  for (const h of old.rows) await require('./audit').log('hq.revoke', { actor: 'airi', target: h.guild_id, guildId: h.guild_id, data: { note: `the main HQ moved to ${g?.name ?? id}` } }).catch(() => {});
+  if (old.rowCount) memberCache.clear();
   await query(`INSERT INTO hqs (guild_id, status, name, decided_at) VALUES ($1, 'main', $2, now())
     ON CONFLICT (guild_id) DO UPDATE SET status = 'main', name = COALESCE($2, hqs.name)`, [id, g?.name ?? 'Airi HQ']);
 }
@@ -75,25 +79,36 @@ const RULES_TEXT = [
 ].join('\n');
 async function build(guild, { main = false } = {}) {
   const h = (await get(guild.id)) ?? {};
+  // In Airi's home server everything has its place already ("airi tidy server"): the HQ uses those channels (the
+  // market feed goes to #café-news, the devlog to #news…) and the server's own roles, and only makes what's missing
+  const home = guild.id === (process.env.HOME_GUILD_ID || config.homeGuildId);
+  const tidy = home ? require('../commands/dev/tidy') : null;
+  const style = require('./serverstyle');
+  const plain = (n) => n.replace(/^[^\p{L}\p{N}]+/u, '').trim(); // "☕ Barista" → "Barista"
+  const findRole = (d) => guild.roles.cache.find((r) => r.name === d.name) ?? (home ? style.findRole(guild, plain(d.name)) : null);
   const roles = { ...(h.roles ?? {}) };
   for (const [k, d] of Object.entries(ROLE_DEFS)) {
     if (roles[k] && guild.roles.cache.has(roles[k])) continue;
-    const found = guild.roles.cache.find((r) => r.name === d.name);
-    roles[k] = (found ?? await guild.roles.create({ name: d.name, color: d.color, reason: 'Airi HQ' }).catch(() => null))?.id ?? null;
+    roles[k] = (findRole(d) ?? await guild.roles.create({ name: d.name, color: d.color, reason: 'Airi HQ' }).catch(() => null))?.id ?? null;
   }
   const channels = { ...(h.channels ?? {}) };
   const have = (id) => id && guild.channels.cache.has(id);
-  let cat = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && /airi hq/i.test(c.name));
-  if (!cat) cat = await guild.channels.create({ name: '☕ AIRI HQ', type: ChannelType.GuildCategory, reason: 'Airi HQ' }).catch(() => null);
+  let cat = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && /airi hq/i.test(c.name)) ?? null;
+  const hqCategory = async () => cat ?? (cat = await guild.channels.create({ name: '☕ AIRI HQ', type: ChannelType.GuildCategory, reason: 'Airi HQ' }).catch(() => null));
   const me = guild.members.me.id;
   const readOnly = [
     { id: guild.roles.everyone.id, deny: [P.SendMessages, P.CreatePublicThreads, P.CreatePrivateThreads], allow: [P.ViewChannel, P.ReadMessageHistory] },
     { id: me, allow: [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.ManageMessages] },
   ];
+  // true when a new channel was made (so the rules or the FAQ are posted only in a channel of their own)
   const make = async (key, name, topic, overwrites) => {
-    if (have(channels[key])) return;
-    const ch = await guild.channels.create({ name, type: ChannelType.GuildText, parent: cat?.id, topic, permissionOverwrites: overwrites, reason: 'Airi HQ' }).catch(() => null);
+    if (have(channels[key])) return false;
+    const spot = tidy ? tidy.spotFor(guild, name) : {};
+    if (spot.channel) { channels[key] = spot.channel.id; return false; }
+    const parent = spot.category ?? await hqCategory();
+    const ch = await guild.channels.create({ name, type: ChannelType.GuildText, parent: parent?.id, topic, permissionOverwrites: overwrites, reason: 'Airi HQ' }).catch(() => null);
     channels[key] = ch?.id ?? null;
+    return Boolean(ch);
   };
   await make('academy', '🎓・barista-academy', 'The Barista Academy: type /academy start here to train for your barista licence', [
     { id: guild.roles.everyone.id, allow: [P.ViewChannel, P.SendMessages, P.UseApplicationCommands, P.ReadMessageHistory] },
@@ -103,11 +118,12 @@ async function build(guild, { main = false } = {}) {
   await make('events', '🎉・hq-events', 'Graduations, championships and HQ events', readOnly);
   // v1.3: the Plaza feed and the rules in every HQ (#18); the community channels in the main HQ (#17, #63, #73, #19)
   await make('plaza', '🌍・plaza', 'The Plaza: rare finds, bosses, graduations and milestones from everywhere in the Airi world', readOnly);
-  if (!have(channels.rules)) { await make('rules', '📜・barista-code', 'The Barista Code', readOnly); const ch = channels.rules && guild.channels.cache.get(channels.rules); await ch?.send({ content: RULES_TEXT }).catch(() => {}); }
+  if (await make('rules', '📜・barista-code', 'The Barista Code', readOnly)) await guild.channels.cache.get(channels.rules)?.send({ content: RULES_TEXT }).catch(() => {});
   if (main) {
     for (const [k, d] of Object.entries(MAIN_ROLES)) {
       if (roles[k] && guild.roles.cache.has(roles[k])) continue;
-      const found = guild.roles.cache.find((r) => r.name === d.name);
+      const found = findRole(d);
+      if (!found && home) { roles[k] = null; continue; } // the home server has its own team roles: nothing extra there
       roles[k] = (found ?? await guild.roles.create({ name: d.name, color: d.color, reason: 'Airi HQ' }).catch(() => null))?.id ?? null;
     }
     await make('market', '🧺・market', 'New things on the world market (use /market to buy)', readOnly);
@@ -115,7 +131,7 @@ async function build(guild, { main = false } = {}) {
     await make('devlog', '📓・behind-the-counter', 'The weekly devlog and the public roadmap', readOnly);
     await make('ideas', '💡・recipe-ideas', 'Recipe ideas from players (vote with the buttons; the best join the menu)', readOnly);
     await make('story', '📖・story-club', 'Vote on what happens next to the regulars', readOnly);
-    if (!have(channels.faq)) { await make('faq', '❓・faq', 'Questions and answers', readOnly); const ch = channels.faq && guild.channels.cache.get(channels.faq); await ch?.send({ content: FAQ }).catch(() => {}); }
+    if (await make('faq', '❓・faq', 'Questions and answers', readOnly)) await guild.channels.cache.get(channels.faq)?.send({ content: FAQ }).catch(() => {});
     await make('council', '🏛️・hq-council', 'The council of HQ leads (private)', [
       { id: guild.roles.everyone.id, deny: [P.ViewChannel] },
       ...(roles.lead ? [{ id: roles.lead, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory] }] : []),

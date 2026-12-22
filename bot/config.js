@@ -38,7 +38,8 @@ module.exports = {
       duckling: '<:duckling:1579964210102931666>',
     },
   },
-  supportGuildId: '1032306365026287666',
+  // The main HQ (/hq): Airi | Cafe since December 2026 (it was Late Night Lattes, 1032306365026287666, before that)
+  supportGuildId: '1581814046334918830',
   // v1.3.2: Airi's home, "Airi | Cafe": she's part of the staff there (lib/airihome.js). HOME_GUILD_ID in Render overrides it.
   homeGuildId: '1581814046334918830',
   homeChannels: { chat: '1581815181829214382' }, // fixed channels there ("airi home set …" can still change them)
