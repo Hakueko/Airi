@@ -8,7 +8,9 @@
 // so taking them away would hide her menu and pet emojis)
 //   boosters            everything up to level 15 right away, +50% /daily credits, a thank-you from Airi
 // Channels (one styled category): perks-guide (read-only, Airi's pinned guide), selfies, pet-pics, cozy-snaps, art
-// (Airi leaves a 🤎 on every picture there) and cozy-lounge (level 15+ and boosters).
+// (Airi leaves a 🤎 on every picture there), contests (the team posts them, members read and react), contest-entries
+// (pictures for everyone), what-we-love (a forum: one post per book, film, series, anime, game or song, with tags)
+// and cozy-lounge (level 15+ and boosters).
 // Running it again fixes anything that drifted and edits the guide instead of posting a second one.
 const { ChannelType, PermissionFlagsBits: P } = require('discord.js');
 const { query } = require('../../db');
@@ -24,8 +26,13 @@ const CHANNELS = [
   ['petpics', 'pet-pics', ['petpics', 'petphotos'], 'Your real pets, in all their glory 🐾', 'gallery'],
   ['cozysnaps', 'cozy-snaps', ['cozysnaps', 'snaps', 'photos'], 'Coffee, food, rainy windows, desk setups: your cozy moments ☕', 'gallery'],
   ['art', 'art', ['art', 'artwork', 'creations'], 'Your art and things you made 🎨', 'gallery'],
+  ['contests', 'contests', ['contests', 'contest'], 'Contests from the team: the theme, the rules, the prize and the winners 🏆', 'board'],
+  ['entries', 'contest-entries', ['contestentries', 'entries', 'submissions'], 'Your contest entries go here · check the rules in contests first ✨', 'entries'],
+  ['love', 'what-we-love', ['whatwelove', 'recommendations', 'recs'], 'Books, films, series, anime, games, music… one post per thing you love, with its tag. Say why you love it, and no spoilers in the title 📚', 'forum'],
   ['lounge', 'cozy-lounge', ['cozylounge'], 'For Local favourites (level 15+) and boosters 🛋️', 'lounge'],
 ];
+// the tags on what-we-love posts
+const LOVE_TAGS = [['books', '📚'], ['films', '🎬'], ['series', '📺'], ['anime', '🌸'], ['games', '🎮'], ['music', '🎧'], ['other', '✨']];
 const PERK = { 5: [P.SendPolls, P.CreatePublicThreads], 10: [P.AttachFiles, P.EmbedLinks], 15: [P.UseSoundboard, P.UseExternalSounds] };
 const ALL_PERKS = Object.values(PERK).flat();
 const PICS = [P.AttachFiles, P.EmbedLinks];
@@ -42,7 +49,7 @@ function guide(ch, m) {
     `-# ${m('profile')} shows your level · every new level also gives credits (level × 5)`,
     '',
     '**what you unlock**',
-    `🌱 **everyone** · chat everywhere, and pictures in ${at('selfies', 'selfies')} ${at('petpics', 'pet-pics')} ${at('cozysnaps', 'cozy-snaps')} ${at('art', 'art')}`,
+    `🌱 **everyone** · chat everywhere, and pictures in ${at('selfies', 'selfies')} ${at('petpics', 'pet-pics')} ${at('cozysnaps', 'cozy-snaps')} ${at('art', 'art')} ${at('entries', 'contest-entries')} ${at('love', 'what-we-love')}`,
     '🪑 **level 5 · Regular** · polls and threads',
     '☕ **level 10 · Café friend** · pictures, GIFs and link previews in every channel',
     `⭐ **level 15 · Local favourite** · the soundboard in voice, and ${at('lounge', 'cozy-lounge')}`,
@@ -52,6 +59,10 @@ function guide(ch, m) {
     '🚀 everything up to level 15, right away',
     `✨ +50% credits from ${m('daily')}, in every server`,
     '🤎 a thank-you from Airi, and our cozy gratitude',
+    '',
+    '**more corners**',
+    `🏆 ${at('contests', 'contests')} · contests from the team · enter in ${at('entries', 'contest-entries')}`,
+    `📚 ${at('love', 'what-we-love')} · one post per book, film, series, anime, game or song you love`,
     '',
     '**gallery manners**',
     '📸 your own pictures only · keep it sfw · ask before posting someone else\'s face',
@@ -106,14 +117,25 @@ async function setup(guild, say = async () => {}) {
   const perms = {
     guide: [{ id: everyone.id, allow: [P.ViewChannel, P.ReadMessageHistory], deny: [P.SendMessages, P.CreatePublicThreads, P.CreatePrivateThreads] }, mine],
     gallery: [{ id: everyone.id, allow: [P.ViewChannel, P.SendMessages, P.AttachFiles, P.EmbedLinks, P.AddReactions] }, mine],
+    board: [{ id: everyone.id, allow: [P.ViewChannel, P.ReadMessageHistory, P.AddReactions], deny: [P.SendMessages, P.CreatePublicThreads, P.CreatePrivateThreads, P.SendMessagesInThreads] }, mine],
+    entries: [{ id: everyone.id, allow: [P.ViewChannel, P.SendMessages, P.AttachFiles, P.EmbedLinks, P.AddReactions] }, mine],
+    forum: [{ id: everyone.id, allow: [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.AttachFiles, P.EmbedLinks, P.AddReactions, P.ReadMessageHistory] }, mine],
     lounge: [{ id: everyone.id, deny: [P.ViewChannel] }, ...[...lounge15, booster].filter(Boolean).map((r) => ({ id: r.id, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks] })), mine],
   };
-  const all = [...guild.channels.cache.values()].filter((c) => c.type === ChannelType.GuildText);
+  const all = [...guild.channels.cache.values()].filter((c) => c.type === ChannelType.GuildText || c.type === ChannelType.GuildForum);
   const ch = {}; let made = 0;
+  const tags = LOVE_TAGS.map(([n, e]) => ({ name: n, emoji: { id: null, name: e } }));
   for (const [key, name, names, topic, kind] of CHANNELS) {
     let c = all.find((x) => names.includes(norm(x.name)) || names.includes(style.styledKey(x.name)));
-    if (!c) { c = await guild.channels.create({ name, type: ChannelType.GuildText, parent: cat.id, topic, permissionOverwrites: perms[kind], reason: 'Airi perks' }); made += 1; }
-    else {
+    if (!c) {
+      const base = { name, parent: cat.id, topic, permissionOverwrites: perms[kind], reason: 'Airi perks' };
+      // a forum needs Community on: without it, what-we-love is a normal channel
+      c = kind === 'forum'
+        ? await guild.channels.create({ ...base, type: ChannelType.GuildForum, availableTags: tags, defaultReactionEmoji: { id: null, name: '🤎' } }).catch(() => guild.channels.create({ ...base, type: ChannelType.GuildText }))
+        : await guild.channels.create({ ...base, type: ChannelType.GuildText });
+      made += 1;
+    } else {
+      if (kind === 'forum' && c.type === ChannelType.GuildForum && !c.availableTags?.length && c.setAvailableTags) await c.setAvailableTags(tags).catch(() => {});
       if (c.parentId !== cat.id) await c.setParent(cat.id, { lockPermissions: false, reason: 'Airi perks' }).catch(() => {});
       await c.permissionOverwrites.set(perms[kind], 'Airi perks').catch(() => {});
     }
