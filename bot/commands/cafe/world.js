@@ -56,13 +56,14 @@ async function roadView(interaction) {
 // v1.3 #64, #81: the world map (with your passport stamps ringed in gold)
 async function mapView(interaction) {
   const M = require('../../lib/worldmap');
-  const d = await M.data(interaction.user.id); const sp = M.layout(d);
-  const pic = await M.picture(interaction.user.id);
+  const here = require('../../lib/install').here(interaction) ? interaction.guildId : null;
+  const d = await M.data(interaction.user.id); const sp = M.layout(d, { here });
+  const pic = await M.picture(interaction.user.id, { here, data: d });
   const hqs = sp.filter((s) => s.kind === 'hq');
   return {
     content: ['🗾 **The Airi world map**',
       `-# ✨ the Grand Café is the flagship${d.main ? ` (${d.main.name})` : ''} · 🗼 ${hqs.length} Regional HQ${hqs.length === 1 ? '' : 's'}${hqs.length ? `: ${hqs.slice(0, 6).map((h) => h.name).join(' · ')}` : ''}`,
-      `-# 🏠 every open café is a house · ⭐ = trophies · 🟡 your passport stamps (${d.stamps.size}) · busiest cafés get their name on the map`].join('\n'),
+      `-# 🏠 every open café has a plot and grows with its level · 💡 lit windows = busy this month · ⭐ trophies · 🟡 your passport stamps (${d.stamps.size})${sp.some((s) => s.here) ? ' · 📍 your café' : ''} · the busiest get their name on the map`].join('\n'),
     files: pic ? [pic] : [], attachments: [], components: [tabs('map')], allowedMentions: { parse: [] },
   };
 }

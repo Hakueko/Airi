@@ -14,6 +14,7 @@ function getCanvas() {
   try {
     const c = require('@napi-rs/canvas');
     c.GlobalFonts.registerFromPath(path.join(__dirname, '..', 'assets', 'fonts', 'ComicRelief-Bold.ttf'), 'Chalk');
+    try { c.GlobalFonts.registerFromPath(path.join(__dirname, '..', 'assets', 'fonts', 'PixelifySans-Medium.ttf'), 'Pixel'); } catch { /* the world map falls back to a plain font */ } // the world map's lettering
     canvas = c;
   } catch (err) {
     console.warn('[namecard] canvas not available, banners will be shown without names:', err.message);
